@@ -1,0 +1,139 @@
+{
+  "symbol": "FILUSDT",
+  "timeframe": "4h",
+  "higher_timeframe": "12h",
+  "trend": "BULLISH",
+  "direction": "LONG",
+  "status": "READY",
+  "setup_state": "VALIDATED",
+  "chart_candles_rendered": 70,
+  "chart_path": "/home/ubuntu/work/financial_forecast_v2_work/results/leg_redefinition/alirezastrategy/FILUSDT_4h_20261010_145337_365Z_chart.png",
+  "leg": {
+    "valid": true,
+    "start_index": 453,
+    "end_index": 474,
+    "start_label": "PRICE FLOOR (SWING LOW)",
+    "end_label": "PRICE CEILING (SWING HIGH)",
+    "leg_open": 0.9996,
+    "leg_close": 1.2044,
+    "leg_low": 0.9996,
+    "leg_high": 1.2044,
+    "leg_duration_bars": 22,
+    "moved_between_price_floor_and_ceiling": true,
+    "directionality_ratio": 0.557734204793027,
+    "price_ceiling_count": 52,
+    "price_floor_count": 60,
+    "rejected_not_between_floor_and_ceiling": 1065
+  },
+  "leg_search": {
+    "requested_windows": [],
+    "windows_tried": [],
+    "scan_lookback": 500,
+    "found": true,
+    "leg_definition": "newest_move_between_a_confirmed_price_floor_and_a_confirmed_price_ceiling",
+    "candle_count_limit_removed": true,
+    "search_scope": "ALL_AVAILABLE_CLOSED_CANDLES",
+    "scan_direction": "NEWEST_CANDLE_BACKWARDS_STOP_AT_FIRST_MATCH",
+    "selection_priority": "FIVE_NEWEST_ACTIVE_LEGS_CONTAINING_LATEST_CLOSED_PRICE_THEN_LONGEST_DISPLACEMENT",
+    "endpoint_confirmation": "pivot_left_and_right_closed_candles",
+    "pivot_left": 2,
+    "pivot_right": 2,
+    "pivot_lookback": 500,
+    "price_ceiling_count": 52,
+    "price_floor_count": 60,
+    "order_block_window": 50,
+    "min_atr_mult": 1.25,
+    "min_directionality_ratio": 0.55,
+    "directionality_ratio": 0.557734204793027,
+    "potential_leg": {
+      "valid": false,
+      "state": "POTENTIAL",
+      "direction": "BULLISH",
+      "leg_type": "PROVISIONAL_SWING_TO_SWING",
+      "anchor_basis": "BODY_TO_BODY",
+      "start_index": 495,
+      "end_index": 498,
+      "start_label": "PRICE FLOOR (SWING LOW)",
+      "end_label": "POTENTIAL PRICE CEILING",
+      "start_price": 1.0698,
+      "end_price": 1.199,
+      "confirmation_bars_remaining": 1,
+      "reason": "waiting_for_post_extreme_swing_confirmation"
+    },
+    "checked_endpoints": 52,
+    "confirmed_endpoint_candidates": 52,
+    "rejected_not_between_floor_and_ceiling": 1065,
+    "rejected_directionality_candidates": 17,
+    "rejected_small_candidates": 33
+  },
+  "fibonacci_for_chart": {
+    "anchor": {
+      "a": 0.9996,
+      "b": 1.2044,
+      "side": "BULLISH",
+      "anchor_basis": "BODY_TO_BODY",
+      "start_index": 453,
+      "end_index": 474,
+      "start_time": "2026-10-02T16:00:00+00:00",
+      "end_time": "2026-10-06T04:00:00+00:00",
+      "start_confirmed_at_index": 455,
+      "end_confirmed_at_index": 499,
+      "start_confirmed_at_time": "2026-10-03T00:00:00+00:00",
+      "end_confirmed_at_time": "2026-10-10T08:00:00+00:00",
+      "start_price": 0.9996,
+      "end_price": 1.2044,
+      "start_label": "PRICE FLOOR (SWING LOW)",
+      "end_label": "PRICE CEILING (SWING HIGH)"
+    },
+    "status": "VALIDATED",
+    "levels": [
+      {
+        "level": 0.0,
+        "price": 0.9996
+      },
+      {
+        "level": 23.6,
+        "price": 1.0479328
+      },
+      {
+        "level": 38.2,
+        "price": 1.0778336
+      },
+      {
+        "level": 50.0,
+        "price": 1.1019999999999999
+      },
+      {
+        "level": 61.8,
+        "price": 1.1261664
+      },
+      {
+        "level": 78.6,
+        "price": 1.1605728
+      },
+      {
+        "level": 100.0,
+        "price": 1.2044
+      }
+    ],
+    "extensions": [],
+    "direction": "BULLISH",
+    "level_orientation": "0_PERCENT_AT_LEG_START_100_PERCENT_AT_LEG_END"
+  },
+  "golden_fib_zone": {
+    "low": 1.1261664,
+    "high": 1.1605728,
+    "levels": [
+      61.8,
+      78.6
+    ],
+    "label": "GOLDEN FIB ZONE (61.8%-78.6%)"
+  },
+  "advisory_warnings": [],
+  "saved_files": {
+    "candles_csv": "/home/ubuntu/work/financial_forecast_v2_work/results/leg_redefinition/alirezastrategy/FILUSDT_4h_20261010_145337_365Z.csv",
+    "higher_timeframe_csv": "/home/ubuntu/work/financial_forecast_v2_work/results/leg_redefinition/alirezastrategy/FILUSDT_12h_20261010_145337_365Z.csv",
+    "chart": "/home/ubuntu/work/financial_forecast_v2_work/results/leg_redefinition/alirezastrategy/FILUSDT_4h_20261010_145337_365Z_chart.png",
+    "report_json": "/home/ubuntu/work/financial_forecast_v2_work/results/leg_redefinition/alirezastrategy/FILUSDT_4h_20261010_145337_365Z_report.json"
+  }
+}

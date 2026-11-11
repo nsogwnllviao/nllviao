@@ -1,0 +1,77 @@
+{
+  "run": {
+    "symbol": "BTCUSDT",
+    "timeframe": "5m",
+    "strategy_name": "vwap_pullback",
+    "strategy_version": "1.2",
+    "analysis_candles": 300,
+    "chart_candles": 80,
+    "data_candles_used": 299,
+    "data_source": "binance",
+    "run_id": "BTCUSDT_5m_vwap_pullback_20261014_084300_004Z",
+    "timestamp_utc": "2026-10-14T08:43:00.004635+00:00",
+    "chart_path": "results/scalp/vwap_pullback/BTCUSDT_5m_vwap_pullback_20261014_084300_004Z.png",
+    "json_path": "results/scalp/vwap_pullback/BTCUSDT_5m_vwap_pullback_20261014_084300_004Z.json",
+    "csv_path": "results/scalp/vwap_pullback/BTCUSDT_5m_vwap_pullback_20261014_084300_004Z.csv",
+    "candles_requested": 300,
+    "candles_received": 299,
+    "candles_valid": 299,
+    "candles_analyzed": 299,
+    "candles_displayed": 80
+  },
+  "signal": {
+    "signal": "NO_SIGNAL",
+    "status": "NO_SIGNAL",
+    "direction": null,
+    "signal_price": null,
+    "entry_price": null,
+    "stop_loss": null,
+    "take_profit": null,
+    "take_profit_2": null,
+    "risk_reward_ratio": null,
+    "signal_index": null,
+    "signal_timestamp": null,
+    "entry_index": null,
+    "entry_timestamp": null,
+    "expiry_index": null,
+    "expiry_timestamp": null,
+    "confidence_score": 0.0,
+    "reason": "no_clear_short_term_trend",
+    "confirming_factors": [],
+    "rejecting_factors": [
+      "trend_and_momentum_not_aligned"
+    ],
+    "related_levels": [],
+    "indicators": {
+      "vwap": 83558.06084998709,
+      "close": 83706.43,
+      "atr": 128.24999999999687,
+      "roc": -0.25742807617555874,
+      "dist_to_vwap_pct": 0.17756413744363372,
+      "is_active_opportunity": false,
+      "presentation_mode": "none",
+      "lifecycle_note": "no_active_setup"
+    },
+    "strategy_params": {
+      "vwap_reset_hour_utc": 0,
+      "roc_period": 5,
+      "pullback_atr_mult": 0.7,
+      "min_trend_bars": 3,
+      "momentum_threshold": 0.02,
+      "min_rr": 1.0,
+      "sl_atr_mult": 1.0,
+      "tp_rr": 1.5,
+      "min_risk_pct": 0.3,
+      "trend_align_ratio": 0.55
+    },
+    "estimated_cost_pct": 0.0,
+    "warnings": [],
+    "is_active_opportunity": false,
+    "presentation_mode": "none"
+  },
+  "limitations": [
+    "OHLCV-only analysis; no order-book depth or true trade-level VWAP",
+    "Signals are proposals only; no live order execution",
+    "Past performance or detection does not guarantee future results"
+  ]
+}

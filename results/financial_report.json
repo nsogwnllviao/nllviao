@@ -1,0 +1,166 @@
+{
+  "budget": {
+    "total_budget": 1000000.0,
+    "monthly_income": 0,
+    "daily_expense_equivalent": 0,
+    "annual_expense_monthly_equivalent": 0.0,
+    "essential_monthly_expenses": 0,
+    "debt_obligations": 0,
+    "monthly_surplus": 0,
+    "currency": "IRR"
+  },
+  "expenses": {
+    "fixed_monthly": 0,
+    "daily_monthly_equivalent": 0,
+    "annual_monthly_equivalent": 0.0,
+    "debt_payment": 0,
+    "total_monthly": 0.0,
+    "currency": "IRR"
+  },
+  "emergency_fund": {
+    "months_target": 9,
+    "target": 0.0,
+    "current": 0,
+    "gap": 0,
+    "complete": true,
+    "priority": "maintain_reserve",
+    "currency": "IRR"
+  },
+  "investable_capital": 950000.0,
+  "risk_profile": {
+    "score": 30,
+    "label": "low",
+    "tolerance_input": "low",
+    "max_crypto_pct": 0.03,
+    "max_single_asset_pct": 0.25
+  },
+  "currency_conversions": {
+    "to_usd": {
+      "amount": null,
+      "currency": "USD",
+      "status": "unknown",
+      "source": "not_provided",
+      "retrieved_at": "2026-11-11T08:35:44.430527+00:00"
+    },
+    "to_irr": {
+      "amount": 1000000.0,
+      "currency": "IRR",
+      "status": "known",
+      "source": "identity",
+      "retrieved_at": "2026-11-11T08:35:44.430544+00:00"
+    }
+  },
+  "financial_profile": {
+    "budget": 1000000.0,
+    "currency": "IRR",
+    "monthly_income": 0,
+    "monthly_expenses": 0,
+    "daily_expenses": 0,
+    "annual_expenses": 0,
+    "debt": 0,
+    "monthly_debt_payment": 0,
+    "debt_interest_rate": 0,
+    "emergency_fund": 0,
+    "financial_goal": "",
+    "short_term_goal": "",
+    "long_term_goal": "",
+    "risk_tolerance": "low",
+    "investment_horizon_months": 36,
+    "preferred_markets": [],
+    "excluded_markets": [],
+    "safety_buffer_pct": 0.05,
+    "exchange_rates": {},
+    "market_signal": {}
+  },
+  "money_conservation": {
+    "budget": 1000000.0,
+    "reserved": 0,
+    "buffer": 50000.0,
+    "investments": 950000.0,
+    "sum": 1000000.0
+  },
+  "allocation": {
+    "percentages": {
+      "cash": 0.35,
+      "emergency": 0.0,
+      "gold": 0.3,
+      "usd": 0.22,
+      "crypto": 0.03,
+      "forex": 0.0,
+      "stocks": 0.1,
+      "other": 0.0
+    },
+    "amounts": {
+      "cash": 332500.0,
+      "emergency": 0.0,
+      "gold": 285000.0,
+      "usd": 209000.0,
+      "crypto": 28500.0,
+      "forex": 0.0,
+      "stocks": 95000.0,
+      "other": 0.0
+    },
+    "sum": 1.0,
+    "bounds": {
+      "crypto_max": 0.03,
+      "single_asset_max": 0.25
+    },
+    "explanations": {
+      "cash": {
+        "allocation": 0.35,
+        "reasons": [
+          "liquidity and safety buffer"
+        ],
+        "risks": [
+          "historical/structural uncertainty",
+          "not a guaranteed return"
+        ],
+        "horizon_months": 36
+      },
+      "gold": {
+        "allocation": 0.3,
+        "reasons": [
+          "diversification and inflation/geopolitical hedge; not guaranteed"
+        ],
+        "risks": [
+          "historical/structural uncertainty",
+          "not a guaranteed return"
+        ],
+        "horizon_months": 36
+      },
+      "usd": {
+        "allocation": 0.22,
+        "reasons": [
+          "currency diversification subject to rate and access risk"
+        ],
+        "risks": [
+          "historical/structural uncertainty",
+          "not a guaranteed return"
+        ],
+        "horizon_months": 36
+      },
+      "crypto": {
+        "allocation": 0.03,
+        "reasons": [
+          "high volatility allocation capped by risk profile"
+        ],
+        "risks": [
+          "historical/structural uncertainty",
+          "not a guaranteed return"
+        ],
+        "horizon_months": 36
+      },
+      "stocks": {
+        "allocation": 0.1,
+        "reasons": [
+          "productive-asset exposure subject to market drawdown"
+        ],
+        "risks": [
+          "historical/structural uncertainty",
+          "not a guaranteed return"
+        ],
+        "horizon_months": 36
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+Live scalp analysis — NEARUSDT (NEAR/USDT)
+Strategy: support_resistance_rejection
+Venue/source: Binance Spot REST klines | timeframe: 5m
+Fetched at (UTC): 2026-11-07T10:53:39.974782+00:00
+Bars analyzed: 300 closed + 1 current forming = 301 total
+Current candle open time (UTC): 2026-11-07T10:50:00+00:00
+Current candle OHLCV: O=3.688, H=3.692, L=3.685, latest-price/close=3.691, volume=23372.9
+Latest-price field: Binance kline close of the still-open bar at retrieval time; this is a snapshot, not a fill price.
+Signal: LONG | status: PENDING_ENTRY | direction: long
+Reason: support_rejection_confirmed|pending_entry_open
+Signal timestamp/index: 2026-11-07 10:50:00+00:00 / 300
+Signal price: 3.691 | Entry: 3.691 | Stop: 3.67826667 | TP: 3.7105125 | RR: 1.532
+Current-candle influence check: detector status/signature changed vs the same 300 closed bars only = True; current bar is signal-confirmation bar = True.
+Detector comparison (live): ('LONG', 'VALID', 'long', 'support_rejection_confirmed', 300, 3.691, 3.67826667, 3.7105125)
+Detector comparison (closed-only): ('LONG', 'VALID', 'long', 'support_rejection_confirmed', 299, 3.689, 3.677933, 3.7099125)
+Current candle included in analysis/metadata/chart/CSV: True / True / OPEN_FORMING
+Caveat: the forming candle can change until the 5m interval closes; the technical signal may therefore change. OHLCV-only output; not an order or a guarantee.

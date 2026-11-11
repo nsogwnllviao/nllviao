@@ -1,0 +1,291 @@
+{
+  "symbol": "GRAMUSDT",
+  "timeframe": "1h",
+  "analysis_candles_requested": 1000,
+  "analysis_candles_used": 1000,
+  "chart_candles": 45,
+  "data_source": "binance",
+  "chart_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_fasttest_upgrade_full_with_alirezastrategy_alignment_override/financial_forecast_v2_fixed/results/technicalview/GRAMUSDT_1h_view45_analyzed1000_20261007_134403_441Z.png",
+  "analysis_direction": "BEARISH",
+  "analysis_direction_score": -1.45,
+  "analysis_direction_reasons": [
+    "confirmed swing structure bearish",
+    "bearish flag"
+  ],
+  "structure": {
+    "trend": "BEARISH",
+    "events": [
+      "LH",
+      "LL"
+    ],
+    "support": 1.434,
+    "resistance": 1.483
+  },
+  "historical_support_resistance_levels": {
+    "supports": [],
+    "resistances": []
+  },
+  "htf_context": {
+    "trend": "RANGE",
+    "direction": "UNAVAILABLE",
+    "swings": [
+      {
+        "index": 410,
+        "price": 1.46,
+        "kind": "LOW",
+        "label": "LL",
+        "confirmed_at_index": 413
+      },
+      {
+        "index": 422,
+        "price": 1.477,
+        "kind": "LOW",
+        "label": "HL",
+        "confirmed_at_index": 425
+      },
+      {
+        "index": 443,
+        "price": 1.47,
+        "kind": "LOW",
+        "label": "LL",
+        "confirmed_at_index": 446
+      },
+      {
+        "index": 448,
+        "price": 1.485,
+        "kind": "LOW",
+        "label": "HL",
+        "confirmed_at_index": 451
+      },
+      {
+        "index": 472,
+        "price": 1.516,
+        "kind": "LOW",
+        "label": "HL",
+        "confirmed_at_index": 475
+      },
+      {
+        "index": 478,
+        "price": 1.5,
+        "kind": "LOW",
+        "label": "LL",
+        "confirmed_at_index": 481
+      },
+      {
+        "index": 484,
+        "price": 1.509,
+        "kind": "LOW",
+        "label": "HL",
+        "confirmed_at_index": 487
+      },
+      {
+        "index": 495,
+        "price": 1.434,
+        "kind": "LOW",
+        "label": "LL",
+        "confirmed_at_index": 498
+      }
+    ],
+    "swing_highs": 40,
+    "swing_lows": 41,
+    "lookback": 3
+  },
+  "leg": {
+    "valid": false,
+    "reason": "htf_direction_unavailable",
+    "status_label": "NO LEG FOUND",
+    "requested_search_windows": [
+      10,
+      25
+    ],
+    "search_windows_tried": [],
+    "scan_lookback": 25,
+    "min_atr_mult": 0.0,
+    "min_directionality_ratio": 0.0,
+    "pivot_left": 2,
+    "pivot_right": 2,
+    "pivot_lookback": 50,
+    "rejected_no_source_pivot_candidates": 0
+  },
+  "order_block": {
+    "type": "CUSTOM_OB_LTF_SPINNING_TOP",
+    "label": "CUSTOM OB / LTF SPINNING TOP",
+    "index": 866,
+    "timestamp": "2026-10-01 23:00:00+00:00",
+    "low": 1.571,
+    "high": 1.581,
+    "timeframe_role": "LTF",
+    "search_window": 1000,
+    "relation": "spinning_top_adjacent_to_connected_ltf_leg",
+    "associated_leg_indices": [
+      867,
+      868
+    ],
+    "direction": "BEARISH",
+    "active": true,
+    "invalidated": false
+  },
+  "flag_pattern": {
+    "start_index": 974,
+    "pole_end_index": 989,
+    "end_index": 997,
+    "direction": "BEARISH FLAG",
+    "pole_start": 1.559,
+    "pole_end": 1.465,
+    "flag_slope": 0.00031666666666662756,
+    "retrace": 0.0040000000000000036,
+    "range": 0.049000000000000155
+  },
+  "newpredictor": {
+    "symbol": "GRAMUSDT",
+    "timeframe": "1h",
+    "market_type": "crypto",
+    "analysis_type": "combined",
+    "candles_requested": 1000,
+    "candles_used": 1000,
+    "data_source": "binance",
+    "warnings": [
+      "fundamental_data_unavailable"
+    ],
+    "data_quality": {
+      "score": 1.0,
+      "required_columns": true,
+      "future_leakage_policy": "past-only features; time split; no bfill"
+    },
+    "analysis": {
+      "technical": {
+        "direction": "BEARISH",
+        "score": -1.0,
+        "confidence": 0.43351063829787234
+      },
+      "fundamental": {
+        "available": false,
+        "direction": "NEUTRAL",
+        "confidence": 0.0,
+        "reason": "OHLCV auxiliary fields are not audited fundamental data"
+      },
+      "news": {
+        "available": true,
+        "fundamental_available": false,
+        "direction": "NEUTRAL",
+        "score": 0.03330000000000001,
+        "confidence": 0.919,
+        "items": 98,
+        "asset_score": 0.0333,
+        "market_score": 0.0333,
+        "timestamp_alignment": "current_context_only; historical_news_not_joined_to_training_candles"
+      },
+      "candle_pattern": {
+        "direction": "NEUTRAL",
+        "strength": 0.2,
+        "similarity": 0.11266519260763232,
+        "nearest_count": 5
+      },
+      "key_indicators": {
+        "direction": "BEARISH",
+        "strength": 0.40127977023117695,
+        "score": -0.40127977023117695,
+        "components": {
+          "trend": -0.7205198496078711,
+          "momentum": -1.0,
+          "volatility": -0.24097097816163343,
+          "channel": 0.3563717468447967
+        }
+      }
+    },
+    "prediction": {
+      "candle_1": {
+        "open": 1.446,
+        "high": 1.4545714285714286,
+        "low": 1.4163238676793626,
+        "close": 1.4248952962507913,
+        "direction": "DOWN",
+        "confidence": 0.39361702127659576,
+        "metrics": {
+          "mae": 0.13718616675970657,
+          "rmse": 0.14065363893000896,
+          "r2": -27.993013099214508,
+          "directional_accuracy": 0.39361702127659576,
+          "precision": 0.13120567375886524,
+          "recall": 0.3333333333333333,
+          "f1": 0.18829516539440205
+        },
+        "selected_model": "random_forest",
+        "walk_forward": {
+          "hist_gradient_boosting": {
+            "folds": 3,
+            "mae": 0.11216735399669857,
+            "rmse": 0.12087149998032369,
+            "directional_accuracy": 0.3974358974358974,
+            "f1": 0.23886159410137517
+          },
+          "random_forest": {
+            "folds": 3,
+            "mae": 0.11231859393838302,
+            "rmse": 0.12076109885067693,
+            "directional_accuracy": 0.3974358974358974,
+            "f1": 0.22905903904535915
+          }
+        }
+      },
+      "candle_2": {
+        "open": 1.4248952962507913,
+        "high": 1.43346672482222,
+        "low": 1.4076440694264312,
+        "close": 1.4162154979978598,
+        "direction": "DOWN",
+        "confidence": 0.4734042553191489,
+        "metrics": {
+          "mae": 0.135232269733256,
+          "rmse": 0.13882273628747047,
+          "r2": -27.243115850785323,
+          "directional_accuracy": 0.4734042553191489,
+          "precision": 0.15780141843971632,
+          "recall": 0.3333333333333333,
+          "f1": 0.21419975932611313
+        },
+        "selected_model": "random_forest",
+        "walk_forward": {
+          "hist_gradient_boosting": {
+            "folds": 3,
+            "mae": 0.1129645450899472,
+            "rmse": 0.1212196950604334,
+            "directional_accuracy": 0.45726495726495725,
+            "f1": 0.2557865786810118
+          },
+          "random_forest": {
+            "folds": 3,
+            "mae": 0.11204895606869929,
+            "rmse": 0.12009197042608155,
+            "directional_accuracy": 0.46367521367521364,
+            "f1": 0.26724105662671777
+          }
+        }
+      }
+    },
+    "direction": "SHORT",
+    "confidence": 0.7997787147879244,
+    "risk": {
+      "level": "LOW",
+      "score": 0.18388647638277017,
+      "atr": 0.017142857142857175,
+      "volatility": 0.007229129344849009,
+      "allocation_pct": 0.13,
+      "leverage": 1.0,
+      "stop_loss": 1.4665714285714286,
+      "final_target": 1.4205553971243257,
+      "take_profits": [
+        1.4358221588497302,
+        1.428188777987028,
+        1.4205553971243257
+      ],
+      "reason": "volatility_atr_trend_news_confidence_combination"
+    },
+    "status": "OK",
+    "latency_ms": 185103.15,
+    "input_transport": "temporary CSV written from provider-fetched candles"
+  },
+  "newpredictor_text": "NewPredictor — GRAMUSDT / 1h\nDecision: SHORT | confidence: 80.0% | status: OK\nTechnical view: BEARISH (score -1.000)\n1-candle model forecast: DOWN | close 1.4248952962507913 | model random_forest\n2-candle model forecast: DOWN | close 1.4162154979978598\nConfidence metrics: data quality 100.0% | risk LOW | ATR 0.017142857142857175\nCandles: 1000 used / 1000 requested | source: binance\nWarnings: fundamental_data_unavailable",
+  "generated_at_utc": "20261007_134403_441Z",
+  "report_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_fasttest_upgrade_full_with_alirezastrategy_alignment_override/financial_forecast_v2_fixed/results/technicalview/GRAMUSDT_1h_view45_analyzed1000_20261007_134403_441Z.json"
+}

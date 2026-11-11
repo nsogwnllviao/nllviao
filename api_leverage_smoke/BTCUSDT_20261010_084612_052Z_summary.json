@@ -1,0 +1,161 @@
+{
+  "run_id": "BTCUSDT_20261010_084612_052Z",
+  "market": "crypto",
+  "symbol": "BTCUSDT",
+  "timeframe": "4h",
+  "session": "utc",
+  "data_source": "local_csv",
+  "candles": 5000,
+  "analysis": [
+    "technical",
+    "indicator"
+  ],
+  "methods": [
+    "ml"
+  ],
+  "current_price": 64844.26,
+  "target_price": 64705.749564768346,
+  "news": {
+    "avg_score": -0.004,
+    "asset_score": -0.004,
+    "market_score": -0.004,
+    "total_news": 93,
+    "asset_news": 0,
+    "confidence": 90.9,
+    "overall": "neutral"
+  },
+  "models": {
+    "ml_technical": {
+      "method": "ml",
+      "kind": "technical",
+      "prediction": 64693.25598720129,
+      "current": 64844.26,
+      "r2": 0.9358381400627381,
+      "mae": 291.55518771968354,
+      "rmse": 404.35857034433025,
+      "direction_accuracy": 0.5171026156941649,
+      "passed": true
+    },
+    "ml_indicator": {
+      "prediction": 64719.79609896043,
+      "current": 64844.26,
+      "r2": 0.935351810652066,
+      "mae": 290.0317897247344,
+      "rmse": 405.88814125986147,
+      "direction_accuracy": 0.5040241448692153,
+      "passed": true,
+      "features": [
+        "volume",
+        "quote_volume",
+        "num_trades",
+        "taker_buy_base_volume",
+        "taker_buy_quote_volume",
+        "local_hour",
+        "ema12",
+        "ema26",
+        "macd",
+        "macd_signal",
+        "rsi14",
+        "bb_mid",
+        "bb_upper",
+        "bb_lower",
+        "bb_width",
+        "atr14",
+        "stoch14",
+        "body_pct",
+        "range_pct",
+        "upper_wick",
+        "lower_wick",
+        "close_position",
+        "obv",
+        "buy_volume",
+        "sell_volume",
+        "money_flow",
+        "channel_high",
+        "channel_low",
+        "channel_pos",
+        "return",
+        "volatility",
+        "trend_strength"
+      ],
+      "channel": {
+        "high": 65192.54,
+        "low": 64730.08,
+        "position": 0.24689702893223253
+      }
+    }
+  },
+  "accepted_models": [
+    "ml_technical",
+    "ml_indicator"
+  ],
+  "rejected_models": [],
+  "test_accuracy": {
+    "ml_technical": {
+      "r2": 0.9358381400627381,
+      "mae": 291.55518771968354,
+      "rmse": 404.35857034433025,
+      "direction_accuracy": 0.5171026156941649,
+      "passed": true
+    },
+    "ml_indicator": {
+      "r2": 0.935351810652066,
+      "mae": 290.0317897247344,
+      "rmse": 405.88814125986147,
+      "direction_accuracy": 0.5040241448692153,
+      "passed": true
+    }
+  },
+  "datasets": {
+    "technical": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/api_leverage_smoke/BTCUSDT_20261010_084612_052Z_technical.csv",
+    "fundamental": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/api_leverage_smoke/BTCUSDT_20261010_084612_052Z_fundamental.csv",
+    "candle": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/api_leverage_smoke/BTCUSDT_20261010_084612_052Z_candle_patterns.csv"
+  },
+  "risk": {
+    "operation": "short",
+    "entry": 64844.26,
+    "stop_loss": 64913.51521761583,
+    "take_profits": [
+      64798.089854922786,
+      64751.91970984556,
+      64705.749564768346
+    ],
+    "risk_reward": 2.0,
+    "leverage": 1.26,
+    "confidence_pct": 55.34,
+    "futures": true
+  },
+  "leverage_analysis": {
+    "recommended_leverage": 1.26,
+    "applied_leverage": 1.26,
+    "futures": true,
+    "risk_level": "high",
+    "components": {
+      "model": 1.024,
+      "rule": 1.707,
+      "volatility_20": 0.0007974028541089404,
+      "atr_pct": 0.001038135724845083,
+      "drawdown_50": -0.006862369111711675,
+      "funding_rate": 0.0,
+      "news_score": -0.004,
+      "news_confidence": 90.9,
+      "signal_confidence": 51.056338028169016,
+      "risk_reward": 2.0
+    },
+    "reasons": [
+      "no elevated risk factor detected"
+    ],
+    "training_metrics": {
+      "mae": 0.06439067282558854,
+      "r2": -0.009955732827674035,
+      "train_rows": 1200,
+      "test_rows": 300
+    }
+  },
+  "quality_gate": {
+    "used_models": 2,
+    "total_models": 2,
+    "all_passed": true,
+    "policy": "only explicit passed=true models enter target ensemble"
+  }
+}

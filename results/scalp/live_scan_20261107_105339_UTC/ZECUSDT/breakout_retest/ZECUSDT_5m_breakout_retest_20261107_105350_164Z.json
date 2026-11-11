@@ -1,0 +1,221 @@
+{
+  "run": {
+    "symbol": "ZECUSDT",
+    "timeframe": "5m",
+    "strategy_name": "breakout_retest",
+    "strategy_version": "1.1.0",
+    "analysis_candles": 300,
+    "chart_candles": 80,
+    "data_candles_used": 301,
+    "data_source": "binance",
+    "run_id": "ZECUSDT_5m_breakout_retest_20261107_105350_164Z",
+    "timestamp_utc": "2026-11-07T10:53:50.164751+00:00",
+    "chart_path": "results/scalp/live_scan_20261107_105339_UTC/ZECUSDT/breakout_retest/ZECUSDT_5m_breakout_retest_20261107_105350_164Z.png",
+    "json_path": "results/scalp/live_scan_20261107_105339_UTC/ZECUSDT/breakout_retest/ZECUSDT_5m_breakout_retest_20261107_105350_164Z.json",
+    "csv_path": "results/scalp/live_scan_20261107_105339_UTC/ZECUSDT/breakout_retest/ZECUSDT_5m_breakout_retest_20261107_105350_164Z.csv",
+    "candles_requested": 300,
+    "candles_received": 301,
+    "candles_valid": 301,
+    "candles_analyzed": 301,
+    "candles_displayed": 80,
+    "closed_candles_used": 300,
+    "open_candle_included": true,
+    "open_candle_timestamp": "2026-11-07 10:50:00+00:00"
+  },
+  "signal": {
+    "signal": "SHORT",
+    "status": "PENDING_ENTRY",
+    "direction": "short",
+    "signal_price": 1296.87,
+    "entry_price": null,
+    "stop_loss": 1304.30033333,
+    "take_profit": 1284.98146667,
+    "take_profit_2": null,
+    "risk_reward_ratio": 1.6,
+    "signal_index": 300,
+    "signal_timestamp": "2026-11-07 10:50:00+00:00",
+    "entry_index": null,
+    "entry_timestamp": null,
+    "expiry_index": null,
+    "expiry_timestamp": null,
+    "confidence_score": 0.74,
+    "reason": "breakout_retest_confirmed|pending_entry_open",
+    "confirming_factors": [
+      "retest_held_resistance"
+    ],
+    "rejecting_factors": [],
+    "related_levels": [
+      {
+        "price": 1301.1233333333332,
+        "level_type": "support",
+        "touches": 3
+      }
+    ],
+    "indicators": {
+      "atr_at_breakout": 6.070714285714319,
+      "atr_at_confirm": 7.060000000000059,
+      "level_price": 1301.1233333333332,
+      "breakout_index": 295,
+      "retest_index": 300,
+      "signal_age_bars": 0,
+      "candidates": [
+        {
+          "status": "VALID",
+          "direction": "short",
+          "signal_index": 300,
+          "reason": "breakout_retest_confirmed",
+          "level": 1301.1233333333332,
+          "rr": 1.6
+        },
+        {
+          "status": "VALID",
+          "direction": "short",
+          "signal_index": 295,
+          "reason": "breakout_retest_confirmed",
+          "level": 1314.98,
+          "rr": 1.6
+        },
+        {
+          "status": "VALID",
+          "direction": "short",
+          "signal_index": 289,
+          "reason": "breakout_retest_confirmed",
+          "level": 1320.2966666666666,
+          "rr": 1.6
+        },
+        {
+          "status": "WAITING",
+          "direction": "short",
+          "signal_index": 295,
+          "reason": "awaiting_retest",
+          "level": 1309.94,
+          "rr": null
+        },
+        {
+          "status": "WAITING",
+          "direction": "short",
+          "signal_index": 295,
+          "reason": "awaiting_retest",
+          "level": 1310.3725,
+          "rr": null
+        },
+        {
+          "status": "EXPIRED",
+          "direction": "short",
+          "signal_index": 287,
+          "reason": "signal_expired_age_13_gt_12",
+          "level": 1323.185,
+          "rr": 1.6
+        },
+        {
+          "status": "EXPIRED",
+          "direction": "long",
+          "signal_index": 276,
+          "reason": "signal_expired_age_24_gt_12",
+          "level": 1326.28,
+          "rr": 1.6
+        },
+        {
+          "status": "EXPIRED",
+          "direction": "long",
+          "signal_index": 271,
+          "reason": "signal_expired_age_29_gt_12",
+          "level": 1317.788,
+          "rr": 1.6
+        },
+        {
+          "status": "EXPIRED",
+          "direction": "short",
+          "signal_index": 209,
+          "reason": "signal_expired_age_91_gt_12",
+          "level": 1347.1075,
+          "rr": 1.6
+        },
+        {
+          "status": "EXPIRED",
+          "direction": "long",
+          "signal_index": 187,
+          "reason": "signal_expired_age_113_gt_12",
+          "level": 1345.8400000000001,
+          "rr": 1.6
+        },
+        {
+          "status": "EXPIRED",
+          "direction": "short",
+          "signal_index": 127,
+          "reason": "signal_expired_age_173_gt_12",
+          "level": 1340.1816666666666,
+          "rr": 1.6
+        },
+        {
+          "status": "EXPIRED",
+          "direction": "long",
+          "signal_index": 23,
+          "reason": "signal_expired_age_277_gt_12",
+          "level": 1291.2350000000001,
+          "rr": 1.6
+        }
+      ],
+      "candidates_count": 12,
+      "is_active_opportunity": true,
+      "presentation_mode": "active",
+      "lifecycle_note": "active_setup"
+    },
+    "strategy_params": {
+      "swing_left": 2,
+      "swing_right": 2,
+      "cluster_tolerance_pct": 0.18,
+      "min_touches": 2,
+      "breakout_atr_mult": 0.1,
+      "retest_window": 12,
+      "retest_tolerance_atr": 0.55,
+      "volume_confirm": false,
+      "volume_ma_period": 20,
+      "volume_mult": 1.1,
+      "min_rr": 1.0,
+      "sl_buffer_atr": 0.45,
+      "tp_rr": 1.6,
+      "max_signal_age_bars": 12,
+      "min_risk_pct": 0.3
+    },
+    "estimated_cost_pct": 0.12,
+    "warnings": [
+      "entry_open_not_yet_available",
+      "risk_finalization_pending_next_bar_open"
+    ],
+    "is_active_opportunity": true,
+    "presentation_mode": "active"
+  },
+  "limitations": [
+    "OHLCV-only analysis; no order-book depth or true trade-level VWAP",
+    "Signals are proposals only; no live order execution",
+    "Past performance or detection does not guarantee future results"
+  ],
+  "default_params": {
+    "swing_left": 2,
+    "swing_right": 2,
+    "cluster_tolerance_pct": 0.18,
+    "min_touches": 2,
+    "breakout_atr_mult": 0.1,
+    "retest_window": 12,
+    "retest_tolerance_atr": 0.55,
+    "volume_confirm": false,
+    "volume_ma_period": 20,
+    "volume_mult": 1.1,
+    "min_rr": 1.0,
+    "sl_buffer_atr": 0.45,
+    "tp_rr": 1.6,
+    "max_signal_age_bars": 12,
+    "min_risk_pct": 0.3
+  },
+  "execution": {
+    "fee_pct": 0.04,
+    "slippage_pct": 0.02
+  },
+  "candle_state": {
+    "open_candle_included": true,
+    "open_candle_timestamp": "2026-11-07 10:50:00+00:00",
+    "closed_candles_used": 300,
+    "note": "The current candle is still forming; its OHLCV values and derived signal can change until close."
+  }
+}

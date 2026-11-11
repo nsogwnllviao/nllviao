@@ -1,0 +1,275 @@
+{
+  "symbol": "FLOKIUSDT",
+  "timeframe": "15m",
+  "analysis_candles_requested": 500,
+  "analysis_candles_used": 500,
+  "chart_candles": 35,
+  "data_source": "binance",
+  "chart_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_fasttest_upgrade_full_with_alirezastrategy_alignment_override/financial_forecast_v2_fixed/results/technicalview/FLOKIUSDT_15m_view35_analyzed500_20261007_133841_301Z.png",
+  "analysis_direction": "BEARISH",
+  "analysis_direction_score": -1.8499999999999999,
+  "analysis_direction_reasons": [
+    "confirmed swing structure bearish",
+    "movement channel slopes downward",
+    "bearish flag"
+  ],
+  "structure": {
+    "trend": "BEARISH",
+    "events": [
+      "LH",
+      "LL"
+    ],
+    "support": 2.665e-05,
+    "resistance": 2.728e-05
+  },
+  "historical_support_resistance_levels": {
+    "supports": [],
+    "resistances": []
+  },
+  "htf_context": {
+    "trend": "RANGE",
+    "direction": "UNAVAILABLE",
+    "swings": [
+      {
+        "index": 182,
+        "price": 2.842e-05,
+        "kind": "LOW",
+        "label": "HL",
+        "confirmed_at_index": 185
+      },
+      {
+        "index": 187,
+        "price": 2.849e-05,
+        "kind": "LOW",
+        "label": "HL",
+        "confirmed_at_index": 190
+      },
+      {
+        "index": 193,
+        "price": 2.869e-05,
+        "kind": "LOW",
+        "label": "HL",
+        "confirmed_at_index": 196
+      },
+      {
+        "index": 203,
+        "price": 2.889e-05,
+        "kind": "LOW",
+        "label": "HL",
+        "confirmed_at_index": 206
+      },
+      {
+        "index": 209,
+        "price": 2.88e-05,
+        "kind": "LOW",
+        "label": "LL",
+        "confirmed_at_index": 212
+      },
+      {
+        "index": 219,
+        "price": 2.851e-05,
+        "kind": "LOW",
+        "label": "LL",
+        "confirmed_at_index": 222
+      },
+      {
+        "index": 227,
+        "price": 2.705e-05,
+        "kind": "LOW",
+        "label": "LL",
+        "confirmed_at_index": 230
+      },
+      {
+        "index": 232,
+        "price": 2.702e-05,
+        "kind": "LOW",
+        "label": "LL",
+        "confirmed_at_index": 235
+      }
+    ],
+    "swing_highs": 17,
+    "swing_lows": 23,
+    "lookback": 3
+  },
+  "leg": {
+    "valid": false,
+    "reason": "htf_direction_unavailable",
+    "status_label": "NO LEG FOUND",
+    "requested_search_windows": [
+      10,
+      25
+    ],
+    "search_windows_tried": [],
+    "scan_lookback": 25,
+    "min_atr_mult": 0.0,
+    "min_directionality_ratio": 0.0,
+    "pivot_left": 2,
+    "pivot_right": 2,
+    "pivot_lookback": 50,
+    "rejected_no_source_pivot_candidates": 0
+  },
+  "order_block": null,
+  "flag_pattern": {
+    "start_index": 426,
+    "pole_end_index": 465,
+    "end_index": 485,
+    "direction": "BEARISH FLAG",
+    "pole_start": 2.901e-05,
+    "pole_end": 2.709e-05,
+    "flag_slope": 1.0129870129873857e-09,
+    "retrace": 7.999999999999923e-08,
+    "range": 5.800000000000012e-07
+  },
+  "newpredictor": {
+    "symbol": "FLOKIUSDT",
+    "timeframe": "15m",
+    "market_type": "crypto",
+    "analysis_type": "combined",
+    "candles_requested": 500,
+    "candles_used": 500,
+    "data_source": "binance",
+    "warnings": [
+      "fundamental_data_unavailable"
+    ],
+    "data_quality": {
+      "score": 1.0,
+      "required_columns": true,
+      "future_leakage_policy": "past-only features; time split; no bfill"
+    },
+    "analysis": {
+      "technical": {
+        "direction": "BULLISH",
+        "score": 1.0,
+        "confidence": 0.4204545454545454
+      },
+      "fundamental": {
+        "available": false,
+        "direction": "NEUTRAL",
+        "confidence": 0.0,
+        "reason": "OHLCV auxiliary fields are not audited fundamental data"
+      },
+      "news": {
+        "available": true,
+        "fundamental_available": false,
+        "direction": "NEUTRAL",
+        "score": 0.03330000000000001,
+        "confidence": 0.919,
+        "items": 98,
+        "asset_score": 0.0333,
+        "market_score": 0.0333,
+        "timestamp_alignment": "current_context_only; historical_news_not_joined_to_training_candles"
+      },
+      "candle_pattern": {
+        "direction": "BEARISH",
+        "strength": 0.6,
+        "similarity": 0.11071661128824002,
+        "nearest_count": 5
+      },
+      "key_indicators": {
+        "direction": "BEARISH",
+        "strength": 0.2477953053013993,
+        "score": -0.2477953053013993,
+        "components": {
+          "trend": -0.4087429763672297,
+          "momentum": -0.7737226277372309,
+          "volatility": -0.13770446829194385,
+          "channel": 0.32898885119080734
+        }
+      }
+    },
+    "prediction": {
+      "candle_1": {
+        "open": 2.664e-05,
+        "high": 2.7719778656528653e-05,
+        "low": 2.654892857142857e-05,
+        "close": 2.7628707227957225e-05,
+        "direction": "UP",
+        "confidence": 0.375,
+        "metrics": {
+          "mae": 7.645283934350532e-07,
+          "rmse": 1.0206379720192974e-06,
+          "r2": -0.42347901537916455,
+          "directional_accuracy": 0.375,
+          "precision": 0.3743727598566308,
+          "recall": 0.38833333333333336,
+          "f1": 0.315684853416744
+        },
+        "selected_model": "random_forest",
+        "walk_forward": {
+          "hist_gradient_boosting": {
+            "folds": 3,
+            "mae": 7.546631402527532e-07,
+            "rmse": 9.561716822184852e-07,
+            "directional_accuracy": 0.4063926940639269,
+            "f1": 0.30714516121923596
+          },
+          "random_forest": {
+            "folds": 3,
+            "mae": 7.560917325932981e-07,
+            "rmse": 9.485476648955291e-07,
+            "directional_accuracy": 0.4292237442922375,
+            "f1": 0.3364322638234642
+          }
+        }
+      },
+      "candle_2": {
+        "open": 2.7628707227957225e-05,
+        "high": 2.7763866025826018e-05,
+        "low": 2.7537635799385797e-05,
+        "close": 2.767279459725459e-05,
+        "direction": "UP",
+        "confidence": 0.4659090909090909,
+        "metrics": {
+          "mae": 7.781245180235845e-07,
+          "rmse": 1.038952684147987e-06,
+          "r2": -0.4750242635796347,
+          "directional_accuracy": 0.4659090909090909,
+          "precision": 0.4349206349206349,
+          "recall": 0.40436081242532856,
+          "f1": 0.3725280567385831
+        },
+        "selected_model": "random_forest",
+        "walk_forward": {
+          "hist_gradient_boosting": {
+            "folds": 3,
+            "mae": 7.478208335740984e-07,
+            "rmse": 9.434998813470906e-07,
+            "directional_accuracy": 0.4383561643835616,
+            "f1": 0.3087877178348409
+          },
+          "random_forest": {
+            "folds": 3,
+            "mae": 7.443093750220847e-07,
+            "rmse": 9.297945509422153e-07,
+            "directional_accuracy": 0.452054794520548,
+            "f1": 0.327045818327331
+          }
+        }
+      }
+    },
+    "direction": "LONG",
+    "confidence": 0.7593667669602883,
+    "risk": {
+      "level": "LOW",
+      "score": 0.1244383233531895,
+      "atr": 1.8214285714285648e-07,
+      "volatility": 0.004131134048758328,
+      "allocation_pct": 0.13,
+      "leverage": 1.0,
+      "stop_loss": 2.6421428571428573e-05,
+      "final_target": 2.7650750912605907e-05,
+      "take_profits": [
+        2.7044300365042362e-05,
+        2.7347525638824135e-05,
+        2.7650750912605907e-05
+      ],
+      "reason": "volatility_atr_trend_news_confidence_combination"
+    },
+    "status": "OK",
+    "latency_ms": 80342.0,
+    "input_transport": "temporary CSV written from provider-fetched candles"
+  },
+  "newpredictor_text": "NewPredictor — FLOKIUSDT / 15m\nDecision: LONG | confidence: 75.9% | status: OK\nTechnical view: BULLISH (score +1.000)\n1-candle model forecast: UP | close 2.7628707227957225e-05 | model random_forest\n2-candle model forecast: UP | close 2.767279459725459e-05\nConfidence metrics: data quality 100.0% | risk LOW | ATR 1.8214285714285648e-07\nCandles: 500 used / 500 requested | source: binance\nWarnings: fundamental_data_unavailable",
+  "generated_at_utc": "20261007_133841_301Z",
+  "report_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_fasttest_upgrade_full_with_alirezastrategy_alignment_override/financial_forecast_v2_fixed/results/technicalview/FLOKIUSDT_15m_view35_analyzed500_20261007_133841_301Z.json"
+}

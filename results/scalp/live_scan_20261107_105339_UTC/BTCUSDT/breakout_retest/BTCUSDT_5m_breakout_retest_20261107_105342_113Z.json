@@ -1,0 +1,129 @@
+{
+  "run": {
+    "symbol": "BTCUSDT",
+    "timeframe": "5m",
+    "strategy_name": "breakout_retest",
+    "strategy_version": "1.1.0",
+    "analysis_candles": 300,
+    "chart_candles": 80,
+    "data_candles_used": 301,
+    "data_source": "binance",
+    "run_id": "BTCUSDT_5m_breakout_retest_20261107_105342_113Z",
+    "timestamp_utc": "2026-11-07T10:53:42.113825+00:00",
+    "chart_path": "results/scalp/live_scan_20261107_105339_UTC/BTCUSDT/breakout_retest/BTCUSDT_5m_breakout_retest_20261107_105342_113Z.png",
+    "json_path": "results/scalp/live_scan_20261107_105339_UTC/BTCUSDT/breakout_retest/BTCUSDT_5m_breakout_retest_20261107_105342_113Z.json",
+    "csv_path": "results/scalp/live_scan_20261107_105339_UTC/BTCUSDT/breakout_retest/BTCUSDT_5m_breakout_retest_20261107_105342_113Z.csv",
+    "candles_requested": 300,
+    "candles_received": 301,
+    "candles_valid": 301,
+    "candles_analyzed": 301,
+    "candles_displayed": 80,
+    "closed_candles_used": 300,
+    "open_candle_included": true,
+    "open_candle_timestamp": "2026-11-07 10:50:00+00:00"
+  },
+  "signal": {
+    "signal": "WAIT",
+    "status": "WAITING",
+    "direction": "short",
+    "signal_price": null,
+    "entry_price": null,
+    "stop_loss": null,
+    "take_profit": null,
+    "take_profit_2": null,
+    "risk_reward_ratio": null,
+    "signal_index": 295,
+    "signal_timestamp": "2026-11-07 10:25:00+00:00",
+    "entry_index": null,
+    "entry_timestamp": null,
+    "expiry_index": null,
+    "expiry_timestamp": null,
+    "confidence_score": 0.0,
+    "reason": "awaiting_retest",
+    "confirming_factors": [],
+    "rejecting_factors": [],
+    "related_levels": [
+      {
+        "price": 76044.6,
+        "level_type": "support"
+      }
+    ],
+    "indicators": {
+      "candidates": [
+        {
+          "status": "WAITING",
+          "direction": "short",
+          "signal_index": 295,
+          "reason": "awaiting_retest",
+          "level": 76044.6,
+          "rr": null
+        },
+        {
+          "status": "WAITING",
+          "direction": "long",
+          "signal_index": 292,
+          "reason": "awaiting_retest",
+          "level": 75997.09708333334,
+          "rr": null
+        }
+      ],
+      "candidates_count": 2,
+      "is_active_opportunity": false,
+      "presentation_mode": "waiting",
+      "lifecycle_note": "no_active_setup"
+    },
+    "strategy_params": {
+      "swing_left": 2,
+      "swing_right": 2,
+      "cluster_tolerance_pct": 0.18,
+      "min_touches": 2,
+      "breakout_atr_mult": 0.1,
+      "retest_window": 12,
+      "retest_tolerance_atr": 0.55,
+      "volume_confirm": false,
+      "volume_ma_period": 20,
+      "volume_mult": 1.1,
+      "min_rr": 1.0,
+      "sl_buffer_atr": 0.45,
+      "tp_rr": 1.6,
+      "max_signal_age_bars": 12,
+      "min_risk_pct": 0.3
+    },
+    "estimated_cost_pct": 0.0,
+    "warnings": [],
+    "is_active_opportunity": false,
+    "presentation_mode": "waiting"
+  },
+  "limitations": [
+    "OHLCV-only analysis; no order-book depth or true trade-level VWAP",
+    "Signals are proposals only; no live order execution",
+    "Past performance or detection does not guarantee future results"
+  ],
+  "default_params": {
+    "swing_left": 2,
+    "swing_right": 2,
+    "cluster_tolerance_pct": 0.18,
+    "min_touches": 2,
+    "breakout_atr_mult": 0.1,
+    "retest_window": 12,
+    "retest_tolerance_atr": 0.55,
+    "volume_confirm": false,
+    "volume_ma_period": 20,
+    "volume_mult": 1.1,
+    "min_rr": 1.0,
+    "sl_buffer_atr": 0.45,
+    "tp_rr": 1.6,
+    "max_signal_age_bars": 12,
+    "min_risk_pct": 0.3
+  },
+  "execution": {
+    "fee_pct": 0.04,
+    "slippage_pct": 0.02
+  },
+  "candle_state": {
+    "open_candle_included": true,
+    "open_candle_timestamp": "2026-11-07 10:50:00+00:00",
+    "closed_candles_used": 300,
+    "note": "The current candle is still forming; its OHLCV values and derived signal can change until close."
+  }
+}

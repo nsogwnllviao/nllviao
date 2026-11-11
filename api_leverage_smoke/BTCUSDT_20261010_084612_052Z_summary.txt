@@ -1,0 +1,18 @@
+MARKET FORECAST SUMMARY
+======================================================================
+Run ID: BTCUSDT_20261010_084612_052Z
+Market: crypto | Symbol: BTCUSDT | Timeframe: 4h
+Data source: local_csv | Candles: 5000
+Current price: 64844.26
+Target price: 64705.749564768346
+Accepted models in ensemble: 2
+Rejected models excluded from ensemble: 0
+Recommendation: SHORT | Confidence: 55.34% | R:R: 2.0
+Automatic leverage: 1.26x | Applied: 1.26x | Risk level: high
+Stop loss: 64913.51521761583
+Take profits: 64798.089854922786, 64751.91970984556, 64705.749564768346
+
+MODEL RESULTS
+----------------------------------------------------------------------
+ml_technical: prediction=64693.25598720129 | direction_accuracy=51.71% | passed=True | included=True
+ml_indicator: prediction=64719.79609896043 | direction_accuracy=50.40% | passed=True | included=True

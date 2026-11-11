@@ -1,0 +1,1721 @@
+{
+  "schema_version": "1.0-fast",
+  "run_metadata": {
+    "edition": "NoML-fast",
+    "symbol": "ETHUSDT",
+    "timeframe": "15m",
+    "market": "crypto",
+    "analysis_candles_requested": 40,
+    "analysis_candles_received": 40,
+    "analysis_candles_used": 40,
+    "analysis_cap": 40,
+    "focus_candles": 15,
+    "chart_candles_requested": 40,
+    "chart_candles_used": 40,
+    "data_source": "binance",
+    "retrieved_at_utc": "2026-10-12T11:45:01.529818+00:00",
+    "started_at_utc": "2026-10-12T11:45:00.095752+00:00",
+    "finished_at_utc": "2026-10-12T11:45:02.239406+00:00",
+    "duration_seconds": 2.146,
+    "code_commit": null,
+    "detector_parameters": {
+      "swing_left": 2,
+      "swing_right": 2,
+      "min_history": 15,
+      "price_tolerance_pct": 0.008,
+      "atr_tolerance": 0.35,
+      "breakout_atr": 0.15,
+      "doji_body_ratio": 0.05,
+      "small_body_ratio": 0.25,
+      "strong_body_ratio": 0.7,
+      "wick_body_multiple": 2.5,
+      "trend_lookback": 6,
+      "structure_window": 40,
+      "min_pattern_bars": 4,
+      "max_pattern_bars": 40,
+      "max_retest_bars": 8,
+      "gap_min_pct": 0.002,
+      "analysis_candles": 40,
+      "focus_candles": 15,
+      "chart_candles": 40,
+      "max_raw_candles": 40
+    },
+    "raw_candidates_before_filter": 54,
+    "selected_patterns": 23,
+    "data_status": "ok",
+    "detection_status": "ok",
+    "chart_status": "ok",
+    "chart_error": null,
+    "newpredictor_status": "disabled_NoML_fast",
+    "pattern_counts": {
+      "by_category": {
+        "reversal": 7,
+        "continuation": 2,
+        "candlestick": 14
+      },
+      "by_status": {
+        "confirmed": 7,
+        "forming": 2,
+        "expired": 14
+      }
+    },
+    "warnings": [],
+    "errors": [],
+    "catalog_count": 59,
+    "catalog": [
+      [
+        "head_and_shoulders_top",
+        "Head and Shoulders Top",
+        "reversal"
+      ],
+      [
+        "inverse_head_and_shoulders",
+        "Inverse Head and Shoulders",
+        "reversal"
+      ],
+      [
+        "double_top",
+        "Double Top",
+        "reversal"
+      ],
+      [
+        "double_bottom",
+        "Double Bottom",
+        "reversal"
+      ],
+      [
+        "triple_top",
+        "Triple Top",
+        "reversal"
+      ],
+      [
+        "triple_bottom",
+        "Triple Bottom",
+        "reversal"
+      ],
+      [
+        "rounding_bottom",
+        "Rounding Bottom",
+        "reversal"
+      ],
+      [
+        "rounding_top",
+        "Rounding Top",
+        "reversal"
+      ],
+      [
+        "broadening_formation",
+        "Broadening Formation",
+        "reversal"
+      ],
+      [
+        "broadening_top",
+        "Broadening Top",
+        "reversal"
+      ],
+      [
+        "bump_and_run_reversal",
+        "Bump and Run Reversal",
+        "reversal"
+      ],
+      [
+        "v_bottom",
+        "V Bottom",
+        "reversal"
+      ],
+      [
+        "v_top",
+        "V Top",
+        "reversal"
+      ],
+      [
+        "inverse_cup_and_handle",
+        "Inverse Cup and Handle",
+        "reversal"
+      ],
+      [
+        "bull_flag",
+        "Bull Flag",
+        "continuation"
+      ],
+      [
+        "bear_flag",
+        "Bear Flag",
+        "continuation"
+      ],
+      [
+        "bullish_pennant",
+        "Bullish Pennant",
+        "continuation"
+      ],
+      [
+        "bearish_pennant",
+        "Bearish Pennant",
+        "continuation"
+      ],
+      [
+        "symmetrical_triangle",
+        "Symmetrical Triangle",
+        "continuation"
+      ],
+      [
+        "ascending_triangle",
+        "Ascending Triangle",
+        "continuation"
+      ],
+      [
+        "descending_triangle",
+        "Descending Triangle",
+        "continuation"
+      ],
+      [
+        "rectangle",
+        "Rectangle / Trading Range",
+        "continuation"
+      ],
+      [
+        "ascending_channel",
+        "Ascending Channel",
+        "continuation"
+      ],
+      [
+        "descending_channel",
+        "Descending Channel",
+        "continuation"
+      ],
+      [
+        "horizontal_channel",
+        "Horizontal Channel",
+        "continuation"
+      ],
+      [
+        "rising_wedge",
+        "Rising Wedge",
+        "continuation"
+      ],
+      [
+        "falling_wedge",
+        "Falling Wedge",
+        "continuation"
+      ],
+      [
+        "broadening_wedge",
+        "Broadening Wedge / Expanding Formation",
+        "continuation"
+      ],
+      [
+        "cup_and_handle",
+        "Cup and Handle",
+        "continuation"
+      ],
+      [
+        "measured_move",
+        "Measured Move",
+        "continuation"
+      ],
+      [
+        "breakout",
+        "Breakout",
+        "breakout"
+      ],
+      [
+        "breakout_and_retest",
+        "Breakout and Retest",
+        "breakout"
+      ],
+      [
+        "false_breakout",
+        "False Breakout / Fakeout",
+        "breakout"
+      ],
+      [
+        "bull_trap",
+        "Bull Trap",
+        "breakout"
+      ],
+      [
+        "bear_trap",
+        "Bear Trap",
+        "breakout"
+      ],
+      [
+        "gap_patterns",
+        "Gap Patterns",
+        "breakout"
+      ],
+      [
+        "island_reversal",
+        "Island Reversal",
+        "breakout"
+      ],
+      [
+        "doji",
+        "Doji",
+        "candlestick"
+      ],
+      [
+        "hammer",
+        "Hammer",
+        "candlestick"
+      ],
+      [
+        "hanging_man",
+        "Hanging Man",
+        "candlestick"
+      ],
+      [
+        "inverted_hammer",
+        "Inverted Hammer",
+        "candlestick"
+      ],
+      [
+        "shooting_star",
+        "Shooting Star",
+        "candlestick"
+      ],
+      [
+        "bullish_engulfing",
+        "Bullish Engulfing",
+        "candlestick"
+      ],
+      [
+        "bearish_engulfing",
+        "Bearish Engulfing",
+        "candlestick"
+      ],
+      [
+        "bullish_harami",
+        "Bullish Harami",
+        "candlestick"
+      ],
+      [
+        "bearish_harami",
+        "Bearish Harami",
+        "candlestick"
+      ],
+      [
+        "dark_cloud_cover",
+        "Dark Cloud Cover",
+        "candlestick"
+      ],
+      [
+        "piercing_line",
+        "Piercing Line",
+        "candlestick"
+      ],
+      [
+        "morning_star",
+        "Morning Star",
+        "candlestick"
+      ],
+      [
+        "evening_star",
+        "Evening Star",
+        "candlestick"
+      ],
+      [
+        "three_white_soldiers",
+        "Three White Soldiers",
+        "candlestick"
+      ],
+      [
+        "three_black_crows",
+        "Three Black Crows",
+        "candlestick"
+      ],
+      [
+        "bullish_marubozu",
+        "Bullish Marubozu",
+        "candlestick"
+      ],
+      [
+        "bearish_marubozu",
+        "Bearish Marubozu",
+        "candlestick"
+      ],
+      [
+        "spinning_top",
+        "Spinning Top",
+        "candlestick"
+      ],
+      [
+        "dragonfly_doji",
+        "Dragonfly Doji",
+        "candlestick"
+      ],
+      [
+        "gravestone_doji",
+        "Gravestone Doji",
+        "candlestick"
+      ],
+      [
+        "tweezer_top",
+        "Tweezer Top",
+        "candlestick"
+      ],
+      [
+        "tweezer_bottom",
+        "Tweezer Bottom",
+        "candlestick"
+      ]
+    ]
+  },
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "analysis_candles": 40,
+  "chart_candles": 40,
+  "data_source": "binance",
+  "patterns": [
+    {
+      "pattern_id": "bump_and_run_reversal",
+      "pattern_name": "Bump and Run Reversal",
+      "pattern_category": "reversal",
+      "direction": "bearish",
+      "status": "confirmed",
+      "start_index": 0,
+      "end_index": 39,
+      "start_time": "2026-10-12 01:45:00+00:00",
+      "end_time": "2026-10-12 11:30:00+00:00",
+      "confirmation_time": "2026-10-12 11:44:59.999000+00:00",
+      "detected_at_index": 39,
+      "confirmed_at_index": 39,
+      "key_points": [
+        {
+          "name": "lead_start",
+          "index": 0,
+          "time": "2026-10-12 01:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 02:15:00+00:00",
+          "price": 2542.4
+        },
+        {
+          "name": "bump_extreme",
+          "index": 13,
+          "time": "2026-10-12 05:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 05:30:00+00:00",
+          "price": 2567.93
+        },
+        {
+          "name": "breakdown",
+          "index": 39,
+          "time": "2026-10-12 11:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:30:00+00:00",
+          "price": 2547.11
+        }
+      ],
+      "boundary_lines": [
+        {
+          "type": "lead_in_trendline",
+          "start_index": 0,
+          "end_index": 12,
+          "start_price": 2543.1531868131865,
+          "end_price": 2557.24065934066
+        }
+      ],
+      "trigger_price": 2588.9374725274747,
+      "invalidation_price": 2577.24,
+      "confidence_score": 0.72,
+      "evidence": {
+        "lead_slope": 1.1739560439561134,
+        "bump_excursion_atr": 2.109855516991093
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 15,
+      "reference_price": 2547.11,
+      "forecast_status": "active",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2577.24",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "symmetrical_triangle",
+      "pattern_name": "Symmetrical Triangle",
+      "pattern_category": "continuation",
+      "direction": "neutral",
+      "status": "forming",
+      "start_index": 10,
+      "end_index": 39,
+      "start_time": "2026-10-12 04:15:00+00:00",
+      "end_time": "2026-10-12 11:30:00+00:00",
+      "confirmation_time": null,
+      "detected_at_index": 39,
+      "confirmed_at_index": null,
+      "key_points": [
+        {
+          "name": "swing_high",
+          "index": 15,
+          "time": "2026-10-12 05:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 06:00:00+00:00",
+          "price": 2579.0
+        },
+        {
+          "name": "swing_high",
+          "index": 21,
+          "time": "2026-10-12 07:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 07:30:00+00:00",
+          "price": 2579.88
+        },
+        {
+          "name": "swing_high",
+          "index": 27,
+          "time": "2026-10-12 08:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:00:00+00:00",
+          "price": 2564.84
+        },
+        {
+          "name": "swing_high",
+          "index": 33,
+          "time": "2026-10-12 10:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:30:00+00:00",
+          "price": 2560.59
+        },
+        {
+          "name": "swing_high",
+          "index": 36,
+          "time": "2026-10-12 10:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:15:00+00:00",
+          "price": 2560.75
+        },
+        {
+          "name": "swing_low",
+          "index": 10,
+          "time": "2026-10-12 04:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 04:45:00+00:00",
+          "price": 2542.5
+        },
+        {
+          "name": "swing_low",
+          "index": 15,
+          "time": "2026-10-12 05:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 06:00:00+00:00",
+          "price": 2552.16
+        },
+        {
+          "name": "swing_low",
+          "index": 18,
+          "time": "2026-10-12 06:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 06:45:00+00:00",
+          "price": 2554.12
+        },
+        {
+          "name": "swing_low",
+          "index": 26,
+          "time": "2026-10-12 08:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 08:45:00+00:00",
+          "price": 2551.9
+        },
+        {
+          "name": "swing_low",
+          "index": 32,
+          "time": "2026-10-12 09:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:15:00+00:00",
+          "price": 2548.78
+        }
+      ],
+      "boundary_lines": [
+        {
+          "type": "upper",
+          "start_index": 15,
+          "end_index": 39,
+          "start_price": 2580.981768292683,
+          "end_price": 2555.7822560975605
+        },
+        {
+          "type": "lower",
+          "start_index": 10,
+          "end_index": 39,
+          "start_price": 2548.147033678757,
+          "end_price": 2553.1082124352324
+        }
+      ],
+      "trigger_price": 2553.1082124352324,
+      "invalidation_price": 2555.7822560975605,
+      "confidence_score": 0.66,
+      "evidence": {
+        "upper_slope": -1.0499796747967434,
+        "lower_slope": 0.1710751295336322,
+        "width_start": 38.08463298790912,
+        "width_end": 2.674043662328131,
+        "upper_fit_rmse": 3.131277051876708,
+        "lower_fit_rmse": 3.844282067096262
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "neutral",
+      "forecast_horizon_bars": 12,
+      "reference_price": 2547.11,
+      "forecast_status": "provisional",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2555.7822560975605",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "triple_top",
+      "pattern_name": "Triple Top",
+      "pattern_category": "reversal",
+      "direction": "bearish",
+      "status": "expired",
+      "start_index": 15,
+      "end_index": 27,
+      "start_time": "2026-10-12 05:30:00+00:00",
+      "end_time": "2026-10-12 08:30:00+00:00",
+      "confirmation_time": null,
+      "detected_at_index": 27,
+      "confirmed_at_index": null,
+      "key_points": [
+        {
+          "name": "top_1",
+          "index": 15,
+          "time": "2026-10-12 05:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 06:00:00+00:00",
+          "price": 2579.0
+        },
+        {
+          "name": "top_2",
+          "index": 21,
+          "time": "2026-10-12 07:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 07:30:00+00:00",
+          "price": 2579.88
+        },
+        {
+          "name": "top_3",
+          "index": 27,
+          "time": "2026-10-12 08:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:00:00+00:00",
+          "price": 2564.84
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2551.9,
+      "invalidation_price": 2579.88,
+      "confidence_score": 0.65,
+      "evidence": {
+        "price_spread": 15.039999999999964,
+        "neck": 2551.9,
+        "count": 3
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 15,
+      "reference_price": 2554.83,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2579.88",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "double_bottom",
+      "pattern_name": "Double Bottom",
+      "pattern_category": "reversal",
+      "direction": "bullish",
+      "status": "expired",
+      "start_index": 18,
+      "end_index": 26,
+      "start_time": "2026-10-12 06:15:00+00:00",
+      "end_time": "2026-10-12 08:15:00+00:00",
+      "confirmation_time": null,
+      "detected_at_index": 26,
+      "confirmed_at_index": null,
+      "key_points": [
+        {
+          "name": "bottom_1",
+          "index": 18,
+          "time": "2026-10-12 06:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 06:45:00+00:00",
+          "price": 2554.12
+        },
+        {
+          "name": "bottom_2",
+          "index": 26,
+          "time": "2026-10-12 08:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 08:45:00+00:00",
+          "price": 2551.9
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2579.88,
+      "invalidation_price": 2551.9,
+      "confidence_score": 0.65,
+      "evidence": {
+        "price_spread": 2.2199999999998,
+        "neck": 2579.88,
+        "count": 2
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 15,
+      "reference_price": 2555.74,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2551.9",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "triple_bottom",
+      "pattern_name": "Triple Bottom",
+      "pattern_category": "reversal",
+      "direction": "bullish",
+      "status": "expired",
+      "start_index": 18,
+      "end_index": 32,
+      "start_time": "2026-10-12 06:15:00+00:00",
+      "end_time": "2026-10-12 09:45:00+00:00",
+      "confirmation_time": null,
+      "detected_at_index": 32,
+      "confirmed_at_index": null,
+      "key_points": [
+        {
+          "name": "bottom_1",
+          "index": 18,
+          "time": "2026-10-12 06:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 06:45:00+00:00",
+          "price": 2554.12
+        },
+        {
+          "name": "bottom_2",
+          "index": 26,
+          "time": "2026-10-12 08:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 08:45:00+00:00",
+          "price": 2551.9
+        },
+        {
+          "name": "bottom_3",
+          "index": 32,
+          "time": "2026-10-12 09:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:15:00+00:00",
+          "price": 2548.78
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2579.88,
+      "invalidation_price": 2548.78,
+      "confidence_score": 0.65,
+      "evidence": {
+        "price_spread": 5.339999999999691,
+        "neck": 2579.88,
+        "count": 3
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 15,
+      "reference_price": 2560.58,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2548.78",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "double_top",
+      "pattern_name": "Double Top",
+      "pattern_category": "reversal",
+      "direction": "bearish",
+      "status": "expired",
+      "start_index": 21,
+      "end_index": 27,
+      "start_time": "2026-10-12 07:00:00+00:00",
+      "end_time": "2026-10-12 08:30:00+00:00",
+      "confirmation_time": null,
+      "detected_at_index": 27,
+      "confirmed_at_index": null,
+      "key_points": [
+        {
+          "name": "top_1",
+          "index": 21,
+          "time": "2026-10-12 07:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 07:30:00+00:00",
+          "price": 2579.88
+        },
+        {
+          "name": "top_2",
+          "index": 27,
+          "time": "2026-10-12 08:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:00:00+00:00",
+          "price": 2564.84
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2551.9,
+      "invalidation_price": 2579.88,
+      "confidence_score": 0.65,
+      "evidence": {
+        "price_spread": 15.039999999999964,
+        "neck": 2551.9,
+        "count": 2
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 15,
+      "reference_price": 2554.83,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2579.88",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "triple_top",
+      "pattern_name": "Triple Top",
+      "pattern_category": "reversal",
+      "direction": "bearish",
+      "status": "expired",
+      "start_index": 21,
+      "end_index": 33,
+      "start_time": "2026-10-12 07:00:00+00:00",
+      "end_time": "2026-10-12 10:00:00+00:00",
+      "confirmation_time": null,
+      "detected_at_index": 33,
+      "confirmed_at_index": null,
+      "key_points": [
+        {
+          "name": "top_1",
+          "index": 21,
+          "time": "2026-10-12 07:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 07:30:00+00:00",
+          "price": 2579.88
+        },
+        {
+          "name": "top_2",
+          "index": 27,
+          "time": "2026-10-12 08:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:00:00+00:00",
+          "price": 2564.84
+        },
+        {
+          "name": "top_3",
+          "index": 33,
+          "time": "2026-10-12 10:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:30:00+00:00",
+          "price": 2560.59
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2548.78,
+      "invalidation_price": 2579.88,
+      "confidence_score": 0.65,
+      "evidence": {
+        "price_spread": 19.289999999999964,
+        "neck": 2548.78,
+        "count": 3
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 15,
+      "reference_price": 2557.96,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2579.88",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "bear_flag",
+      "pattern_name": "Bear Flag",
+      "pattern_category": "continuation",
+      "direction": "bearish",
+      "status": "forming",
+      "start_index": 22,
+      "end_index": 39,
+      "start_time": "2026-10-12 07:15:00+00:00",
+      "end_time": "2026-10-12 11:30:00+00:00",
+      "confirmation_time": null,
+      "detected_at_index": 39,
+      "confirmed_at_index": null,
+      "key_points": [
+        {
+          "name": "pole_start",
+          "index": 22,
+          "time": "2026-10-12 07:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 07:45:00+00:00",
+          "price": 2572.89
+        },
+        {
+          "name": "pole_end",
+          "index": 27,
+          "time": "2026-10-12 08:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:00:00+00:00",
+          "price": 2554.83
+        },
+        {
+          "name": "flag_high",
+          "index": 27,
+          "time": "2026-10-12 08:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:00:00+00:00",
+          "price": 2564.84
+        },
+        {
+          "name": "flag_low",
+          "index": 27,
+          "time": "2026-10-12 08:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:00:00+00:00",
+          "price": 2541.97
+        }
+      ],
+      "boundary_lines": [
+        {
+          "type": "upper",
+          "start_index": 27,
+          "end_index": 39,
+          "start_price": 2564.84,
+          "end_price": 2564.84
+        },
+        {
+          "type": "lower",
+          "start_index": 27,
+          "end_index": 39,
+          "start_price": 2541.97,
+          "end_price": 2541.97
+        }
+      ],
+      "trigger_price": 2541.97,
+      "invalidation_price": 2564.84,
+      "confidence_score": 0.68,
+      "evidence": {
+        "pole_atr": 2.653095487932818,
+        "correction_to_pole": 0.7458471760797254,
+        "correction_slope": -0.3567582417582634,
+        "pennant_geometry": false,
+        "breakout_close": null
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 12,
+      "reference_price": 2547.11,
+      "forecast_status": "provisional",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2564.84",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "tweezer_top",
+      "pattern_name": "Tweezer Top",
+      "pattern_category": "candlestick",
+      "direction": "bearish",
+      "status": "expired",
+      "start_index": 24,
+      "end_index": 25,
+      "start_time": "2026-10-12 07:45:00+00:00",
+      "end_time": "2026-10-12 08:00:00+00:00",
+      "confirmation_time": "2026-10-12 08:14:59.999000+00:00",
+      "detected_at_index": 25,
+      "confirmed_at_index": 25,
+      "key_points": [
+        {
+          "name": "first_high",
+          "index": 24,
+          "time": "2026-10-12 07:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 08:15:00+00:00",
+          "price": 2567.2
+        },
+        {
+          "name": "second_high",
+          "index": 25,
+          "time": "2026-10-12 08:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 08:30:00+00:00",
+          "price": 2564.2
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2558.14,
+      "invalidation_price": 2567.2,
+      "confidence_score": 0.7,
+      "evidence": {
+        "high_diff": 3.0,
+        "prior_trend": "up"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2558.14,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2567.2",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "bearish_marubozu",
+      "pattern_name": "Bearish Marubozu",
+      "pattern_category": "candlestick",
+      "direction": "bearish",
+      "status": "expired",
+      "start_index": 25,
+      "end_index": 25,
+      "start_time": "2026-10-12 08:00:00+00:00",
+      "end_time": "2026-10-12 08:00:00+00:00",
+      "confirmation_time": "2026-10-12 08:14:59.999000+00:00",
+      "detected_at_index": 25,
+      "confirmed_at_index": 25,
+      "key_points": [
+        {
+          "name": "candle",
+          "index": 25,
+          "time": "2026-10-12 08:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 08:30:00+00:00",
+          "price": 2558.14
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2558.14,
+      "invalidation_price": null,
+      "confidence_score": 0.8,
+      "evidence": {
+        "body_ratio": 0.9983525535420488,
+        "upper_wick_ratio": 0.0,
+        "lower_wick_ratio": 0.0016474464579512374
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2558.14,
+      "forecast_status": "expired",
+      "evidence_quality": "strong",
+      "invalidation_condition": "structure broken",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "tweezer_bottom",
+      "pattern_name": "Tweezer Bottom",
+      "pattern_category": "candlestick",
+      "direction": "bullish",
+      "status": "expired",
+      "start_index": 25,
+      "end_index": 26,
+      "start_time": "2026-10-12 08:00:00+00:00",
+      "end_time": "2026-10-12 08:15:00+00:00",
+      "confirmation_time": "2026-10-12 08:29:59.999000+00:00",
+      "detected_at_index": 26,
+      "confirmed_at_index": 26,
+      "key_points": [
+        {
+          "name": "first_low",
+          "index": 25,
+          "time": "2026-10-12 08:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 08:30:00+00:00",
+          "price": 2558.13
+        },
+        {
+          "name": "second_low",
+          "index": 26,
+          "time": "2026-10-12 08:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 08:45:00+00:00",
+          "price": 2551.9
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2555.74,
+      "invalidation_price": 2551.9,
+      "confidence_score": 0.7,
+      "evidence": {
+        "low_diff": 6.230000000000018,
+        "prior_trend": "down"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2555.74,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2551.9",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "double_bottom",
+      "pattern_name": "Double Bottom",
+      "pattern_category": "reversal",
+      "direction": "bullish",
+      "status": "expired",
+      "start_index": 26,
+      "end_index": 32,
+      "start_time": "2026-10-12 08:15:00+00:00",
+      "end_time": "2026-10-12 09:45:00+00:00",
+      "confirmation_time": null,
+      "detected_at_index": 32,
+      "confirmed_at_index": null,
+      "key_points": [
+        {
+          "name": "bottom_1",
+          "index": 26,
+          "time": "2026-10-12 08:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 08:45:00+00:00",
+          "price": 2551.9
+        },
+        {
+          "name": "bottom_2",
+          "index": 32,
+          "time": "2026-10-12 09:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:15:00+00:00",
+          "price": 2548.78
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2564.84,
+      "invalidation_price": 2548.78,
+      "confidence_score": 0.65,
+      "evidence": {
+        "price_spread": 3.119999999999891,
+        "neck": 2564.84,
+        "count": 2
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 15,
+      "reference_price": 2560.58,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2548.78",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "inverted_hammer",
+      "pattern_name": "Inverted Hammer",
+      "pattern_category": "candlestick",
+      "direction": "bullish",
+      "status": "expired",
+      "start_index": 27,
+      "end_index": 27,
+      "start_time": "2026-10-12 08:30:00+00:00",
+      "end_time": "2026-10-12 08:30:00+00:00",
+      "confirmation_time": "2026-10-12 08:44:59.999000+00:00",
+      "detected_at_index": 27,
+      "confirmed_at_index": 27,
+      "key_points": [
+        {
+          "name": "candle",
+          "index": 27,
+          "time": "2026-10-12 08:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:00:00+00:00",
+          "price": 2554.83
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2554.83,
+      "invalidation_price": null,
+      "confidence_score": 0.75,
+      "evidence": {
+        "body_ratio": 0.08646616541353801,
+        "upper_wick_ratio": 0.854323308270664,
+        "lower_wick_ratio": 0.05921052631579791,
+        "prior_trend": "down"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2554.83,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "structure broken",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "bullish_engulfing",
+      "pattern_name": "Bullish Engulfing",
+      "pattern_category": "candlestick",
+      "direction": "bullish",
+      "status": "expired",
+      "start_index": 28,
+      "end_index": 29,
+      "start_time": "2026-10-12 08:45:00+00:00",
+      "end_time": "2026-10-12 09:00:00+00:00",
+      "confirmation_time": "2026-10-12 09:14:59.999000+00:00",
+      "detected_at_index": 29,
+      "confirmed_at_index": 29,
+      "key_points": [
+        {
+          "name": "first",
+          "index": 28,
+          "time": "2026-10-12 08:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:15:00+00:00",
+          "price": 2552.23
+        },
+        {
+          "name": "second",
+          "index": 29,
+          "time": "2026-10-12 09:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:30:00+00:00",
+          "price": 2555.39
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2555.39,
+      "invalidation_price": 2552.05,
+      "confidence_score": 0.82,
+      "evidence": {
+        "cover_pct": 1.215384615384602,
+        "prior_trend": "down"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2555.39,
+      "forecast_status": "expired",
+      "evidence_quality": "strong",
+      "invalidation_condition": "close beyond 2552.05",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "dark_cloud_cover",
+      "pattern_name": "Dark Cloud Cover",
+      "pattern_category": "candlestick",
+      "direction": "bearish",
+      "status": "expired",
+      "start_index": 29,
+      "end_index": 30,
+      "start_time": "2026-10-12 09:00:00+00:00",
+      "end_time": "2026-10-12 09:15:00+00:00",
+      "confirmation_time": "2026-10-12 09:29:59.999000+00:00",
+      "detected_at_index": 30,
+      "confirmed_at_index": 30,
+      "key_points": [
+        {
+          "name": "first",
+          "index": 29,
+          "time": "2026-10-12 09:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:30:00+00:00",
+          "price": 2555.39
+        },
+        {
+          "name": "second",
+          "index": 30,
+          "time": "2026-10-12 09:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 09:45:00+00:00",
+          "price": 2553.61
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2553.61,
+      "invalidation_price": 2556.07,
+      "confidence_score": 0.74,
+      "evidence": {
+        "penetration": 0.5632911392404517,
+        "prior_trend": "down"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2553.61,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2556.07",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "bullish_engulfing",
+      "pattern_name": "Bullish Engulfing",
+      "pattern_category": "candlestick",
+      "direction": "bullish",
+      "status": "expired",
+      "start_index": 31,
+      "end_index": 32,
+      "start_time": "2026-10-12 09:30:00+00:00",
+      "end_time": "2026-10-12 09:45:00+00:00",
+      "confirmation_time": "2026-10-12 09:59:59.999000+00:00",
+      "detected_at_index": 32,
+      "confirmed_at_index": 32,
+      "key_points": [
+        {
+          "name": "first",
+          "index": 31,
+          "time": "2026-10-12 09:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:00:00+00:00",
+          "price": 2551.73
+        },
+        {
+          "name": "second",
+          "index": 32,
+          "time": "2026-10-12 09:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:15:00+00:00",
+          "price": 2560.58
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2560.58,
+      "invalidation_price": 2551.73,
+      "confidence_score": 0.82,
+      "evidence": {
+        "cover_pct": 4.712765957446603,
+        "prior_trend": "down"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2560.58,
+      "forecast_status": "expired",
+      "evidence_quality": "strong",
+      "invalidation_condition": "close beyond 2551.73",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "tweezer_bottom",
+      "pattern_name": "Tweezer Bottom",
+      "pattern_category": "candlestick",
+      "direction": "bullish",
+      "status": "expired",
+      "start_index": 32,
+      "end_index": 33,
+      "start_time": "2026-10-12 09:45:00+00:00",
+      "end_time": "2026-10-12 10:00:00+00:00",
+      "confirmation_time": "2026-10-12 10:14:59.999000+00:00",
+      "detected_at_index": 33,
+      "confirmed_at_index": 33,
+      "key_points": [
+        {
+          "name": "first_low",
+          "index": 32,
+          "time": "2026-10-12 09:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:15:00+00:00",
+          "price": 2548.78
+        },
+        {
+          "name": "second_low",
+          "index": 33,
+          "time": "2026-10-12 10:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:30:00+00:00",
+          "price": 2553.65
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2557.96,
+      "invalidation_price": 2548.78,
+      "confidence_score": 0.7,
+      "evidence": {
+        "low_diff": 4.869999999999891,
+        "prior_trend": "down"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2557.96,
+      "forecast_status": "expired",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2548.78",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "tweezer_top",
+      "pattern_name": "Tweezer Top",
+      "pattern_category": "candlestick",
+      "direction": "bearish",
+      "status": "confirmed",
+      "start_index": 33,
+      "end_index": 34,
+      "start_time": "2026-10-12 10:00:00+00:00",
+      "end_time": "2026-10-12 10:15:00+00:00",
+      "confirmation_time": "2026-10-12 10:29:59.999000+00:00",
+      "detected_at_index": 34,
+      "confirmed_at_index": 34,
+      "key_points": [
+        {
+          "name": "first_high",
+          "index": 33,
+          "time": "2026-10-12 10:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:30:00+00:00",
+          "price": 2560.59
+        },
+        {
+          "name": "second_high",
+          "index": 34,
+          "time": "2026-10-12 10:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:45:00+00:00",
+          "price": 2558.31
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2555.9,
+      "invalidation_price": 2560.59,
+      "confidence_score": 0.7,
+      "evidence": {
+        "high_diff": 2.2800000000002,
+        "prior_trend": "up"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2555.9,
+      "forecast_status": "active",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2560.59",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "piercing_line",
+      "pattern_name": "Piercing Line",
+      "pattern_category": "candlestick",
+      "direction": "bullish",
+      "status": "confirmed",
+      "start_index": 34,
+      "end_index": 35,
+      "start_time": "2026-10-12 10:15:00+00:00",
+      "end_time": "2026-10-12 10:30:00+00:00",
+      "confirmation_time": "2026-10-12 10:44:59.999000+00:00",
+      "detected_at_index": 35,
+      "confirmed_at_index": 35,
+      "key_points": [
+        {
+          "name": "first",
+          "index": 34,
+          "time": "2026-10-12 10:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 10:45:00+00:00",
+          "price": 2555.9
+        },
+        {
+          "name": "second",
+          "index": 35,
+          "time": "2026-10-12 10:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:00:00+00:00",
+          "price": 2557.07
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2557.07,
+      "invalidation_price": 2554.42,
+      "confidence_score": 0.74,
+      "evidence": {
+        "penetration": 0.5707317073171846,
+        "prior_trend": "up"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2557.07,
+      "forecast_status": "active",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2554.42",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "tweezer_top",
+      "pattern_name": "Tweezer Top",
+      "pattern_category": "candlestick",
+      "direction": "bearish",
+      "status": "confirmed",
+      "start_index": 35,
+      "end_index": 36,
+      "start_time": "2026-10-12 10:30:00+00:00",
+      "end_time": "2026-10-12 10:45:00+00:00",
+      "confirmation_time": "2026-10-12 10:59:59.999000+00:00",
+      "detected_at_index": 36,
+      "confirmed_at_index": 36,
+      "key_points": [
+        {
+          "name": "first_high",
+          "index": 35,
+          "time": "2026-10-12 10:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:00:00+00:00",
+          "price": 2558.61
+        },
+        {
+          "name": "second_high",
+          "index": 36,
+          "time": "2026-10-12 10:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:15:00+00:00",
+          "price": 2560.75
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2555.94,
+      "invalidation_price": 2560.75,
+      "confidence_score": 0.7,
+      "evidence": {
+        "high_diff": 2.1399999999998727,
+        "prior_trend": "up"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2555.94,
+      "forecast_status": "active",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2560.75",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "spinning_top",
+      "pattern_name": "Spinning Top",
+      "pattern_category": "candlestick",
+      "direction": "neutral",
+      "status": "confirmed",
+      "start_index": 36,
+      "end_index": 36,
+      "start_time": "2026-10-12 10:45:00+00:00",
+      "end_time": "2026-10-12 10:45:00+00:00",
+      "confirmation_time": "2026-10-12 10:59:59.999000+00:00",
+      "detected_at_index": 36,
+      "confirmed_at_index": 36,
+      "key_points": [
+        {
+          "name": "candle",
+          "index": 36,
+          "time": "2026-10-12 10:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:15:00+00:00",
+          "price": 2555.94
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2555.94,
+      "invalidation_price": null,
+      "confidence_score": 0.68,
+      "evidence": {
+        "body_ratio": 0.16376811594204266,
+        "upper_wick_ratio": 0.5333333333333026,
+        "lower_wick_ratio": 0.30289855072465477,
+        "range_atr": 1.0136411332633855
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "neutral",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2555.94,
+      "forecast_status": "active",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "structure broken",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "tweezer_top",
+      "pattern_name": "Tweezer Top",
+      "pattern_category": "candlestick",
+      "direction": "bearish",
+      "status": "confirmed",
+      "start_index": 36,
+      "end_index": 37,
+      "start_time": "2026-10-12 10:45:00+00:00",
+      "end_time": "2026-10-12 11:00:00+00:00",
+      "confirmation_time": "2026-10-12 11:14:59.999000+00:00",
+      "detected_at_index": 37,
+      "confirmed_at_index": 37,
+      "key_points": [
+        {
+          "name": "first_high",
+          "index": 36,
+          "time": "2026-10-12 10:45:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:15:00+00:00",
+          "price": 2560.75
+        },
+        {
+          "name": "second_high",
+          "index": 37,
+          "time": "2026-10-12 11:00:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:30:00+00:00",
+          "price": 2557.01
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2550.94,
+      "invalidation_price": 2560.75,
+      "confidence_score": 0.7,
+      "evidence": {
+        "high_diff": 3.7399999999997817,
+        "prior_trend": "up"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bearish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2550.94,
+      "forecast_status": "active",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2560.75",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    },
+    {
+      "pattern_id": "tweezer_bottom",
+      "pattern_name": "Tweezer Bottom",
+      "pattern_category": "candlestick",
+      "direction": "bullish",
+      "status": "confirmed",
+      "start_index": 38,
+      "end_index": 39,
+      "start_time": "2026-10-12 11:15:00+00:00",
+      "end_time": "2026-10-12 11:30:00+00:00",
+      "confirmation_time": "2026-10-12 11:44:59.999000+00:00",
+      "detected_at_index": 39,
+      "confirmed_at_index": 39,
+      "key_points": [
+        {
+          "name": "first_low",
+          "index": 38,
+          "time": "2026-10-12 11:15:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:30:00+00:00",
+          "price": 2542.52
+        },
+        {
+          "name": "second_low",
+          "index": 39,
+          "time": "2026-10-12 11:30:00+00:00",
+          "confirmed_at_time": "2026-10-12 11:30:00+00:00",
+          "price": 2541.97
+        }
+      ],
+      "boundary_lines": [],
+      "trigger_price": 2547.11,
+      "invalidation_price": 2541.97,
+      "confidence_score": 0.7,
+      "evidence": {
+        "low_diff": 0.5500000000001819,
+        "prior_trend": "down"
+      },
+      "detection_parameters": {
+        "swing_left": 2,
+        "swing_right": 2,
+        "price_tolerance_pct": 0.008,
+        "atr_tolerance": 0.35
+      },
+      "forecast_direction": "bullish",
+      "forecast_horizon_bars": 3,
+      "reference_price": 2547.11,
+      "forecast_status": "active",
+      "evidence_quality": "moderate",
+      "invalidation_condition": "close beyond 2541.97",
+      "forecast_note": "Directional bias from pattern definition only; not a calibrated success probability."
+    }
+  ],
+  "signal_summary": {
+    "active_count": 9,
+    "expired_count": 14,
+    "bullish_signals": [
+      "piercing_line",
+      "tweezer_bottom"
+    ],
+    "bearish_signals": [
+      "bump_and_run_reversal",
+      "bear_flag",
+      "tweezer_top",
+      "tweezer_top",
+      "tweezer_top"
+    ],
+    "neutral_signals": [
+      "symmetrical_triangle",
+      "spinning_top"
+    ],
+    "conflicts": [
+      {
+        "type": "directional_conflict",
+        "bullish_count": 2,
+        "bearish_count": 5,
+        "bullish_ids": [
+          "piercing_line",
+          "tweezer_bottom"
+        ],
+        "bearish_ids": [
+          "bump_and_run_reversal",
+          "bear_flag",
+          "tweezer_top",
+          "tweezer_top",
+          "tweezer_top"
+        ]
+      }
+    ],
+    "consensus_direction": "bearish",
+    "consensus_note": "Consensus is a simple weighted vote of active pattern biases; not a statistical forecast."
+  },
+  "newpredictor": {
+    "status": "disabled",
+    "note": "NoML-fast – NewPredictor not used; arrows follow pattern expected direction only"
+  },
+  "warnings": [],
+  "errors": []
+}

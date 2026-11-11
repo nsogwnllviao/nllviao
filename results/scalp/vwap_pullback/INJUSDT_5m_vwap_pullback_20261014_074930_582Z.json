@@ -1,0 +1,87 @@
+{
+  "run": {
+    "symbol": "injusdt",
+    "timeframe": "5m",
+    "strategy_name": "vwap_pullback",
+    "strategy_version": "1.1.0",
+    "analysis_candles": 70,
+    "chart_candles": 45,
+    "data_candles_used": 69,
+    "data_source": "binance",
+    "run_id": "INJUSDT_5m_vwap_pullback_20261014_074930_582Z",
+    "timestamp_utc": "2026-10-14T07:49:30.582200+00:00",
+    "chart_path": "results\\scalp\\vwap_pullback\\INJUSDT_5m_vwap_pullback_20261014_074930_582Z.png",
+    "json_path": "results\\scalp\\vwap_pullback\\INJUSDT_5m_vwap_pullback_20261014_074930_582Z.json",
+    "csv_path": "results\\scalp\\vwap_pullback\\INJUSDT_5m_vwap_pullback_20261014_074930_582Z.csv",
+    "candles_requested": 70,
+    "candles_received": 69,
+    "candles_valid": 69,
+    "candles_analyzed": 69,
+    "candles_displayed": 45
+  },
+  "signal": {
+    "signal": "WAIT",
+    "status": "WAITING",
+    "direction": "short",
+    "signal_price": null,
+    "entry_price": null,
+    "stop_loss": null,
+    "take_profit": null,
+    "take_profit_2": null,
+    "risk_reward_ratio": null,
+    "signal_index": null,
+    "signal_timestamp": null,
+    "entry_index": null,
+    "entry_timestamp": null,
+    "expiry_index": null,
+    "expiry_timestamp": null,
+    "confidence_score": 0.0,
+    "reason": "waiting_for_pullback_to_vwap",
+    "confirming_factors": [],
+    "rejecting_factors": [],
+    "related_levels": [],
+    "indicators": {
+      "vwap": 8.202299811868505,
+      "close": 8.149,
+      "atr": 0.03621428571428557,
+      "roc": -0.1592746875765938,
+      "dist_to_vwap_pct": -0.6498154553114769,
+      "is_active_opportunity": false,
+      "presentation_mode": "waiting",
+      "lifecycle_note": "no_active_setup"
+    },
+    "strategy_params": {
+      "vwap_reset_hour_utc": 0,
+      "roc_period": 5,
+      "pullback_atr_mult": 0.35,
+      "min_trend_bars": 5,
+      "momentum_threshold": 0.05,
+      "min_rr": 1.3,
+      "sl_atr_mult": 0.8,
+      "tp_rr": 1.8
+    },
+    "estimated_cost_pct": 0.0,
+    "warnings": [],
+    "is_active_opportunity": false,
+    "presentation_mode": "waiting"
+  },
+  "limitations": [
+    "OHLCV-only analysis; no order-book depth or true trade-level VWAP",
+    "Signals are proposals only; no live order execution",
+    "Past performance or detection does not guarantee future results"
+  ],
+  "default_params": {
+    "vwap_reset_hour_utc": 0,
+    "roc_period": 5,
+    "pullback_atr_mult": 0.35,
+    "min_trend_bars": 5,
+    "momentum_threshold": 0.05,
+    "min_rr": 1.3,
+    "sl_atr_mult": 0.8,
+    "tp_rr": 1.8
+  },
+  "execution": {
+    "fee_pct": 0.04,
+    "slippage_pct": 0.02
+  }
+}

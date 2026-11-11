@@ -1,0 +1,149 @@
+{
+  "run": {
+    "symbol": "ETHUSDT",
+    "timeframe": "5m",
+    "strategy_name": "breakout_retest",
+    "strategy_version": "1.1.0",
+    "analysis_candles": 500,
+    "chart_candles": 80,
+    "data_candles_used": 499,
+    "data_source": "binance",
+    "run_id": "ETHUSDT_5m_breakout_retest_20261014_084506_603Z",
+    "timestamp_utc": "2026-10-14T08:45:06.603047+00:00",
+    "chart_path": "results\\scalp\\breakout_retest\\ETHUSDT_5m_breakout_retest_20261014_084506_603Z.png",
+    "json_path": "results\\scalp\\breakout_retest\\ETHUSDT_5m_breakout_retest_20261014_084506_603Z.json",
+    "csv_path": "results\\scalp\\breakout_retest\\ETHUSDT_5m_breakout_retest_20261014_084506_603Z.csv",
+    "candles_requested": 500,
+    "candles_received": 499,
+    "candles_valid": 499,
+    "candles_analyzed": 499,
+    "candles_displayed": 80
+  },
+  "signal": {
+    "signal": "LONG",
+    "status": "MISSED_ENTRY",
+    "direction": "long",
+    "signal_price": 2515.32,
+    "entry_price": 2515.33,
+    "stop_loss": 2507.78401,
+    "take_profit": 2527.403584,
+    "take_profit_2": null,
+    "risk_reward_ratio": 1.6,
+    "signal_index": 494,
+    "signal_timestamp": "2026-10-14 08:20:00+00:00",
+    "entry_index": 495,
+    "entry_timestamp": "2026-10-14 08:25:00+00:00",
+    "expiry_index": null,
+    "expiry_timestamp": null,
+    "confidence_score": 0.8,
+    "reason": "breakout_retest_confirmed|missed_entry",
+    "confirming_factors": [
+      "retest_held_support"
+    ],
+    "rejecting_factors": [],
+    "related_levels": [
+      {
+        "price": 2512.642307692308,
+        "level_type": "resistance",
+        "touches": 26
+      }
+    ],
+    "indicators": {
+      "atr_at_breakout": 3.66571428571433,
+      "atr_at_confirm": 4.790714285714363,
+      "level_price": 2512.642307692308,
+      "breakout_index": 490,
+      "retest_index": 494,
+      "signal_age_bars": 4,
+      "candidates": [
+        {
+          "status": "VALID",
+          "direction": "long",
+          "signal_index": 494,
+          "reason": "breakout_retest_confirmed",
+          "level": 2512.642307692308,
+          "rr": 1.6
+        },
+        {
+          "status": "VALID",
+          "direction": "long",
+          "signal_index": 492,
+          "reason": "breakout_retest_confirmed",
+          "level": 2520.431818181819,
+          "rr": 1.6
+        },
+        {
+          "status": "EXPIRED",
+          "direction": "short",
+          "signal_index": 443,
+          "reason": "signal_expired_age_55_gt_12",
+          "level": 2512.3046153846158,
+          "rr": 1.6
+        },
+        {
+          "status": "EXPIRED",
+          "direction": "long",
+          "signal_index": 142,
+          "reason": "signal_expired_age_356_gt_12",
+          "level": 2487.05,
+          "rr": 1.6
+        }
+      ],
+      "candidates_count": 4,
+      "is_active_opportunity": false,
+      "presentation_mode": "historical",
+      "lifecycle_note": "historical_only_not_tradable"
+    },
+    "strategy_params": {
+      "swing_left": 2,
+      "swing_right": 2,
+      "cluster_tolerance_pct": 0.18,
+      "min_touches": 2,
+      "breakout_atr_mult": 0.1,
+      "retest_window": 12,
+      "retest_tolerance_atr": 0.55,
+      "volume_confirm": false,
+      "volume_ma_period": 20,
+      "volume_mult": 1.1,
+      "min_rr": 1.0,
+      "sl_buffer_atr": 0.45,
+      "tp_rr": 1.6,
+      "max_signal_age_bars": 12,
+      "min_risk_pct": 0.3
+    },
+    "estimated_cost_pct": 0.12,
+    "warnings": [
+      "entry_bar_already_passed",
+      "entry_index=495_last=498",
+      "expired_or_missed_not_tradable"
+    ],
+    "is_active_opportunity": false,
+    "presentation_mode": "historical"
+  },
+  "limitations": [
+    "OHLCV-only analysis; no order-book depth or true trade-level VWAP",
+    "Signals are proposals only; no live order execution",
+    "Past performance or detection does not guarantee future results"
+  ],
+  "default_params": {
+    "swing_left": 2,
+    "swing_right": 2,
+    "cluster_tolerance_pct": 0.18,
+    "min_touches": 2,
+    "breakout_atr_mult": 0.1,
+    "retest_window": 12,
+    "retest_tolerance_atr": 0.55,
+    "volume_confirm": false,
+    "volume_ma_period": 20,
+    "volume_mult": 1.1,
+    "min_rr": 1.0,
+    "sl_buffer_atr": 0.45,
+    "tp_rr": 1.6,
+    "max_signal_age_bars": 12,
+    "min_risk_pct": 0.3
+  },
+  "execution": {
+    "fee_pct": 0.04,
+    "slippage_pct": 0.02
+  }
+}

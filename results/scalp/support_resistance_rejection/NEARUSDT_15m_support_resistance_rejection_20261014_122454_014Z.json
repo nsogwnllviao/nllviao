@@ -1,0 +1,115 @@
+{
+  "run": {
+    "symbol": "NEARUSDT",
+    "timeframe": "15m",
+    "strategy_name": "support_resistance_rejection",
+    "strategy_version": "1.1.0",
+    "analysis_candles": 300,
+    "chart_candles": 50,
+    "data_candles_used": 299,
+    "data_source": "binance",
+    "run_id": "NEARUSDT_15m_support_resistance_rejection_20261014_122454_014Z",
+    "timestamp_utc": "2026-10-14T12:24:54.014227+00:00",
+    "chart_path": "results\\scalp\\support_resistance_rejection\\NEARUSDT_15m_support_resistance_rejection_20261014_122454_014Z.png",
+    "json_path": "results\\scalp\\support_resistance_rejection\\NEARUSDT_15m_support_resistance_rejection_20261014_122454_014Z.json",
+    "csv_path": "results\\scalp\\support_resistance_rejection\\NEARUSDT_15m_support_resistance_rejection_20261014_122454_014Z.csv",
+    "candles_requested": 300,
+    "candles_received": 299,
+    "candles_valid": 299,
+    "candles_analyzed": 299,
+    "candles_displayed": 50
+  },
+  "signal": {
+    "signal": "LONG",
+    "status": "VALID",
+    "direction": "long",
+    "signal_price": 5.094,
+    "entry_price": 5.0950188,
+    "stop_loss": 5.0674,
+    "take_profit": 5.130575,
+    "take_profit_2": null,
+    "risk_reward_ratio": 1.287,
+    "signal_index": 297,
+    "signal_timestamp": "2026-10-14 11:45:00+00:00",
+    "entry_index": 298,
+    "entry_timestamp": "2026-10-14 12:00:00+00:00",
+    "expiry_index": null,
+    "expiry_timestamp": null,
+    "confidence_score": 0.68,
+    "reason": "support_rejection_confirmed",
+    "confirming_factors": [
+      "support_rejection",
+      "lower_wick",
+      "touches=2"
+    ],
+    "rejecting_factors": [],
+    "related_levels": [
+      {
+        "price": 5.0905000000000005,
+        "level_type": "support",
+        "touches": 2
+      }
+    ],
+    "indicators": {
+      "atr": 0.04171428571428575,
+      "lower_wick": 0.012000000000000455,
+      "body": 0.004999999999999893,
+      "tp_mode": "mid_or_opposite",
+      "candidates": [
+        {
+          "dir": "long",
+          "idx": 297,
+          "reason": "support_rejection_confirmed"
+        }
+      ],
+      "is_active_opportunity": true,
+      "presentation_mode": "active",
+      "lifecycle_note": "active_setup"
+    },
+    "strategy_params": {
+      "swing_left": 2,
+      "swing_right": 2,
+      "cluster_tolerance_pct": 0.18,
+      "min_touches": 2,
+      "max_level_age_bars": 150,
+      "wick_body_ratio_min": 0.6,
+      "penetration_atr_max": 0.55,
+      "min_rr": 1.0,
+      "sl_buffer_atr": 0.35,
+      "tp_mode": "mid_or_opposite",
+      "fixed_rr_multiple": 1.5,
+      "max_signal_age_bars": 12,
+      "min_risk_pct": 0.3,
+      "rejection_lookback_bars": 8
+    },
+    "estimated_cost_pct": 0.12,
+    "warnings": [],
+    "is_active_opportunity": true,
+    "presentation_mode": "active"
+  },
+  "limitations": [
+    "OHLCV-only analysis; no order-book depth or true trade-level VWAP",
+    "Signals are proposals only; no live order execution",
+    "Past performance or detection does not guarantee future results"
+  ],
+  "default_params": {
+    "swing_left": 2,
+    "swing_right": 2,
+    "cluster_tolerance_pct": 0.18,
+    "min_touches": 2,
+    "max_level_age_bars": 150,
+    "wick_body_ratio_min": 0.6,
+    "penetration_atr_max": 0.55,
+    "min_rr": 1.0,
+    "sl_buffer_atr": 0.35,
+    "tp_mode": "mid_or_opposite",
+    "fixed_rr_multiple": 1.5,
+    "max_signal_age_bars": 12,
+    "min_risk_pct": 0.3,
+    "rejection_lookback_bars": 8
+  },
+  "execution": {
+    "fee_pct": 0.04,
+    "slippage_pct": 0.02
+  }
+}

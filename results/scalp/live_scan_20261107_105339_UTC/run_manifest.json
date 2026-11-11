@@ -1,0 +1,23 @@
+{
+  "source": "Binance Spot REST klines",
+  "timeframe": "5m",
+  "analysis_closed_candles": 300,
+  "requested_symbols": [
+    "BTCUSDT",
+    "ZECUSDT",
+    "NEARUSDT",
+    "LINKUSDT",
+    "ETHUSDT",
+    "CAKEUSDT",
+    "HYPEUSDT"
+  ],
+  "strategies": [
+    "breakout_retest",
+    "vwap_pullback",
+    "support_resistance_rejection"
+  ],
+  "started_utc": "2026-11-07T10:53:39.974782+00:00",
+  "successful_runs": 21,
+  "failures": [],
+  "outputs": "per-run PNG, TXT, JSON, CSV plus summary CSV and Persian report"
+}

@@ -1,0 +1,256 @@
+{
+  "symbol": "FILUSDT",
+  "timeframe": "4h",
+  "chart_candles": 50,
+  "leg_count": 29,
+  "legs": [
+    {
+      "start_index": 468,
+      "end_index": 475,
+      "leg_open": 1.08,
+      "leg_close": 1.0496,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 440,
+      "end_index": 444,
+      "leg_open": 1.0716,
+      "leg_close": 1.0401,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 420,
+      "end_index": 431,
+      "leg_open": 1.11,
+      "leg_close": 1.019,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 420,
+      "end_index": 425,
+      "leg_open": 1.11,
+      "leg_close": 1.04,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 412,
+      "end_index": 418,
+      "leg_open": 1.15,
+      "leg_close": 1.07,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 397,
+      "end_index": 406,
+      "leg_open": 1.18,
+      "leg_close": 1.112,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 388,
+      "end_index": 392,
+      "leg_open": 1.1793,
+      "leg_close": 1.14,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 338,
+      "end_index": 345,
+      "leg_open": 1.0581,
+      "leg_close": 1.02,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 332,
+      "end_index": 336,
+      "leg_open": 1.0655,
+      "leg_close": 1.02,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 320,
+      "end_index": 322,
+      "leg_open": 1.05,
+      "leg_close": 1.0196,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 310,
+      "end_index": 312,
+      "leg_open": 1.05,
+      "leg_close": 0.9898,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 274,
+      "end_index": 284,
+      "leg_open": 1.0494,
+      "leg_close": 1.0,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 274,
+      "end_index": 280,
+      "leg_open": 1.0494,
+      "leg_close": 1.01,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 259,
+      "end_index": 265,
+      "leg_open": 1.0834,
+      "leg_close": 1.0177,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 259,
+      "end_index": 262,
+      "leg_open": 1.0834,
+      "leg_close": 1.0177,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 237,
+      "end_index": 253,
+      "leg_open": 1.093,
+      "leg_close": 1.0424,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 237,
+      "end_index": 249,
+      "leg_open": 1.093,
+      "leg_close": 1.0549,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 222,
+      "end_index": 226,
+      "leg_open": 1.0635,
+      "leg_close": 1.03,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 211,
+      "end_index": 214,
+      "leg_open": 1.063,
+      "leg_close": 1.03,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 192,
+      "end_index": 207,
+      "leg_open": 1.15,
+      "leg_close": 1.0255,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 192,
+      "end_index": 196,
+      "leg_open": 1.15,
+      "leg_close": 1.1219,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 184,
+      "end_index": 189,
+      "leg_open": 1.147,
+      "leg_close": 1.12,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 166,
+      "end_index": 170,
+      "leg_open": 1.2143,
+      "leg_close": 1.1003,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 137,
+      "end_index": 140,
+      "leg_open": 1.0278,
+      "leg_close": 1.0,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 110,
+      "end_index": 114,
+      "leg_open": 0.999,
+      "leg_close": 0.9519,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 89,
+      "end_index": 98,
+      "leg_open": 1.0313,
+      "leg_close": 0.9266,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 83,
+      "end_index": 86,
+      "leg_open": 1.05,
+      "leg_close": 1.0135,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 19,
+      "end_index": 21,
+      "leg_open": 0.9558,
+      "leg_close": 0.9157,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    },
+    {
+      "start_index": 488,
+      "end_index": 496,
+      "leg_open": 1.1457,
+      "leg_close": 1.0511,
+      "start_label": "PRICE CEILING (SWING HIGH)",
+      "end_label": "PRICE FLOOR (SWING LOW)"
+    }
+  ],
+  "fibonacci": {
+    "status": "DISABLED_IN_TECHNICALVIEW",
+    "anchor": null,
+    "levels": [],
+    "anchor_basis": "BODY_TO_BODY",
+    "level_orientation": "0_PERCENT_AT_LEG_START_100_PERCENT_AT_LEG_END",
+    "note": "Fibonacci is drawn only in AlirezaStrategy"
+  },
+  "fibonacci_drawn": false,
+  "leg_drawing_gate": {
+    "allowed": true,
+    "status": "CONFIRMED",
+    "reasons": [],
+    "note": "technicalview_draws_every_leg_and_never_draws_fibonacci"
+  },
+  "chart_path": "/home/ubuntu/work/financial_forecast_v2_work/results/leg_redefinition/technicalview/FILUSDT_4h_view50_analyzed497_20261010_145414_281Z.png"
+}

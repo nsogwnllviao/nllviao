@@ -1,0 +1,133 @@
+{
+  "run": {
+    "symbol": "BTCUSDT",
+    "timeframe": "5m",
+    "strategy_name": "support_resistance_rejection",
+    "strategy_version": "1.1.0",
+    "analysis_candles": 300,
+    "chart_candles": 80,
+    "data_candles_used": 301,
+    "data_source": "binance",
+    "run_id": "BTCUSDT_5m_support_resistance_rejection_20261107_105346_692Z",
+    "timestamp_utc": "2026-11-07T10:53:46.692333+00:00",
+    "chart_path": "results/scalp/live_scan_20261107_105339_UTC/BTCUSDT/support_resistance_rejection/BTCUSDT_5m_support_resistance_rejection_20261107_105346_692Z.png",
+    "json_path": "results/scalp/live_scan_20261107_105339_UTC/BTCUSDT/support_resistance_rejection/BTCUSDT_5m_support_resistance_rejection_20261107_105346_692Z.json",
+    "csv_path": "results/scalp/live_scan_20261107_105339_UTC/BTCUSDT/support_resistance_rejection/BTCUSDT_5m_support_resistance_rejection_20261107_105346_692Z.csv",
+    "candles_requested": 300,
+    "candles_received": 301,
+    "candles_valid": 301,
+    "candles_analyzed": 301,
+    "candles_displayed": 80,
+    "closed_candles_used": 300,
+    "open_candle_included": true,
+    "open_candle_timestamp": "2026-11-07 10:50:00+00:00"
+  },
+  "signal": {
+    "signal": "LONG",
+    "status": "MISSED_ENTRY",
+    "direction": "long",
+    "signal_price": 76037.94,
+    "entry_price": 76037.93,
+    "stop_loss": 75809.82618,
+    "take_profit": 76380.11073,
+    "take_profit_2": null,
+    "risk_reward_ratio": 1.5,
+    "signal_index": 294,
+    "signal_timestamp": "2026-11-07 10:20:00+00:00",
+    "entry_index": 295,
+    "entry_timestamp": "2026-11-07 10:25:00+00:00",
+    "expiry_index": null,
+    "expiry_timestamp": null,
+    "confidence_score": 0.8,
+    "reason": "support_rejection_confirmed|missed_entry",
+    "confirming_factors": [
+      "support_rejection",
+      "lower_wick",
+      "touches=9"
+    ],
+    "rejecting_factors": [],
+    "related_levels": [
+      {
+        "price": 76044.6,
+        "level_type": "support",
+        "touches": 9
+      }
+    ],
+    "indicators": {
+      "atr": 32.03214285714057,
+      "lower_wick": 3.8000000000029104,
+      "body": 3.8399999999965075,
+      "tp_mode": "mid_or_opposite",
+      "candidates": [
+        {
+          "dir": "long",
+          "idx": 294,
+          "reason": "support_rejection_confirmed"
+        },
+        {
+          "dir": "long",
+          "idx": 293,
+          "reason": "support_rejection_confirmed"
+        }
+      ],
+      "is_active_opportunity": false,
+      "presentation_mode": "historical",
+      "lifecycle_note": "historical_only_not_tradable"
+    },
+    "strategy_params": {
+      "swing_left": 2,
+      "swing_right": 2,
+      "cluster_tolerance_pct": 0.18,
+      "min_touches": 2,
+      "max_level_age_bars": 150,
+      "wick_body_ratio_min": 0.6,
+      "penetration_atr_max": 0.55,
+      "min_rr": 1.0,
+      "sl_buffer_atr": 0.35,
+      "tp_mode": "mid_or_opposite",
+      "fixed_rr_multiple": 1.5,
+      "max_signal_age_bars": 12,
+      "min_risk_pct": 0.3,
+      "rejection_lookback_bars": 8
+    },
+    "estimated_cost_pct": 0.12,
+    "warnings": [
+      "entry_bar_already_passed",
+      "entry_index=295_last=300",
+      "expired_or_missed_not_tradable"
+    ],
+    "is_active_opportunity": false,
+    "presentation_mode": "historical"
+  },
+  "limitations": [
+    "OHLCV-only analysis; no order-book depth or true trade-level VWAP",
+    "Signals are proposals only; no live order execution",
+    "Past performance or detection does not guarantee future results"
+  ],
+  "default_params": {
+    "swing_left": 2,
+    "swing_right": 2,
+    "cluster_tolerance_pct": 0.18,
+    "min_touches": 2,
+    "max_level_age_bars": 150,
+    "wick_body_ratio_min": 0.6,
+    "penetration_atr_max": 0.55,
+    "min_rr": 1.0,
+    "sl_buffer_atr": 0.35,
+    "tp_mode": "mid_or_opposite",
+    "fixed_rr_multiple": 1.5,
+    "max_signal_age_bars": 12,
+    "min_risk_pct": 0.3,
+    "rejection_lookback_bars": 8
+  },
+  "execution": {
+    "fee_pct": 0.04,
+    "slippage_pct": 0.02
+  },
+  "candle_state": {
+    "open_candle_included": true,
+    "open_candle_timestamp": "2026-11-07 10:50:00+00:00",
+    "closed_candles_used": 300,
+    "note": "The current candle is still forming; its OHLCV values and derived signal can change until close."
+  }
+}

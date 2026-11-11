@@ -1,0 +1,17 @@
+Live scalp analysis — HYPEUSDT (HYPE/USDT)
+Strategy: breakout_retest
+Venue/source: Binance Spot REST klines | timeframe: 5m
+Fetched at (UTC): 2026-11-07T10:53:39.974782+00:00
+Bars analyzed: 300 closed + 1 current forming = 301 total
+Current candle open time (UTC): 2026-11-07T10:50:00+00:00
+Current candle OHLCV: O=78.26, H=78.3, L=78.2, latest-price/close=78.29, volume=416.261
+Latest-price field: Binance kline close of the still-open bar at retrieval time; this is a snapshot, not a fill price.
+Signal: NO_SIGNAL | status: EXPIRED | direction: short
+Reason: signal_expired_age_13_gt_12
+Signal timestamp/index: 2026-11-07 09:45:00+00:00 / 287
+Signal price: 78.42 | Entry: 78.42 | Stop: 78.65526 | TP: 78.043584 | RR: 1.6
+Current-candle influence check: detector status/signature changed vs the same 300 closed bars only = True; current bar is signal-confirmation bar = False.
+Detector comparison (live): ('NO_SIGNAL', 'EXPIRED', 'short', 'signal_expired_age_13_gt_12', 287, 78.42, 78.65526, 78.043584)
+Detector comparison (closed-only): ('SHORT', 'VALID', 'short', 'breakout_retest_confirmed', 287, 78.42, 78.65526, 78.043584)
+Current candle included in analysis/metadata/chart/CSV: True / True / OPEN_FORMING
+Caveat: the forming candle can change until the 5m interval closes; the technical signal may therefore change. OHLCV-only output; not an order or a guarantee.

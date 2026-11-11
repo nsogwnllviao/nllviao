@@ -1,0 +1,152 @@
+{
+  "run": {
+    "symbol": "NEARUSDT",
+    "timeframe": "5m",
+    "strategy_name": "support_resistance_rejection",
+    "strategy_version": "1.1.0",
+    "analysis_candles": 300,
+    "chart_candles": 80,
+    "data_candles_used": 301,
+    "data_source": "binance",
+    "run_id": "NEARUSDT_5m_support_resistance_rejection_20261107_105356_573Z",
+    "timestamp_utc": "2026-11-07T10:53:56.573070+00:00",
+    "chart_path": "results/scalp/live_scan_20261107_105339_UTC/NEARUSDT/support_resistance_rejection/NEARUSDT_5m_support_resistance_rejection_20261107_105356_573Z.png",
+    "json_path": "results/scalp/live_scan_20261107_105339_UTC/NEARUSDT/support_resistance_rejection/NEARUSDT_5m_support_resistance_rejection_20261107_105356_573Z.json",
+    "csv_path": "results/scalp/live_scan_20261107_105339_UTC/NEARUSDT/support_resistance_rejection/NEARUSDT_5m_support_resistance_rejection_20261107_105356_573Z.csv",
+    "candles_requested": 300,
+    "candles_received": 301,
+    "candles_valid": 301,
+    "candles_analyzed": 301,
+    "candles_displayed": 80,
+    "closed_candles_used": 300,
+    "open_candle_included": true,
+    "open_candle_timestamp": "2026-11-07 10:50:00+00:00"
+  },
+  "signal": {
+    "signal": "LONG",
+    "status": "PENDING_ENTRY",
+    "direction": "long",
+    "signal_price": 3.691,
+    "entry_price": 3.691,
+    "stop_loss": 3.67826667,
+    "take_profit": 3.7105125,
+    "take_profit_2": null,
+    "risk_reward_ratio": 1.532,
+    "signal_index": 300,
+    "signal_timestamp": "2026-11-07 10:50:00+00:00",
+    "entry_index": null,
+    "entry_timestamp": null,
+    "expiry_index": null,
+    "expiry_timestamp": null,
+    "confidence_score": 0.74,
+    "reason": "support_rejection_confirmed|pending_entry_open",
+    "confirming_factors": [
+      "support_rejection",
+      "lower_wick",
+      "touches=3"
+    ],
+    "rejecting_factors": [],
+    "related_levels": [
+      {
+        "price": 3.6816666666666666,
+        "level_type": "support",
+        "touches": 3
+      }
+    ],
+    "indicators": {
+      "atr": 0.009714285714285786,
+      "lower_wick": 0.0030000000000001137,
+      "body": 0.0029999999999996696,
+      "tp_mode": "mid_or_opposite",
+      "candidates": [
+        {
+          "dir": "long",
+          "idx": 300,
+          "reason": "support_rejection_confirmed"
+        },
+        {
+          "dir": "long",
+          "idx": 299,
+          "reason": "support_rejection_confirmed"
+        },
+        {
+          "dir": "long",
+          "idx": 298,
+          "reason": "support_rejection_confirmed"
+        },
+        {
+          "dir": "long",
+          "idx": 297,
+          "reason": "support_rejection_confirmed"
+        },
+        {
+          "dir": "long",
+          "idx": 296,
+          "reason": "support_rejection_confirmed"
+        },
+        {
+          "dir": "long",
+          "idx": 295,
+          "reason": "support_rejection_confirmed"
+        }
+      ],
+      "is_active_opportunity": true,
+      "presentation_mode": "active",
+      "lifecycle_note": "active_setup"
+    },
+    "strategy_params": {
+      "swing_left": 2,
+      "swing_right": 2,
+      "cluster_tolerance_pct": 0.18,
+      "min_touches": 2,
+      "max_level_age_bars": 150,
+      "wick_body_ratio_min": 0.6,
+      "penetration_atr_max": 0.55,
+      "min_rr": 1.0,
+      "sl_buffer_atr": 0.35,
+      "tp_mode": "mid_or_opposite",
+      "fixed_rr_multiple": 1.5,
+      "max_signal_age_bars": 12,
+      "min_risk_pct": 0.3,
+      "rejection_lookback_bars": 8
+    },
+    "estimated_cost_pct": 0.12,
+    "warnings": [
+      "entry_open_not_yet_available",
+      "risk_finalization_pending_next_bar_open"
+    ],
+    "is_active_opportunity": true,
+    "presentation_mode": "active"
+  },
+  "limitations": [
+    "OHLCV-only analysis; no order-book depth or true trade-level VWAP",
+    "Signals are proposals only; no live order execution",
+    "Past performance or detection does not guarantee future results"
+  ],
+  "default_params": {
+    "swing_left": 2,
+    "swing_right": 2,
+    "cluster_tolerance_pct": 0.18,
+    "min_touches": 2,
+    "max_level_age_bars": 150,
+    "wick_body_ratio_min": 0.6,
+    "penetration_atr_max": 0.55,
+    "min_rr": 1.0,
+    "sl_buffer_atr": 0.35,
+    "tp_mode": "mid_or_opposite",
+    "fixed_rr_multiple": 1.5,
+    "max_signal_age_bars": 12,
+    "min_risk_pct": 0.3,
+    "rejection_lookback_bars": 8
+  },
+  "execution": {
+    "fee_pct": 0.04,
+    "slippage_pct": 0.02
+  },
+  "candle_state": {
+    "open_candle_included": true,
+    "open_candle_timestamp": "2026-11-07 10:50:00+00:00",
+    "closed_candles_used": 300,
+    "note": "The current candle is still forming; its OHLCV values and derived signal can change until close."
+  }
+}

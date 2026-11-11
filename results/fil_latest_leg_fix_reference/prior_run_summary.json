@@ -1,0 +1,161 @@
+{
+  "run_started_at_utc": "20261010T085648Z",
+  "data_request": {
+    "symbols": [
+      "FILUSDT",
+      "CAKEUSDT"
+    ],
+    "timeframe": "4h",
+    "analysis_candles": 1000,
+    "technicalview_chart_candles": 50,
+    "market_type": "crypto",
+    "source_policy": "project CandleCrawler source order"
+  },
+  "outputs_root": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z",
+  "results": [
+    {
+      "module": "alirezastrategy",
+      "symbol": "FILUSDT",
+      "timeframe": "4h",
+      "status": "NO TRADE",
+      "data_source": "binance",
+      "candles_used": 1000,
+      "higher_timeframe": "12h",
+      "higher_timeframe_source": "binance",
+      "htf_direction": "BULLISH",
+      "direction": "NO TRADE",
+      "setup_state": "INVALID_LEG_CONSENSUS",
+      "warnings": [
+        "unclosed_ltf_candles_excluded:1",
+        "unclosed_12h_candles_excluded:1"
+      ],
+      "chart_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/alirezastrategy/FILUSDT_4h_alirezastrategy.png",
+      "report_json": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/alirezastrategy/FILUSDT_4h_20261010_085656_271Z_report.json",
+      "candles_csv": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/alirezastrategy/FILUSDT_4h_20261010_085656_271Z.csv",
+      "higher_timeframe_csv": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/alirezastrategy/FILUSDT_12h_20261010_085656_271Z.csv",
+      "leg": {
+        "valid": true,
+        "direction": "BULLISH",
+        "start_index": 954,
+        "end_index": 993,
+        "leg_open": 0.9996,
+        "leg_close": 1.0835,
+        "reason": "valid"
+      },
+      "fibonacci_status": "BLOCKED"
+    },
+    {
+      "module": "technicalview",
+      "symbol": "FILUSDT",
+      "timeframe": "4h",
+      "status": "complete",
+      "data_source": "binance",
+      "analysis_candles_used": 1000,
+      "chart_candles": 50,
+      "analysis_direction": "MIXED / NEUTRAL",
+      "analysis_direction_score": -0.5,
+      "prediction_direction": "SHORT",
+      "prediction_status": "OK",
+      "chart_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/technicalview/FILUSDT_4h_view50_analyzed1000_20261010_090027_621Z.png",
+      "report_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/technicalview/FILUSDT_4h_view50_analyzed1000_20261010_090027_621Z.json",
+      "structure_status": {
+        "support": "confirmed",
+        "resistance": "not_found",
+        "channel": "confirmed",
+        "leg": "provisional",
+        "fibonacci": "invalid",
+        "lag": "not_found",
+        "flag": "provisional"
+      },
+      "leg_drawing_gate": {
+        "allowed": false,
+        "status": "BLOCKED",
+        "reasons": [
+          "detector_consensus_not_confirmed"
+        ]
+      },
+      "leg": {
+        "valid": true,
+        "direction": "BULLISH",
+        "start_index": 954,
+        "end_index": 993,
+        "leg_open": 0.9996,
+        "leg_close": 1.0835,
+        "reason": "valid"
+      },
+      "fibonacci_status": "BLOCKED",
+      "fibonacci_levels": 0
+    },
+    {
+      "module": "alirezastrategy",
+      "symbol": "CAKEUSDT",
+      "timeframe": "4h",
+      "status": "READY",
+      "data_source": "binance",
+      "candles_used": 1000,
+      "higher_timeframe": "12h",
+      "higher_timeframe_source": "binance",
+      "htf_direction": "BULLISH",
+      "direction": "LONG",
+      "setup_state": "VALIDATED",
+      "warnings": [
+        "unclosed_ltf_candles_excluded:1",
+        "unclosed_12h_candles_excluded:1"
+      ],
+      "chart_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/alirezastrategy/CAKEUSDT_4h_alirezastrategy.png",
+      "report_json": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/alirezastrategy/CAKEUSDT_4h_20261010_090039_744Z_report.json",
+      "candles_csv": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/alirezastrategy/CAKEUSDT_4h_20261010_090039_744Z.csv",
+      "higher_timeframe_csv": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/alirezastrategy/CAKEUSDT_12h_20261010_090039_744Z.csv",
+      "leg": {
+        "valid": true,
+        "direction": "BULLISH",
+        "start_index": 983,
+        "end_index": 987,
+        "leg_open": 2.207,
+        "leg_close": 2.253,
+        "reason": "valid"
+      },
+      "fibonacci_status": "VALIDATED"
+    },
+    {
+      "module": "technicalview",
+      "symbol": "CAKEUSDT",
+      "timeframe": "4h",
+      "status": "complete",
+      "data_source": "binance",
+      "analysis_candles_used": 1000,
+      "chart_candles": 50,
+      "analysis_direction": "BEARISH",
+      "analysis_direction_score": -1.8499999999999999,
+      "prediction_direction": "SHORT",
+      "prediction_status": "OK",
+      "chart_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/technicalview/CAKEUSDT_4h_view50_analyzed1000_20261010_090403_867Z.png",
+      "report_path": "/home/ubuntu/financial_forecast_review/financial_forecast_v2_technicalview_fixed/financial_forecast_v2_work/results/requested_run_20261010T085648Z/technicalview/CAKEUSDT_4h_view50_analyzed1000_20261010_090403_867Z.json",
+      "structure_status": {
+        "support": "confirmed",
+        "resistance": "confirmed",
+        "channel": "confirmed",
+        "leg": "confirmed",
+        "fibonacci": "confirmed",
+        "lag": "not_found",
+        "flag": "confirmed"
+      },
+      "leg_drawing_gate": {
+        "allowed": true,
+        "status": "CONFIRMED",
+        "reasons": []
+      },
+      "leg": {
+        "valid": true,
+        "direction": "BULLISH",
+        "start_index": 983,
+        "end_index": 987,
+        "leg_open": 2.207,
+        "leg_close": 2.253,
+        "reason": "valid"
+      },
+      "fibonacci_status": "VALIDATED",
+      "fibonacci_levels": 7
+    }
+  ]
+}
