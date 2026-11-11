@@ -1,11 +1,9 @@
-import sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).parents[1]))
 import pandas as pd
-from cost_model import CostModel
-from market_discovery import discover_markets
-from fasttest_final import signals,backtest
-from strategy_registry import load_registry
+from signalo.core.cost_model import CostModel
+from signalo.core.market_discovery import discover_markets
+from signalo.runners.fasttest_final import signals,backtest
+from signalo.core.strategy_registry import load_registry
 def make_df(n=240):
     close=100*(1.001**pd.Series(range(n))); return pd.DataFrame({"open_time":pd.date_range("2024-01-01",periods=n,freq="h",tz="UTC"),"open":close,"high":close*1.002,"low":close*.998,"close":close,"volume":1000})
 def test_registry_and_market(): assert len(load_registry())>=5 and "crypto" in discover_markets()

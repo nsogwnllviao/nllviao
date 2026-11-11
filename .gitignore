@@ -2,6 +2,11 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+build/
+dist/
+*.egg
+
+# Virtual envs
 .venv/
 venv/
 env/
@@ -10,14 +15,22 @@ env/
 .env
 .env.*
 
-# IDE
-.vscode/
-.idea/
-*.swp
+# Editable-install artifacts (recreated by `pip install -e .`)
+src/signalo.egg-info/
 
-# OS
-.DS_Store
-Thumbs.db
+# Generated data & run outputs (reproducible; never commit)
+data/outputs/
+/results/
+/*_output/
+/*_outputs/
+/smoke_output/
+/api_leverage_smoke/
+/leverage_smoke/
+/fast_signal_finder/
+/personal_full_run/
+*.csv
+!data/samples/*.csv
+!data/leverage_dataset.csv
 
 # Logs / temp
 *.log
@@ -25,3 +38,15 @@ Thumbs.db
 
 # Jupyter
 .ipynb_checkpoints/
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Test caches
+.pytest_cache/
+.coverage
+htmlcov/

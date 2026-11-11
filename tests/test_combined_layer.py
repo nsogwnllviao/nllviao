@@ -1,9 +1,7 @@
-import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).parents[1]))
 from fastapi.testclient import TestClient
-from fastapi_managment import app as management_app
-from fastapi_combined import app as combined_app
+from signalo.api.fastapi_managment import app as management_app
+from signalo.api.fastapi_combined import app as combined_app
 
 
 def test_management_health_and_sources():

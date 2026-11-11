@@ -1,7 +1,5 @@
-import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).parents[1]))
-from fasttest_final2 import model_weight, normalize_focus, strategy_weight
+from signalo.runners.fasttest_final2 import model_weight, normalize_focus, strategy_weight
 
 
 def test_fundamental_is_disabled_below_four_hours():

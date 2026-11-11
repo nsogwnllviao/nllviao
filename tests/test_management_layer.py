@@ -1,7 +1,5 @@
-import sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).parents[1]))
-from financial_management.engine import analyze_finances
+from signalo.finance.engine import analyze_finances
 def test_financial_pipeline():
  r=analyze_finances({"budget":500000000,"currency":"IRR","monthly_income":60000000,"monthly_expenses":30000000,"emergency_fund":0,"risk_tolerance":"medium","investment_horizon_months":36},"/tmp/management_test")
  assert r["validation"]["passed"] and abs(r["financial_management"]["allocation"]["sum"]-1)<1e-9
