@@ -40,14 +40,14 @@
       "currency": "USD",
       "status": "unknown",
       "source": "not_provided",
-      "retrieved_at": "2026-11-11T08:35:44.430527+00:00"
+      "retrieved_at": "2026-11-11T19:00:15.509734+00:00"
     },
     "to_irr": {
       "amount": 1000000.0,
       "currency": "IRR",
       "status": "known",
       "source": "identity",
-      "retrieved_at": "2026-11-11T08:35:44.430544+00:00"
+      "retrieved_at": "2026-11-11T19:00:15.509749+00:00"
     }
   },
   "financial_profile": {

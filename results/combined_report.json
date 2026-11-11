@@ -1,9 +1,9 @@
 {
-  "recommendation_id": "REC-C09DE5D5D4",
-  "run_id": "RUN-D7C3DEFBDE",
+  "recommendation_id": "REC-17B686263F",
+  "run_id": "RUN-FB80A20FBF",
   "engine_version": "1.0.0",
   "knowledge_base_version": "1.0.0",
-  "retrieved_at": "2026-11-11T08:35:44.431165+00:00",
+  "retrieved_at": "2026-11-11T19:00:15.509981+00:00",
   "financial_management": {
     "budget": {
       "total_budget": 1000000.0,
@@ -46,14 +46,14 @@
         "currency": "USD",
         "status": "unknown",
         "source": "not_provided",
-        "retrieved_at": "2026-11-11T08:35:44.430527+00:00"
+        "retrieved_at": "2026-11-11T19:00:15.509734+00:00"
       },
       "to_irr": {
         "amount": 1000000.0,
         "currency": "IRR",
         "status": "known",
         "source": "identity",
-        "retrieved_at": "2026-11-11T08:35:44.430544+00:00"
+        "retrieved_at": "2026-11-11T19:00:15.509749+00:00"
       }
     },
     "financial_profile": {
@@ -270,7 +270,7 @@
         "name": "usd_irr",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430638+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509807+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -278,7 +278,7 @@
         "name": "gold_iran_18k",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430644+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509812+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -286,7 +286,7 @@
         "name": "gold_global_xauusd",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430647+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509814+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -294,7 +294,7 @@
         "name": "btc",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430650+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509817+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -302,7 +302,7 @@
         "name": "eth",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430653+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509823+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -310,7 +310,7 @@
         "name": "eurusd",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430656+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509825+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -318,7 +318,7 @@
         "name": "inflation",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430659+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509828+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -326,7 +326,7 @@
         "name": "interest_rate",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430662+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509830+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -334,7 +334,7 @@
         "name": "oil",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430664+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509832+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -342,7 +342,7 @@
         "name": "dollar_index",
         "status": "unknown",
         "value": null,
-        "retrieved_at": "2026-11-11T08:35:44.430667+00:00",
+        "retrieved_at": "2026-11-11T19:00:15.509835+00:00",
         "source": "not_configured",
         "stale": false
       },
@@ -351,7 +351,7 @@
           "name": "gold_iran",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430671+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509839+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -359,7 +359,7 @@
           "name": "gold_18k",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430674+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509842+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -367,7 +367,7 @@
           "name": "gold_24k",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430677+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509844+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -375,7 +375,7 @@
           "name": "emami_coin",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430679+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509846+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -383,7 +383,7 @@
           "name": "bahar_azadi",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430682+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509848+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -391,7 +391,7 @@
           "name": "half_coin",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430685+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509851+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -399,7 +399,7 @@
           "name": "quarter_coin",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430687+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509853+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -407,7 +407,7 @@
           "name": "melted_gold",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430690+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509855+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -415,7 +415,7 @@
           "name": "global_spot_gold",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430693+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509857+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -423,7 +423,7 @@
           "name": "xau_usd",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430695+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509860+00:00",
           "source": "not_configured",
           "stale": false
         }
@@ -433,7 +433,7 @@
           "name": "btc",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430699+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509862+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -441,7 +441,7 @@
           "name": "eth",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430702+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509866+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -449,7 +449,7 @@
           "name": "sol",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430705+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509869+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -457,7 +457,7 @@
           "name": "bnb",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430708+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509871+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -465,7 +465,7 @@
           "name": "xrp",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430710+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509873+00:00",
           "source": "not_configured",
           "stale": false
         }
@@ -475,7 +475,7 @@
           "name": "eurusd",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430714+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509876+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -483,7 +483,7 @@
           "name": "gbpusd",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430717+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509878+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -491,7 +491,7 @@
           "name": "usdjpy",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430720+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509880+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -499,7 +499,7 @@
           "name": "usdchf",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430722+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509882+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -507,7 +507,7 @@
           "name": "audusd",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430725+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509884+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -515,7 +515,7 @@
           "name": "usdcad",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430728+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509886+00:00",
           "source": "not_configured",
           "stale": false
         }
@@ -525,7 +525,7 @@
           "name": "inflation",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430731+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509889+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -533,7 +533,7 @@
           "name": "interest_rates",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430734+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509891+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -541,7 +541,7 @@
           "name": "gdp",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430737+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509894+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -549,7 +549,7 @@
           "name": "unemployment",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430740+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509896+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -557,7 +557,7 @@
           "name": "money_supply",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430743+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509898+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -565,7 +565,7 @@
           "name": "oil",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430745+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509900+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -573,7 +573,7 @@
           "name": "gold",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430748+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509902+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -581,7 +581,7 @@
           "name": "dollar_index",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430751+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509905+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -589,7 +589,7 @@
           "name": "bond_yields",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430754+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509909+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -597,7 +597,7 @@
           "name": "central_bank_policy",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.430756+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509911+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -605,7 +605,7 @@
           "name": "iran_inflation",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.431084+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509914+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -613,7 +613,7 @@
           "name": "iran_gdp",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.431091+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509916+00:00",
           "source": "not_configured",
           "stale": false
         },
@@ -621,7 +621,7 @@
           "name": "iran_liquidity",
           "status": "unknown",
           "value": null,
-          "retrieved_at": "2026-11-11T08:35:44.431094+00:00",
+          "retrieved_at": "2026-11-11T19:00:15.509919+00:00",
           "source": "not_configured",
           "stale": false
         }
