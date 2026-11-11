@@ -85,10 +85,11 @@ DEFAULT_CONFIG = {
     # S/R, channel or OB touch is reported as a warning but never replaces the
     # newest LEG with an older one and never blocks the chart/Fibonacci.
     "leg_require_interaction": False,
-    # largest_in_viewport: pick the largest floor↔ceiling leg whose origin is
-    # inside the chart viewport (chart_candles) and that still contains the
-    # latest closed price.  Keeps the basis fresh while preferring size.
-    "leg_selection_mode": "largest_in_viewport",
+    # newest (rule 4): pick the most recent floor↔ceiling leg that contains
+    # the latest closed price (largest end index, then largest start index).
+    # largest_in_viewport remains available explicitly: largest displacement
+    # among legs whose origin is inside the chart viewport.
+    "leg_selection_mode": "newest",
     # Also scan legs aligned with the LTF channel direction when it differs
     # from HTF; the longer of the two viewport candidates wins.
     "leg_also_scan_channel_direction": True,
@@ -312,16 +313,14 @@ def detect_ltf_leg(
        and a price ceiling and its close-to-close path makes net progress in the
        HTF direction.
     4. Among legs that contain the latest closed price, the default selection
-       (``leg_selection_mode="largest_in_viewport"``) picks the **largest**
-       displacement leg whose origin lies inside the chart viewport
-       (``chart_candles`` newest bars, default 70).  This keeps the basis
-       fresh while preferring size over pure recency.  Legacy modes
-       ``"newest"`` and ``"longest_of_five_newest"`` remain available.
+       (``leg_selection_mode="newest"``) picks the **newest** leg (largest end
+       index, then largest start index).  ``"largest_in_viewport"`` and
+       ``"longest_of_five_newest"`` remain available explicitly.
     5. When ``leg_also_scan_channel_direction`` is enabled (default), legs
-       aligned with the LTF regression-channel direction are also scanned;
-       the longer of the HTF-aligned and channel-aligned viewport candidates
-       wins.  This addresses cases where a clear visual leg sits in the
-       display window but a smaller newer leg was previously preferred.
+       aligned with the LTF regression-channel direction are also scanned so
+       a clear visual leg is not missed; selection among all scanned
+       candidates still follows the configured selection mode (newest by
+       default).
     6. ``require_interaction`` is advisory only and never replaces the selected
        LEG with an older one.
     """
@@ -569,14 +568,15 @@ def build_provisional_fibonacci_preview(potential_leg: dict[str, Any] | None) ->
 def build_leg_fibonacci_chart(leg: dict[str, Any], htf_direction: str) -> dict[str, Any]:
     """Build a chart-only retracement anchored to the exact confirmed LEG endpoints.
 
-    Direction is taken from the selected LEG itself (HTF-aligned or channel-
-    aligned).  HTF remains context; a longer channel-aligned leg is a valid
-    basis when the dual-direction scanner selects it.
+    The caller-supplied HTF direction MUST match the selected LEG's own
+    direction: a retracement drawn against the traded direction would invert
+    the golden-zone entries, so the mismatch is refused loudly instead of
+    being silently re-anchored.
     """
     if not leg.get("valid"):
         raise ValueError("FIBONACCI_REQUIRES_VALIDATED_LEG")
-    leg_direction = leg.get("direction") or htf_direction
-    if leg_direction not in {"BULLISH", "BEARISH"}:
+    leg_direction = leg.get("direction")
+    if leg_direction not in {"BULLISH", "BEARISH"} or htf_direction != leg_direction:
         raise ValueError("FIBONACCI_DIRECTION_MUST_MATCH_HTF_AND_LEG")
     start_index, end_index = int(leg["start_index"]), int(leg["end_index"])
     if start_index >= end_index:
@@ -894,10 +894,9 @@ def build_rule_setup(df: pd.DataFrame, symbol: str, htf: str, ltf: str, htf_df: 
     c = cfg(config); relation = validate_timeframe_relationship(ltf, htf, c)
     if not relation["valid"]: return {"valid": False, "setup_state": "INVALID_TIMEFRAME_RELATIONSHIP", "timeframe_validation": relation}
     htf_context = detect_htf_trend(htf_df)
-    # The strategy basis is the largest floor↔ceiling LEG whose origin is
-    # inside the chart viewport and that still contains the latest closed
-    # price (leg_selection_mode=largest_in_viewport).  Reference-interaction
-    # qualification is advisory and cannot hide or replace that LEG.
+    # The strategy basis is the newest floor↔ceiling LEG that still contains
+    # the latest closed price (leg_selection_mode=newest).  Reference-
+    # interaction qualification is advisory and cannot hide or replace it.
     leg = detect_ltf_leg(df, htf_context.get("direction"), c["connection_epsilon"], None, c, require_interaction=True)
     # Keep the existing detector as the primary candidate and add an
     # independent swing/ATR validator.  Reconciliation is auditable and does

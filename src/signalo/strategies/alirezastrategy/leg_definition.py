@@ -115,13 +115,13 @@ DEFAULT_LEG_CONFIG: dict[str, Any] = {
     "leg_require_interaction": False,
     # Strategy selection among legs that travelled between a floor and a
     # ceiling AND contain the latest closed price:
-    #   "newest"                 -> the most recent one (legacy rule 4)
+    #   "newest"                 -> the most recent one (rule 4: largest end
+    #                              index, then largest start index)
     #   "longest_of_five_newest" -> take five newest by start, pick longest
     #   "largest_in_viewport"    -> largest displacement among legs whose
     #                              origin lies inside the chart viewport
-    #                              (chart_candles newest bars); keeps the leg
-    #                              fresh while preferring size over pure recency
-    "leg_selection_mode": "largest_in_viewport",
+    #                              (chart_candles newest bars)
+    "leg_selection_mode": "newest",
     # Viewport size used by largest_in_viewport selection (mirrors strategy chart).
     # Chart viewport: last N newest closed candles (default 70).
     "chart_candles": 70,
@@ -613,7 +613,9 @@ def _scan_legs_for_direction(
                 rejected_small += 1
                 continue
             ratio = _directionality(closes, start_index, end, bullish)
-            if ratio <= 0 or ratio < min_directionality:
+            # Strictly predominant: a path with exactly half backtracking is
+            # choppy, not directional.
+            if ratio <= 0 or ratio <= min_directionality:
                 rejected_directionality += 1
                 continue
             body_deltas = closes[start_index:end + 1] - o[start_index:end + 1]
@@ -707,6 +709,17 @@ def detect_legs(
     ch_lookback = max(10, int(c.get("leg_channel_direction_lookback", 40)))
     channel_direction = estimate_ltf_channel_direction(df, ch_lookback)
     htf_ok = htf_direction in {"BULLISH", "BEARISH"}
+    if newest_first and not htf_ok:
+        # Strategy contract: the strategy basis is always traded WITH the HTF
+        # direction, so without an HTF direction there is no strategy LEG.
+        # (The TechnicalView context path below keeps scanning both sides and
+        # is unaffected by this gate.)
+        return {"valid": False, "reason": "htf_direction_unavailable", "status_label": "NO LEG FOUND",
+                "legs": [], "requested_search_windows": [], "search_windows_tried": [],
+                "scan_lookback": int(len(df)), "pivot_left": pivot_left, "pivot_right": pivot_right,
+                "pivot_lookback": int(len(df)), "min_reversal_pct": min_reversal_pct,
+                "min_atr_mult": min_atr_mult, "min_directionality_ratio": min_directionality,
+                "channel_direction": channel_direction}
     scan_directions: list[str] = []
     if htf_ok:
         scan_directions.append(htf_direction)
@@ -827,6 +840,11 @@ def detect_legs(
         pool[(int(item["start_index"]), int(item["end_index"]))] = item
     containing = []
     for item in pool.values():
+        # Strategy basis is always traded WITH the HTF direction, so only
+        # HTF-aligned legs can be selected (channel-scan legs from the
+        # opposite direction stay available for audit, never as the basis).
+        if item.get("direction") != htf_direction:
+            continue
         lo = min(float(item["start_price"]), float(item["end_price"]))
         hi = max(float(item["start_price"]), float(item["end_price"]))
         if lo <= current_price <= hi:

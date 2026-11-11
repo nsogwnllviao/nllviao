@@ -884,7 +884,7 @@ class StrategyService:
         fib_items = setup.get("fibonacci") or []
         anchor_validation = setup.get("leg_anchor_validation") or {}
         fib_context = setup.get("fibonacci_context") or {}
-        # The largest floor↔ceiling LEG in the chart viewport (that still contains
+        # The newest floor↔ceiling LEG (that still contains
         # the latest closed price) is the basis; detector consensus is advisory.
         fib = {"anchor": ({"a": leg.get("leg_open"), "b": leg.get("leg_close"),
                             "side": leg.get("direction"), "anchor_basis": "BODY_TO_BODY",
