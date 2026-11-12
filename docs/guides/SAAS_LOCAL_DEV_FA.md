@@ -89,4 +89,20 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-API، Web، migrate، seed، backup و integration testهای میزبان در تسک‌های بعدی (از جمله T20/T21 و T50) اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
+Web، migrate، seed، backup و integration testهای میزبان در تسک‌های بعدی (از جمله T21 و T50) اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
+
+## ۱۲. API (T20)
+
+پایه‌ی NestJS در `apps/api` قرار دارد و با npm مدیریت می‌شود:
+
+```bash
+npm --prefix apps/api install
+npm --prefix apps/api run prisma:generate
+npm --prefix apps/api run lint
+npm --prefix apps/api run typecheck
+npm --prefix apps/api run test
+npm --prefix apps/api run test:e2e
+npm --prefix apps/api run build
+```
+
+تست‌های unit و e2e از mock برای Postgres و Redis استفاده می‌کنند و به سرویس واقعی نیاز ندارند. اجرای واقعی API داخل Compose در T50 انجام می‌شود. مقدارهای `DATABASE_URL` و `REDIS_URL` در این مرحله فقط برای validate شدن env لازم‌اند و در تست‌ها مقدار mock دارند.
