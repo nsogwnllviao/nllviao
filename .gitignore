@@ -50,3 +50,13 @@ Thumbs.db
 .pytest_cache/
 .coverage
 htmlcov/
+
+# SaaS app artifacts (future apps/api, apps/web)
+apps/*/node_modules/
+apps/*/.next/
+apps/*/dist/
+apps/*/coverage/
+playwright-report/
+test-results/
+infra/.env
+infra/certs/
