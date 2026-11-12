@@ -1,8 +1,11 @@
 import { validateEnv } from './env.validation';
 
+const VALID_JWT_ACCESS_SECRET = '0123456789abcdef'.repeat(4);
+
 const VALID_ENV = {
   DATABASE_URL: 'postgresql://signalo:signalo@localhost:5432/signalo_test',
   REDIS_URL: 'redis://localhost:6379/15',
+  JWT_ACCESS_SECRET: VALID_JWT_ACCESS_SECRET,
 };
 
 describe('validateEnv', () => {
@@ -15,6 +18,9 @@ describe('validateEnv', () => {
       DATABASE_URL: VALID_ENV.DATABASE_URL,
       REDIS_URL: VALID_ENV.REDIS_URL,
       LOG_LEVEL: 'log',
+      JWT_ACCESS_SECRET: VALID_JWT_ACCESS_SECRET,
+      JWT_ACCESS_TTL_SECONDS: 900,
+      REFRESH_TOKEN_TTL_DAYS: 30,
     });
   });
 
@@ -25,6 +31,9 @@ describe('validateEnv', () => {
       DATABASE_URL: 'postgres://user:pass@db:5432/signalo',
       REDIS_URL: 'rediss://redis:6380/0',
       LOG_LEVEL: 'warn',
+      JWT_ACCESS_SECRET: 'explicit-test-secret-that-is-long-enough',
+      JWT_ACCESS_TTL_SECONDS: '3600',
+      REFRESH_TOKEN_TTL_DAYS: '45',
     });
 
     expect(result).toEqual({
@@ -33,19 +42,46 @@ describe('validateEnv', () => {
       DATABASE_URL: 'postgres://user:pass@db:5432/signalo',
       REDIS_URL: 'rediss://redis:6380/0',
       LOG_LEVEL: 'warn',
+      JWT_ACCESS_SECRET: 'explicit-test-secret-that-is-long-enough',
+      JWT_ACCESS_TTL_SECONDS: 3600,
+      REFRESH_TOKEN_TTL_DAYS: 45,
     });
   });
 
   it('fails when DATABASE_URL is missing', () => {
-    expect(() => validateEnv({ REDIS_URL: VALID_ENV.REDIS_URL })).toThrow(
-      'DATABASE_URL is required',
-    );
+    expect(() =>
+      validateEnv({
+        REDIS_URL: VALID_ENV.REDIS_URL,
+        JWT_ACCESS_SECRET: VALID_ENV.JWT_ACCESS_SECRET,
+      }),
+    ).toThrow('DATABASE_URL is required');
   });
 
   it('fails when REDIS_URL is missing', () => {
-    expect(() => validateEnv({ DATABASE_URL: VALID_ENV.DATABASE_URL })).toThrow(
-      'REDIS_URL is required',
-    );
+    expect(() =>
+      validateEnv({
+        DATABASE_URL: VALID_ENV.DATABASE_URL,
+        JWT_ACCESS_SECRET: VALID_ENV.JWT_ACCESS_SECRET,
+      }),
+    ).toThrow('REDIS_URL is required');
+  });
+
+  it('fails when JWT_ACCESS_SECRET is missing', () => {
+    expect(() =>
+      validateEnv({
+        DATABASE_URL: VALID_ENV.DATABASE_URL,
+        REDIS_URL: VALID_ENV.REDIS_URL,
+      }),
+    ).toThrow('JWT_ACCESS_SECRET is required');
+  });
+
+  it('fails when JWT_ACCESS_SECRET is shorter than 32 characters', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_ENV,
+        JWT_ACCESS_SECRET: 'a'.repeat(31),
+      }),
+    ).toThrow('JWT_ACCESS_SECRET must be at least 32 characters');
   });
 
   it.each([
@@ -89,9 +125,30 @@ describe('validateEnv', () => {
     );
   });
 
+  it.each(['59', '86401', 'abc', '3.5'])(
+    'fails for invalid JWT_ACCESS_TTL_SECONDS: %s',
+    (ttl) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, JWT_ACCESS_TTL_SECONDS: ttl }),
+      ).toThrow(
+        'JWT_ACCESS_TTL_SECONDS must be an integer between 60 and 86400',
+      );
+    },
+  );
+
+  it.each(['0', '366', 'abc', '2.5'])(
+    'fails for invalid REFRESH_TOKEN_TTL_DAYS: %s',
+    (ttl) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, REFRESH_TOKEN_TTL_DAYS: ttl }),
+      ).toThrow('REFRESH_TOKEN_TTL_DAYS must be an integer between 1 and 365');
+    },
+  );
+
   it('never includes secret values in validation errors', () => {
-    const secret = 'super-secret-password';
-    const invalidDatabaseUrl = `http://user:${secret}@localhost:5432/signalo`;
+    const databaseSecret = 'super-secret-password';
+    const invalidDatabaseUrl = `http://user:${databaseSecret}@localhost:5432/signalo`;
+    const shortJwtSecret = 'short-jwt-secret';
 
     let thrown: unknown;
     try {
@@ -99,6 +156,7 @@ describe('validateEnv', () => {
         ...VALID_ENV,
         DATABASE_URL: invalidDatabaseUrl,
         PORT: 'not-a-port',
+        JWT_ACCESS_SECRET: shortJwtSecret,
       });
     } catch (error) {
       thrown = error;
@@ -108,7 +166,9 @@ describe('validateEnv', () => {
     const message = (thrown as Error).message;
     expect(message).toContain('DATABASE_URL');
     expect(message).toContain('PORT');
-    expect(message).not.toContain(secret);
+    expect(message).toContain('JWT_ACCESS_SECRET');
+    expect(message).not.toContain(databaseSecret);
     expect(message).not.toContain(invalidDatabaseUrl);
+    expect(message).not.toContain(shortJwtSecret);
   });
 });

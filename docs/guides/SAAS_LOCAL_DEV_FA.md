@@ -1,6 +1,6 @@
 # راه‌اندازی محلی لایه SaaS — Data Plane
 
-این راهنما فقط بخش داده‌ی پایه (T10) را پوشش می‌دهد: Postgres، Redis، فایل env و Makefile. API، Web، migrate و seed در تسک‌های بعدی اضافه می‌شوند.
+این راهنما راه‌اندازی محلی data plane، API پایه و دیتابیس تست را پوشش می‌دهد. Web و deploy محیط production در تسک‌های بعدی اضافه می‌شوند.
 
 ## ۱. پیش‌نیاز
 
@@ -13,7 +13,17 @@
 make env
 ```
 
-این دستور از روی [`infra/.env.example`](../../infra/.env.example) فایل `infra/.env` را می‌سازد و دو پسورد تصادفی برای Postgres و Redis تولید می‌کند. فایل با mode `600` ساخته می‌شود و به‌دلیل قاعده‌ی gitignore هرگز نباید commit شود. برای بازنویسی آگاهانه:
+این دستور از روی [`infra/.env.example`](../../infra/.env.example) فایل `infra/.env` را می‌سازد، دو پسورد تصادفی برای Postgres و Redis و یک `JWT_ACCESS_SECRET` تولید می‌کند. فایل با mode `600` ساخته می‌شود و به‌دلیل قاعده‌ی gitignore هرگز نباید commit شود.
+
+اگر `infra/.env` از قبل وجود دارد، `FORCE=1 make env` اجرا نکنید؛ چون پسورد Postgres/Redis عوض می‌شود و volume قدیمی دیگر کار نمی‌کند. در این حالت فقط این کلیدها را در صورت نبودن به انتهای فایل اضافه کنید و مقدار secret را جایی چاپ یا commit نکنید:
+
+```text
+JWT_ACCESS_SECRET=<random 32-byte hex secret>
+JWT_ACCESS_TTL_SECONDS=900
+REFRESH_TOKEN_TTL_DAYS=30
+```
+
+برای بازنویسی آگاهانه و از دست دادن داده‌ی محلی:
 
 ```bash
 FORCE=1 make env
@@ -89,7 +99,7 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-auth در T22، Web در T40 و migrate/seed محیط production، backup و integration testهای میزبان در T50 اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
+auth در T22، planها/subscriptionها در T23، Web در T40 و migrate/seed محیط production، backup و integration testهای میزبان در T50 اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
 
 ## ۱۲. API (T20)
 
@@ -132,3 +142,18 @@ Compose اصلی همچنان هیچ published port ندارد و داده‌ی 
 `make seed-test` پلن‌های `free` و `pro` را با `INSERT ... ON CONFLICT DO UPDATE` می‌نویسد؛ اجرای دوباره‌ی آن تعداد پلن‌ها را تغییر نمی‌دهد. `make verify-db` جدول‌ها، enumها، partial unique index یک subscription فعال برای هر کاربر، FKها، یکتایی `usage_ledger.job_id` و سهمیه‌های seed را روی دیتابیس تست بررسی می‌کند.
 
 migration و seed محیط production در T50 اضافه می‌شوند. `make test-db-down` کانتینرهای overlay را متوقف می‌کند ولی volumeها را حفظ می‌کند.
+
+## ۱۴. احراز هویت و تست API (T22)
+
+`JWT_ACCESS_SECRET` فقط در `infra/.env` نگه داشته می‌شود و هرگز نباید commit یا در log چاپ شود. TTLها با `JWT_ACCESS_TTL_SECONDS` و `REFRESH_TOKEN_TTL_DAYS` کنترل می‌شوند.
+
+تست e2e پایه (`npm --prefix apps/api run test:e2e`) کاملاً mock است و به Postgres/Redis واقعی نیاز ندارد. تست auth با Postgres واقعی اجرا می‌شود:
+
+```bash
+make test-db-up
+make migrate-test
+make test-api-auth
+make test-db-down
+```
+
+`make test-api-auth` دیتابیس `signalo_test` را از طریق پورت loopback تست استفاده می‌کند و refresh tokenهای تستی با prefix `t22-` را قبل و بعد از اجرا پاک می‌کند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.

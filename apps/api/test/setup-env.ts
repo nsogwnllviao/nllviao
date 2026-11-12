@@ -4,3 +4,7 @@ process.env.DATABASE_URL =
   'postgresql://signalo:signalo@localhost:5432/signalo_test?schema=public';
 process.env.REDIS_URL = 'redis://localhost:6379/15';
 process.env.LOG_LEVEL = 'error';
+process.env.JWT_ACCESS_SECRET =
+  'test-only-jwt-access-secret-0123456789abcdef0123456789abcdef';
+process.env.JWT_ACCESS_TTL_SECONDS = '900';
+process.env.REFRESH_TOKEN_TTL_DAYS = '30';

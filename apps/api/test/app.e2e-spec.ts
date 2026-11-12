@@ -10,6 +10,7 @@ import { IsNotEmpty, IsString } from 'class-validator';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { Public } from '../src/modules/auth/decorators/public.decorator';
 import { PrismaService } from '../src/infra/prisma/prisma.service';
 import { RedisService } from '../src/infra/redis/redis.service';
 
@@ -20,6 +21,7 @@ class EchoDto {
 }
 
 @Controller('test-only')
+@Public()
 class TestOnlyController {
   @Post()
   echo(@Body() dto: EchoDto): { name: string } {

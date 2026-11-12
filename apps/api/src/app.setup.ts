@@ -1,4 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
 import type { Express } from 'express';
 import helmet from 'helmet';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
@@ -9,6 +10,7 @@ export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix('api');
 
   app.use(requestIdMiddleware);
+  app.use(cookieParser());
   app.use(helmet());
 
   const expressApp = app.getHttpAdapter().getInstance() as Express;

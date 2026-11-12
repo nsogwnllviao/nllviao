@@ -9,7 +9,8 @@ TEST_COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f $(COM
 # later tasks (T26/T50/T63). Test-DB targets below are T21-only.
 .PHONY: env check-env config up-data down down-clean ps logs health-data \
 	test-python test-unit test-contract test-all \
-	test-db-up test-db-down migrate-test reset-test-db seed-test verify-db
+	test-db-up test-db-down migrate-test reset-test-db seed-test verify-db \
+	test-api-auth
 
 env:
 	./scripts/gen-env.sh
@@ -68,6 +69,13 @@ seed-test: check-env
 
 verify-db: check-env
 	@./scripts/verify-saas-db.sh
+
+# Requires `make test-db-up` and `make migrate-test` first. Secrets are sourced
+# from infra/.env and never printed.
+test-api-auth: check-env
+	@set -eu; set -a; . "$(ENV_FILE)"; set +a; \
+	export AUTH_TEST_DATABASE_URL="postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@127.0.0.1:$${POSTGRES_TEST_PORT:-55432}/$${POSTGRES_TEST_DB:-signalo_test}?schema=public"; \
+	npm --prefix apps/api run test:e2e:auth
 
 test-python:
 	python3 -m pytest -q

@@ -7,6 +7,10 @@ export type LogLevel = (typeof LOG_LEVEL_VALUES)[number];
 const DEFAULT_NODE_ENV: NodeEnv = 'development';
 const DEFAULT_PORT = 3001;
 const DEFAULT_LOG_LEVEL: LogLevel = 'log';
+const DEFAULT_JWT_ACCESS_TTL_SECONDS = 900;
+const DEFAULT_REFRESH_TOKEN_TTL_DAYS = 30;
+
+const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
 
 export interface EnvConfig {
   NODE_ENV: NodeEnv;
@@ -14,6 +18,9 @@ export interface EnvConfig {
   DATABASE_URL: string;
   REDIS_URL: string;
   LOG_LEVEL: LogLevel;
+  JWT_ACCESS_SECRET: string;
+  JWT_ACCESS_TTL_SECONDS: number;
+  REFRESH_TOKEN_TTL_DAYS: number;
 }
 
 function isOneOf<T extends string>(
@@ -45,27 +52,34 @@ function readOptionalString(
   return typeof value === 'string' ? value : undefined;
 }
 
-function readPort(config: Record<string, unknown>, errors: string[]): number {
-  const raw = config['PORT'];
+function readBoundedInteger(
+  config: Record<string, unknown>,
+  key: string,
+  defaultValue: number,
+  min: number,
+  max: number,
+  errors: string[],
+): number {
+  const raw = config[key];
 
   if (raw === undefined || raw === null || raw === '') {
-    return DEFAULT_PORT;
+    return defaultValue;
   }
 
-  let port: number | undefined;
+  let parsed: number | undefined;
 
   if (typeof raw === 'number' && Number.isInteger(raw)) {
-    port = raw;
+    parsed = raw;
   } else if (typeof raw === 'string' && /^\d+$/.test(raw)) {
-    port = Number(raw);
+    parsed = Number(raw);
   }
 
-  if (port === undefined || port < 1 || port > 65535) {
-    errors.push('PORT must be an integer between 1 and 65535');
-    return DEFAULT_PORT;
+  if (parsed === undefined || parsed < min || parsed > max) {
+    errors.push(`${key} must be an integer between ${min} and ${max}`);
+    return defaultValue;
   }
 
-  return port;
+  return parsed;
 }
 
 function readRequiredUrl(
@@ -92,6 +106,30 @@ function readRequiredUrl(
   return raw;
 }
 
+function readJwtAccessSecret(
+  config: Record<string, unknown>,
+  errors: string[],
+): string {
+  const raw = config['JWT_ACCESS_SECRET'];
+
+  if (raw === undefined || raw === null || raw === '') {
+    errors.push('JWT_ACCESS_SECRET is required');
+    return '';
+  }
+
+  if (
+    typeof raw !== 'string' ||
+    raw.trim().length < JWT_ACCESS_SECRET_MIN_LENGTH
+  ) {
+    errors.push(
+      `JWT_ACCESS_SECRET must be at least ${JWT_ACCESS_SECRET_MIN_LENGTH} characters`,
+    );
+    return '';
+  }
+
+  return raw;
+}
+
 /**
  * Validates and normalizes environment variables.
  *
@@ -109,7 +147,14 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
         return DEFAULT_NODE_ENV;
       })();
 
-  const port = readPort(config, errors);
+  const port = readBoundedInteger(
+    config,
+    'PORT',
+    DEFAULT_PORT,
+    1,
+    65535,
+    errors,
+  );
 
   const databaseUrl = readRequiredUrl(
     config,
@@ -136,6 +181,26 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
         return DEFAULT_LOG_LEVEL;
       })();
 
+  const jwtAccessSecret = readJwtAccessSecret(config, errors);
+
+  const jwtAccessTtlSeconds = readBoundedInteger(
+    config,
+    'JWT_ACCESS_TTL_SECONDS',
+    DEFAULT_JWT_ACCESS_TTL_SECONDS,
+    60,
+    86400,
+    errors,
+  );
+
+  const refreshTokenTtlDays = readBoundedInteger(
+    config,
+    'REFRESH_TOKEN_TTL_DAYS',
+    DEFAULT_REFRESH_TOKEN_TTL_DAYS,
+    1,
+    365,
+    errors,
+  );
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration: ${errors.join('; ')}`);
   }
@@ -146,5 +211,8 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
     LOG_LEVEL: logLevel,
+    JWT_ACCESS_SECRET: jwtAccessSecret,
+    JWT_ACCESS_TTL_SECONDS: jwtAccessTtlSeconds,
+    REFRESH_TOKEN_TTL_DAYS: refreshTokenTtlDays,
   };
 }

@@ -2,7 +2,9 @@ import { ConfigModule } from '@nestjs/config';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from './infra/prisma/prisma.module';
 import { RedisModule } from './infra/redis/redis.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { UsersModule } from './modules/users/users.module';
 import { validateEnv } from './config/env.validation';
 
 @Module({
@@ -14,6 +16,8 @@ import { validateEnv } from './config/env.validation';
     }),
     PrismaModule,
     RedisModule,
+    AuthModule,
+    UsersModule,
     HealthModule,
   ],
 })
