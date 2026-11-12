@@ -1,12 +1,15 @@
 COMPOSE ?= docker compose
 ENV_FILE ?= infra/.env
 COMPOSE_FILE ?= infra/compose.yml
+COMPOSE_TEST_FILE ?= infra/compose.test.yml
 COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE)
+TEST_COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f $(COMPOSE_TEST_FILE)
 
-# migrate, seed, backup, and test-integration are intentionally added in later
-# tasks (T20/T21/T50/T63). This Makefile only covers the T10 data plane.
+# Production migrate/seed, backup, and generic integration tests are added in
+# later tasks (T26/T50/T63). Test-DB targets below are T21-only.
 .PHONY: env check-env config up-data down down-clean ps logs health-data \
-	test-python test-unit test-contract test-all
+	test-python test-unit test-contract test-all \
+	test-db-up test-db-down migrate-test reset-test-db seed-test verify-db
 
 env:
 	./scripts/gen-env.sh
@@ -39,6 +42,32 @@ logs: check-env
 health-data: check-env
 	@$(COMPOSE_CMD) exec -T postgres sh -c 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 	@$(COMPOSE_CMD) exec -T redis sh -c 'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping'
+
+# Test-only overlay: ports bind to 127.0.0.1 only. Secrets are never printed.
+test-db-up: check-env
+	@$(TEST_COMPOSE_CMD) up -d --wait postgres redis
+
+test-db-down: check-env
+	@$(TEST_COMPOSE_CMD) down --remove-orphans
+
+migrate-test: check-env
+	@set -eu; set -a; . "$(ENV_FILE)"; set +a; \
+	export DATABASE_URL="postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@127.0.0.1:$${POSTGRES_TEST_PORT:-55432}/$${POSTGRES_TEST_DB:-signalo_test}?schema=public"; \
+	npm --prefix apps/api run prisma:migrate:deploy
+
+# Destructive: only for the disposable test database.
+reset-test-db: check-env
+	@set -eu; set -a; . "$(ENV_FILE)"; set +a; \
+	export DATABASE_URL="postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@127.0.0.1:$${POSTGRES_TEST_PORT:-55432}/$${POSTGRES_TEST_DB:-signalo_test}?schema=public"; \
+	npm --prefix apps/api run prisma:migrate:reset
+
+seed-test: check-env
+	@set -eu; set -a; . "$(ENV_FILE)"; set +a; \
+	export DATABASE_URL="postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@127.0.0.1:$${POSTGRES_TEST_PORT:-55432}/$${POSTGRES_TEST_DB:-signalo_test}?schema=public"; \
+	npm --prefix apps/api run prisma:seed
+
+verify-db: check-env
+	@./scripts/verify-saas-db.sh
 
 test-python:
 	python3 -m pytest -q

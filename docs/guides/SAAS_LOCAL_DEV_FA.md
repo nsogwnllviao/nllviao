@@ -89,7 +89,7 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-Web، migrate، seed، backup و integration testهای میزبان در تسک‌های بعدی (از جمله T21 و T50) اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
+auth در T22، Web در T40 و migrate/seed محیط production، backup و integration testهای میزبان در T50 اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
 
 ## ۱۲. API (T20)
 
@@ -106,3 +106,29 @@ npm --prefix apps/api run build
 ```
 
 تست‌های unit و e2e از mock برای Postgres و Redis استفاده می‌کنند و به سرویس واقعی نیاز ندارند. اجرای واقعی API داخل Compose در T50 انجام می‌شود. مقدارهای `DATABASE_URL` و `REDIS_URL` در این مرحله فقط برای validate شدن env لازم‌اند و در تست‌ها مقدار mock دارند.
+
+## ۱۳. دیتابیس تست (T21)
+
+برای کار با Postgres واقعی روی میزبان، از overlay تست استفاده کنید:
+
+```bash
+make test-db-up
+make reset-test-db
+make migrate-test
+make seed-test
+make verify-db
+make test-db-down
+```
+
+overlay در `infra/compose.test.yml` فقط دو پورت loopback باز می‌کند:
+
+- `127.0.0.1:55432` برای Postgres
+- `127.0.0.1:56379` برای Redis
+
+Compose اصلی همچنان هیچ published port ندارد و داده‌ی اصلی از بیرون قابل دسترسی نیست. این پورت‌ها با `POSTGRES_TEST_PORT` و `REDIS_TEST_PORT` قابل تغییرند.
+
+`make reset-test-db` تمام schema دیتابیس `signalo_test` را پاک می‌کند و migrationها را از صفر اعمال می‌کند؛ این دستور destructive است و فقط باید روی دیتابیس تست اجرا شود. `make migrate-test` فقط migrationهای اعمال‌نشده را اجرا می‌کند و idempotent است.
+
+`make seed-test` پلن‌های `free` و `pro` را با `INSERT ... ON CONFLICT DO UPDATE` می‌نویسد؛ اجرای دوباره‌ی آن تعداد پلن‌ها را تغییر نمی‌دهد. `make verify-db` جدول‌ها، enumها، partial unique index یک subscription فعال برای هر کاربر، FKها، یکتایی `usage_ledger.job_id` و سهمیه‌های seed را روی دیتابیس تست بررسی می‌کند.
+
+migration و seed محیط production در T50 اضافه می‌شوند. `make test-db-down` کانتینرهای overlay را متوقف می‌کند ولی volumeها را حفظ می‌کند.

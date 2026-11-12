@@ -9,6 +9,12 @@
   },
   "scripts": {
     "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
+    "prisma:format": "prisma format",
+    "prisma:migrate:dev": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:migrate:reset": "prisma migrate reset --force --skip-seed",
+    "prisma:seed": "prisma db execute --file prisma/seed.sql --schema prisma/schema.prisma",
     "prebuild": "npm run prisma:generate",
     "build": "nest build",
     "start": "nest start",
