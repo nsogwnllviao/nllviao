@@ -55,7 +55,7 @@
 ## وضعیت تست‌ها (تأییدشده)
 
 - `pytest` (یعنی `tests/`): سبز (۱۸ تست سریع + ۵ تست سرتاسری سنگین)
-- `pytest src/signalo/strategies`: سبز (۲۷۷ تست؛ شامل ۶۷ تست alirezastrategy)
+- `pytest src/signalo/strategies`: سبز (۲۱۶ تست؛ شامل ۶۷ تست alirezastrategy)
 - قراردادهای اعمال‌شده در استراتژی alireza: بدون جهت HTF leg ساخته نمی‌شود،
   فیبوناچی چارت فقط وقتی HTF با leg هم‌جهت باشد، گیت directionality اکیداً
   غالب‌بودن مسیر را می‌خواهد (نسبت > آستانه)، و انتخاب پیش‌فرض جدیدترین leg

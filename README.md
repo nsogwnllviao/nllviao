@@ -90,6 +90,7 @@ pytest tests/test_smoke.py -q      # تست دودکش سرتاسری (کند، 
 ## داکیومنت‌ها
 
 - [`docs/STRUCTURE.md`](docs/STRUCTURE.md) — نقشه ماژول‌ها و مسیرهای بحرانی
+- [`docs/plans/`](docs/plans/) — برنامه‌های اجرایی و تسک‌های پروژه (شروع از [SaaS](docs/plans/SAAS_LAYER_TASKS_FA.md))
 - [`docs/guides/`](docs/guides/) — راهنماهای تحلیلی (تایم‌فریم، تریدینگ، یافته‌های تحقیق)
 - [`docs/reports/`](docs/reports/) — گزارش‌های فارسی دوره‌های توسعه
 - [`docs/diagrams/`](docs/diagrams/) — معماری، DFD و UML
