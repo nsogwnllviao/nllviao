@@ -21,6 +21,7 @@ describe('validateEnv', () => {
       JWT_ACCESS_SECRET: VALID_JWT_ACCESS_SECRET,
       JWT_ACCESS_TTL_SECONDS: 900,
       REFRESH_TOKEN_TTL_DAYS: 30,
+      BILLING_MODE: 'disabled',
     });
   });
 
@@ -45,8 +46,44 @@ describe('validateEnv', () => {
       JWT_ACCESS_SECRET: 'explicit-test-secret-that-is-long-enough',
       JWT_ACCESS_TTL_SECONDS: 3600,
       REFRESH_TOKEN_TTL_DAYS: 45,
+      BILLING_MODE: 'disabled',
     });
   });
+
+  it('defaults BILLING_MODE to disabled', () => {
+    const result = validateEnv({ ...VALID_ENV });
+
+    expect(result.BILLING_MODE).toBe('disabled');
+  });
+
+  it('allows BILLING_MODE=manual in test', () => {
+    const result = validateEnv({
+      ...VALID_ENV,
+      NODE_ENV: 'test',
+      BILLING_MODE: 'manual',
+    });
+
+    expect(result.BILLING_MODE).toBe('manual');
+  });
+
+  it('rejects BILLING_MODE=manual in production', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_ENV,
+        NODE_ENV: 'production',
+        BILLING_MODE: 'manual',
+      }),
+    ).toThrow('BILLING_MODE must be disabled when NODE_ENV=production');
+  });
+
+  it.each(['live', 'stripe', 'enabled', 'MANUAL'])(
+    'rejects invalid BILLING_MODE: %s',
+    (billingMode) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, BILLING_MODE: billingMode }),
+      ).toThrow('BILLING_MODE must be one of disabled, manual');
+    },
+  );
 
   it('fails when DATABASE_URL is missing', () => {
     expect(() =>

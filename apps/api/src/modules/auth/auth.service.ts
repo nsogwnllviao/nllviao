@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { UsersService } from '../users/users.service';
 import { PublicUser } from '../users/users.types';
 import { ACCESS_TOKEN_TYPE } from './auth.constants';
@@ -46,6 +47,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly usersService: UsersService,
+    private readonly subscriptionsService: SubscriptionsService,
     private readonly passwordHasher: PasswordHasher,
     private readonly jwtService: JwtService,
     config: ConfigService,
@@ -60,7 +62,17 @@ export class AuthService {
     const passwordHash = await this.passwordHasher.hash(dto.password);
 
     try {
-      const user = await this.usersService.create({ email, passwordHash });
+      const user = await this.prisma.$transaction(async (tx) => {
+        const created = await this.usersService.create(
+          { email, passwordHash },
+          tx,
+        );
+
+        await this.subscriptionsService.createFreeForUser(tx, created.id);
+
+        return created;
+      });
+
       return await this.issueSession(user);
     } catch (error) {
       if (isUniqueConstraintError(error)) {

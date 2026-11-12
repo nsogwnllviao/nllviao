@@ -21,6 +21,7 @@ make env
 JWT_ACCESS_SECRET=<random 32-byte hex secret>
 JWT_ACCESS_TTL_SECONDS=900
 REFRESH_TOKEN_TTL_DAYS=30
+BILLING_MODE=disabled
 ```
 
 برای بازنویسی آگاهانه و از دست دادن داده‌ی محلی:
@@ -99,7 +100,7 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-auth در T22، planها/subscriptionها در T23، Web در T40 و migrate/seed محیط production، backup و integration testهای میزبان در T50 اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
+auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web در T40 و migrate/seed محیط production، backup و integration testهای میزبان در T50 اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
 
 ## ۱۲. API (T20)
 
@@ -143,17 +144,41 @@ Compose اصلی همچنان هیچ published port ندارد و داده‌ی 
 
 migration و seed محیط production در T50 اضافه می‌شوند. `make test-db-down` کانتینرهای overlay را متوقف می‌کند ولی volumeها را حفظ می‌کند.
 
-## ۱۴. احراز هویت و تست API (T22)
+## ۱۴. احراز هویت و تست API (T22/T23)
 
 `JWT_ACCESS_SECRET` فقط در `infra/.env` نگه داشته می‌شود و هرگز نباید commit یا در log چاپ شود. TTLها با `JWT_ACCESS_TTL_SECONDS` و `REFRESH_TOKEN_TTL_DAYS` کنترل می‌شوند.
 
-تست e2e پایه (`npm --prefix apps/api run test:e2e`) کاملاً mock است و به Postgres/Redis واقعی نیاز ندارد. تست auth با Postgres واقعی اجرا می‌شود:
+تست e2e پایه (`npm --prefix apps/api run test:e2e`) کاملاً mock است و به Postgres/Redis واقعی نیاز ندارد. تست auth و subscription با Postgres واقعی اجرا می‌شود:
 
 ```bash
 make test-db-up
 make migrate-test
+make seed-test
 make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` دیتابیس `signalo_test` را از طریق پورت loopback تست استفاده می‌کند و refresh tokenهای تستی با prefix `t22-` را قبل و بعد از اجرا پاک می‌کند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. سپس هر دو فایل `auth.e2e-spec.ts` و `subscriptions.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` از طریق پورت loopback تست استفاده می‌شود و کاربران تستی با prefixهای `t22-` و `t23-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+
+## ۱۵. پلن‌ها و اشتراک (T23)
+
+`BILLING_MODE` تعیین می‌کند فعال‌سازی پلن پرداختی ممکن باشد یا نه:
+
+- `disabled` مقدار پیش‌فرض است و در همه محیط‌ها امن است. فقط پلن `free` فعال می‌شود و درخواست پلن paid با `501` و کد `PAYMENT_PROVIDER_NOT_CONFIGURED` رد می‌شود.
+- `manual` فقط برای development/test و دموی محلی است و پلن paid را بدون درگاه پرداخت فعال می‌کند. اگر `NODE_ENV=production` و `BILLING_MODE=manual` باشد، API در startup با خطای env بالا نمی‌آید. هیچ درگاه پرداخت، invoice یا webhook در T23 وجود ندارد.
+
+```text
+BILLING_MODE=disabled
+```
+
+منبع واحد پلن فعال، `SubscriptionsService` است:
+
+- `GET /api/plans` عمومی است و فقط پلن‌های `isActive=true` را به ترتیب قیمت برمی‌گرداند.
+- ثبت‌نام کاربر و ساخت subscription رایگان `ACTIVE` در یک transaction انجام می‌شود.
+- `GET /api/me` کاربر و subscription فعال را برمی‌گرداند.
+- `POST /api/subscriptions` با `{ "planId": "free" }` پلن رایگان را فعال/تأیید می‌کند؛ این route نیاز به access token دارد.
+- دوره اشتراک ۳۰ روز از زمان ساخت است و با `currentPeriodStart`/`currentPeriodEnd` نمایش داده می‌شود.
+- اگر subscription فعال منقضی شده یا وجود نداشته باشد، `GET /api/me` دوره رایگان جدید می‌سازد.
+- partial unique index دیتابیس تضمین می‌کند برای هر کاربر حداکثر یک subscription با وضعیت `ACTIVE` وجود داشته باشد.
+
+پلن‌ها از `prisma/seed.sql` می‌آیند؛ `make seed-test` را قبل از تست‌های DB اجرا کنید. قیمت `pro` فقط برای نمایش است و در T23 پرداخت واقعی انجام نمی‌شود.

@@ -6,6 +6,7 @@ process.env.DATABASE_URL =
 process.env.REDIS_URL =
   process.env.AUTH_TEST_REDIS_URL ?? 'redis://127.0.0.1:56379/15';
 process.env.LOG_LEVEL = 'error';
+process.env.BILLING_MODE = 'disabled';
 
 if (!process.env.JWT_ACCESS_SECRET) {
   process.env.JWT_ACCESS_SECRET =

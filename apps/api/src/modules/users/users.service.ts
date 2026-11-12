@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { AuthUserRecord, CreateUserInput, PublicUser } from './users.types';
 
@@ -29,8 +30,13 @@ export class UsersService {
     });
   }
 
-  create(input: CreateUserInput): Promise<PublicUser> {
-    return this.prisma.user.create({
+  create(
+    input: CreateUserInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<PublicUser> {
+    const client = tx ?? this.prisma;
+
+    return client.user.create({
       data: {
         email: input.email,
         passwordHash: input.passwordHash,

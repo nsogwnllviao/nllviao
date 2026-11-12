@@ -70,9 +70,10 @@ seed-test: check-env
 verify-db: check-env
 	@./scripts/verify-saas-db.sh
 
-# Requires `make test-db-up` and `make migrate-test` first. Secrets are sourced
-# from infra/.env and never printed.
-test-api-auth: check-env
+# Requires `make test-db-up` and `make migrate-test` first. The seed is
+# idempotent and mandatory because registration needs the `free` plan. Secrets
+# are sourced from infra/.env and never printed.
+test-api-auth: check-env seed-test
 	@set -eu; set -a; . "$(ENV_FILE)"; set +a; \
 	export AUTH_TEST_DATABASE_URL="postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@127.0.0.1:$${POSTGRES_TEST_PORT:-55432}/$${POSTGRES_TEST_DB:-signalo_test}?schema=public"; \
 	npm --prefix apps/api run test:e2e:auth

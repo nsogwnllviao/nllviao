@@ -231,12 +231,19 @@ describe('Auth (e2e, real Postgres)', () => {
     responseBodies.push(response.body);
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      user: {
-        id: userId,
-        email,
-        createdAt: expect.any(String),
-      },
+    expect(response.body.user).toEqual({
+      id: userId,
+      email,
+      createdAt: expect.any(String),
+    });
+    expect(response.body.subscription).toEqual({
+      id: expect.any(String),
+      status: 'ACTIVE',
+      currentPeriodStart: expect.any(String),
+      currentPeriodEnd: expect.any(String),
+      plan: expect.objectContaining({
+        id: 'free',
+      }),
     });
 
     const serialized = JSON.stringify(response.body);

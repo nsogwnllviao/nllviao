@@ -1,14 +1,17 @@
 const NODE_ENV_VALUES = ['development', 'test', 'production'] as const;
 const LOG_LEVEL_VALUES = ['error', 'warn', 'log', 'debug', 'verbose'] as const;
+const BILLING_MODE_VALUES = ['disabled', 'manual'] as const;
 
 export type NodeEnv = (typeof NODE_ENV_VALUES)[number];
 export type LogLevel = (typeof LOG_LEVEL_VALUES)[number];
+export type BillingMode = (typeof BILLING_MODE_VALUES)[number];
 
 const DEFAULT_NODE_ENV: NodeEnv = 'development';
 const DEFAULT_PORT = 3001;
 const DEFAULT_LOG_LEVEL: LogLevel = 'log';
 const DEFAULT_JWT_ACCESS_TTL_SECONDS = 900;
 const DEFAULT_REFRESH_TOKEN_TTL_DAYS = 30;
+const DEFAULT_BILLING_MODE: BillingMode = 'disabled';
 
 const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
 
@@ -21,6 +24,7 @@ export interface EnvConfig {
   JWT_ACCESS_SECRET: string;
   JWT_ACCESS_TTL_SECONDS: number;
   REFRESH_TOKEN_TTL_DAYS: number;
+  BILLING_MODE: BillingMode;
 }
 
 function isOneOf<T extends string>(
@@ -201,6 +205,19 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const billingModeRaw =
+    readOptionalString(config, 'BILLING_MODE') ?? DEFAULT_BILLING_MODE;
+  const billingMode = isOneOf(billingModeRaw, BILLING_MODE_VALUES)
+    ? billingModeRaw
+    : (() => {
+        errors.push('BILLING_MODE must be one of disabled, manual');
+        return DEFAULT_BILLING_MODE;
+      })();
+
+  if (nodeEnv === 'production' && billingMode === 'manual') {
+    errors.push('BILLING_MODE must be disabled when NODE_ENV=production');
+  }
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration: ${errors.join('; ')}`);
   }
@@ -214,5 +231,6 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     JWT_ACCESS_SECRET: jwtAccessSecret,
     JWT_ACCESS_TTL_SECONDS: jwtAccessTtlSeconds,
     REFRESH_TOKEN_TTL_DAYS: refreshTokenTtlDays,
+    BILLING_MODE: billingMode,
   };
 }
