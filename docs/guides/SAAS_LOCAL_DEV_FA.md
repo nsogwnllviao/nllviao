@@ -1,0 +1,92 @@
+# راه‌اندازی محلی لایه SaaS — Data Plane
+
+این راهنما فقط بخش داده‌ی پایه (T10) را پوشش می‌دهد: Postgres، Redis، فایل env و Makefile. API، Web، migrate و seed در تسک‌های بعدی اضافه می‌شوند.
+
+## ۱. پیش‌نیاز
+
+- Docker
+- Docker Compose v2 (`docker compose version`)
+
+## ۲. ساخت env
+
+```bash
+make env
+```
+
+این دستور از روی [`infra/.env.example`](../../infra/.env.example) فایل `infra/.env` را می‌سازد و دو پسورد تصادفی برای Postgres و Redis تولید می‌کند. فایل با mode `600` ساخته می‌شود و به‌دلیل قاعده‌ی gitignore هرگز نباید commit شود. برای بازنویسی آگاهانه:
+
+```bash
+FORCE=1 make env
+```
+
+## ۳. اعتبارسنجی Compose
+
+```bash
+make config
+```
+
+در صورت موفقیت خروجی چاپ نمی‌شود و secretها نمایش داده نمی‌شوند.
+
+## ۴. بالا آوردن Data Plane
+
+```bash
+make up-data
+```
+
+فقط سرویس‌های `postgres` و `redis` بالا می‌آیند و Compose تا healthy شدن آن‌ها صبر می‌کند.
+
+## ۵. سلامت و وضعیت
+
+```bash
+make health-data
+make ps
+```
+
+`make health-data` هم `pg_isready` را روی Postgres و هم `redis-cli ping` با احراز هویت را اجرا می‌کند.
+
+## ۶. لاگ و توقف
+
+```bash
+make logs SERVICE=postgres
+make logs SERVICE=redis
+make down
+```
+
+`make down` داده‌ها را حفظ می‌کند.
+
+## ۷. پاک‌سازی کامل (هشدار)
+
+```bash
+make down-clean
+```
+
+این دستور volumeهای Postgres و Redis را پاک می‌کند و داده‌ها از بین می‌روند. فقط وقتی داده‌ی محلی لازم ندارید از آن استفاده کنید.
+
+## ۸. دسترسی و عدم expose
+
+Postgres و Redis هیچ published port ندارند و از بیرون قابل دسترسی نیستند. برای اجرای دستور داخل سرویس‌ها از Compose استفاده کنید:
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yml exec -T postgres sh
+docker compose --env-file infra/.env -f infra/compose.yml exec -T redis sh
+```
+
+در T20/T21 برای تست‌های میزبان یک overlay جداگانه با bind محدود به `127.0.0.1` اضافه می‌شود؛ compose فعلی عمداً هیچ portی باز نمی‌کند.
+
+## ۹. دیتابیس تست
+
+دیتابیس `signalo_test` با فایل `infra/postgres/init/01-test-db.sql` ساخته می‌شود. این init فقط زمانی اجرا می‌شود که volume مربوط به Postgres برای اولین بار خالی باشد. نام آن باید با `POSTGRES_TEST_DB` در `infra/.env.example` هم‌خوان بماند. برای ساخت دوباره از volume خالی، ابتدا `make down-clean` و سپس `make up-data`.
+
+## ۱۰. تست‌ها
+
+```bash
+make test-python
+make test-unit
+make test-contract
+```
+
+`make test-contract` هم تست‌های قرارداد را اجرا می‌کند و هم `scripts/validate_contracts.py` را.
+
+## ۱۱. مراحل بعدی
+
+API، Web، migrate، seed، backup و integration testهای میزبان در تسک‌های بعدی (از جمله T20/T21 و T50) اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
