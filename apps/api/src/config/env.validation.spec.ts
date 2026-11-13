@@ -26,6 +26,14 @@ describe('validateEnv', () => {
       FORECAST_POLL_AFTER_MS: 1500,
       FORECAST_PUBLISH_GRACE_SECONDS: 5,
       FORECAST_SWEEPER_ENABLED: true,
+      FORECAST_RESULTS_STREAM: 'forecast:results',
+      FORECAST_DLQ_STREAM: 'forecast:dlq',
+      FORECAST_RESULTS_CONSUMER_GROUP: 'forecast-api',
+      FORECAST_RESULTS_CONSUMER_NAME: '',
+      FORECAST_RESULTS_CONSUMER_ENABLED: true,
+      FORECAST_RESULTS_BLOCK_MS: 5000,
+      FORECAST_RESULTS_CLAIM_IDLE_MS: 60000,
+      FORECAST_MAX_RESULT_BYTES: 524288,
     });
   });
 
@@ -43,6 +51,14 @@ describe('validateEnv', () => {
       FORECAST_POLL_AFTER_MS: '2500',
       FORECAST_PUBLISH_GRACE_SECONDS: '10',
       FORECAST_SWEEPER_ENABLED: 'false',
+      FORECAST_RESULTS_STREAM: 'custom:results',
+      FORECAST_DLQ_STREAM: 'custom:dlq',
+      FORECAST_RESULTS_CONSUMER_GROUP: 'custom-api',
+      FORECAST_RESULTS_CONSUMER_NAME: 'api-test',
+      FORECAST_RESULTS_CONSUMER_ENABLED: 'false',
+      FORECAST_RESULTS_BLOCK_MS: '250',
+      FORECAST_RESULTS_CLAIM_IDLE_MS: '0',
+      FORECAST_MAX_RESULT_BYTES: '2048',
     });
 
     expect(result).toEqual({
@@ -59,6 +75,14 @@ describe('validateEnv', () => {
       FORECAST_POLL_AFTER_MS: 2500,
       FORECAST_PUBLISH_GRACE_SECONDS: 10,
       FORECAST_SWEEPER_ENABLED: false,
+      FORECAST_RESULTS_STREAM: 'custom:results',
+      FORECAST_DLQ_STREAM: 'custom:dlq',
+      FORECAST_RESULTS_CONSUMER_GROUP: 'custom-api',
+      FORECAST_RESULTS_CONSUMER_NAME: 'api-test',
+      FORECAST_RESULTS_CONSUMER_ENABLED: false,
+      FORECAST_RESULTS_BLOCK_MS: 250,
+      FORECAST_RESULTS_CLAIM_IDLE_MS: 0,
+      FORECAST_MAX_RESULT_BYTES: 2048,
     });
   });
 
@@ -248,6 +272,77 @@ describe('validateEnv', () => {
         .FORECAST_SWEEPER_ENABLED,
     ).toBe(false);
   });
+
+  it('defaults result consumer settings and keeps an empty consumer name', () => {
+    const result = validateEnv({ ...VALID_ENV });
+
+    expect(result).toMatchObject({
+      FORECAST_RESULTS_STREAM: 'forecast:results',
+      FORECAST_DLQ_STREAM: 'forecast:dlq',
+      FORECAST_RESULTS_CONSUMER_GROUP: 'forecast-api',
+      FORECAST_RESULTS_CONSUMER_NAME: '',
+      FORECAST_RESULTS_CONSUMER_ENABLED: true,
+      FORECAST_RESULTS_BLOCK_MS: 5000,
+      FORECAST_RESULTS_CLAIM_IDLE_MS: 60000,
+      FORECAST_MAX_RESULT_BYTES: 524288,
+    });
+  });
+
+  it.each([
+    'FORECAST_RESULTS_STREAM',
+    'FORECAST_DLQ_STREAM',
+    'FORECAST_RESULTS_CONSUMER_GROUP',
+    'FORECAST_RESULTS_CONSUMER_NAME',
+  ])('rejects an overlong %s', (key) => {
+    expect(() => validateEnv({ ...VALID_ENV, [key]: 'a'.repeat(129) })).toThrow(
+      `${key} must be a non-empty string of at most 128 characters`,
+    );
+  });
+
+  it.each(['yes', '1', 'TRUE', 'enabled'])(
+    'fails for invalid FORECAST_RESULTS_CONSUMER_ENABLED: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({
+          ...VALID_ENV,
+          FORECAST_RESULTS_CONSUMER_ENABLED: value,
+        }),
+      ).toThrow('FORECAST_RESULTS_CONSUMER_ENABLED must be true or false');
+    },
+  );
+
+  it.each(['99', '60001', 'abc', '3.5'])(
+    'fails for invalid FORECAST_RESULTS_BLOCK_MS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RESULTS_BLOCK_MS: value }),
+      ).toThrow(
+        'FORECAST_RESULTS_BLOCK_MS must be an integer between 100 and 60000',
+      );
+    },
+  );
+
+  it.each(['-1', '3600001', 'abc', '2.5'])(
+    'fails for invalid FORECAST_RESULTS_CLAIM_IDLE_MS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RESULTS_CLAIM_IDLE_MS: value }),
+      ).toThrow(
+        'FORECAST_RESULTS_CLAIM_IDLE_MS must be an integer between 0 and 3600000',
+      );
+    },
+  );
+
+  it.each(['1023', '10485761', 'abc', '2.5'])(
+    'fails for invalid FORECAST_MAX_RESULT_BYTES: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_MAX_RESULT_BYTES: value }),
+      ).toThrow(
+        'FORECAST_MAX_RESULT_BYTES must be an integer between 1024 and 10485760',
+      );
+    },
+  );
 
   it('never includes secret values in validation errors', () => {
     const databaseSecret = 'super-secret-password';

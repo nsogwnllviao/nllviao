@@ -158,7 +158,7 @@ make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts` و `jobs-outbox.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-` و `t25-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-` و `t26-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
 
 ## ۱۵. پلن‌ها و اشتراک (T23)
 
@@ -248,7 +248,7 @@ curl -H "Authorization: Bearer $ACCESS_TOKEN" "http://127.0.0.1:3001/api/forecas
 curl -H "Authorization: Bearer $ACCESS_TOKEN" "http://127.0.0.1:3001/api/forecast/$JOB_ID"
 ```
 
-`GET /api/forecast` فقط jobهای همان کاربر را برمی‌گرداند و در هر آیتم `id`، `status`، `symbol`، `timeframe`، `createdAt`، `finishedAt` و `errorCode` را می‌دهد؛ نتیجه در لیست برنمی‌گردد. `GET /api/forecast/:jobId` جزئیات job، `request` و `result` را برمی‌گرداند و برای job کاربر دیگر `404 NOT_FOUND` می‌دهد. تا قبل از T26 مقدار `result` همیشه `null` است؛ consumer نتیجه، timeout sweeper و WebSocket/SSE در T25 وجود ندارند.
+`GET /api/forecast` فقط jobهای همان کاربر را برمی‌گرداند و در هر آیتم `id`، `status`، `symbol`، `timeframe`، `createdAt`، `finishedAt` و `errorCode` را می‌دهد؛ نتیجه در لیست برنمی‌گردد. `GET /api/forecast/:jobId` جزئیات job، `request` و `result` را برمی‌گرداند و برای job کاربر دیگر `404 NOT_FOUND` می‌دهد. در T25 مقدار `result` همیشه `null` بود؛ از T26 به بعد consumer نتیجه آن را از `forecast:results` می‌خواند و در `forecast_results` می‌نشاند. timeout sweeper و WebSocket/SSE همچنان خارج از محدوده‌اند.
 
 تنظیمات مربوطه در `infra/.env`:
 
@@ -260,3 +260,52 @@ FORECAST_SWEEPER_ENABLED=true
 ```
 
 در تست‌های DB مقدار `FORECAST_SWEEPER_ENABLED=false` است تا interval واقعی مزاحم سناریوها نشود؛ sweeper در e2e به‌صورت مستقیم با `sweepOnce()` صدا زده می‌شود.
+
+## ۱۸. مصرف نتیجه worker (T26)
+
+worker نتیجه را به‌صورت `ResultEnvelope v1` در `forecast:results` می‌نویسد. API با consumer group جداگانه `forecast-api` و consumer name پیش‌فرض `api-<hostname>` این stream را می‌خواند؛ اگر `FORECAST_RESULTS_CONSUMER_NAME` خالی باشد همین مقدار پیش‌فرض استفاده می‌شود. این group با Redis جدا از worker است و روی stream `forecast:jobs` اثری ندارد.
+
+وضعیت‌های پشتیبانی‌شده:
+
+- `RUNNING`: job فقط از `QUEUED` به `RUNNING` می‌رود و `started_at` از `producedAt` ست می‌شود.
+- `OK`: نتیجه در `forecast_results` به‌صورت upsert ذخیره می‌شود و job در همان transaction به `DONE` می‌رود.
+- `ERROR`: job به `FAILED` می‌رود و `error_code`/`error_message`/`error_retryable` از envelope پر می‌شوند.
+
+قاعده ACK:
+
+- ACK فقط بعد از commit موفق DB یا بعد از نوشتن موفق DLQ انجام می‌شود.
+- اگر transaction دیتابیس، نوشتن DLQ یا خود ACK خطا بدهد، پیام ACK نمی‌شود و pending می‌ماند.
+- برای jobهای terminal (`DONE`/`FAILED`/`EXPIRED`) نتیجه دیررس یا تکراری ignore و ACK می‌شود؛ `forecast_results` دوباره overwrite نمی‌شود.
+- duplicate `RUNNING` هم ACK می‌شود و job را تغییر نمی‌دهد.
+
+DLQ روی `forecast:dlq` با `DlqEntry v1` و همین شکل داخلی نوشته می‌شود:
+
+```json
+{
+  "schemaVersion": "dlq.v1",
+  "sourceStream": "forecast:results",
+  "sourceId": "1700000000000-0",
+  "reason": "invalid_contract",
+  "originalPayload": {},
+  "failedAt": "2026-11-14T12:00:00Z"
+}
+```
+
+reasonهای فعلی: `missing_payload`، `payload_too_large`، `invalid_json`، `invalid_contract` و `job_not_found`. برای JSON خراب، `originalPayload` رشته خام است؛ برای قرارداد نامعتبر، شیء parse‌شده. محدودیت اندازه با `FORECAST_MAX_RESULT_BYTES` (پیش‌فرض 524288 بایت) اعمال می‌شود.
+
+اگر consumer وسط کار restart شود، پیام‌های pending با `XAUTOCLAIM` بعد از `FORECAST_RESULTS_CLAIM_IDLE_MS` claim و دوباره پردازش می‌شوند. هیچ retry خودکار برای job، attempt جدید، timeout sweeper یا WebSocket/SSE در T26 وجود ندارد.
+
+تنظیمات:
+
+```text
+FORECAST_RESULTS_STREAM=forecast:results
+FORECAST_DLQ_STREAM=forecast:dlq
+FORECAST_RESULTS_CONSUMER_GROUP=forecast-api
+FORECAST_RESULTS_CONSUMER_NAME=api-{hostname}
+FORECAST_RESULTS_CONSUMER_ENABLED=true
+FORECAST_RESULTS_BLOCK_MS=5000
+FORECAST_RESULTS_CLAIM_IDLE_MS=60000
+FORECAST_MAX_RESULT_BYTES=524288
+```
+
+در تست‌ها `FORECAST_RESULTS_CONSUMER_ENABLED=false` است تا background loop خاموش بماند؛ سناریوهای e2e مستقیماً `consumeOnce()` را صدا می‌زنند و claim بعد از restart هم به همین شکل تست می‌شود.

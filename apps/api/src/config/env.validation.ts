@@ -16,9 +16,16 @@ const DEFAULT_FORECAST_JOBS_STREAM = 'forecast:jobs';
 const DEFAULT_FORECAST_POLL_AFTER_MS = 1500;
 const DEFAULT_FORECAST_PUBLISH_GRACE_SECONDS = 5;
 const DEFAULT_FORECAST_SWEEPER_ENABLED = true;
+const DEFAULT_FORECAST_RESULTS_STREAM = 'forecast:results';
+const DEFAULT_FORECAST_DLQ_STREAM = 'forecast:dlq';
+const DEFAULT_FORECAST_RESULTS_CONSUMER_GROUP = 'forecast-api';
+const DEFAULT_FORECAST_RESULTS_CONSUMER_ENABLED = true;
+const DEFAULT_FORECAST_RESULTS_BLOCK_MS = 5000;
+const DEFAULT_FORECAST_RESULTS_CLAIM_IDLE_MS = 60000;
+const DEFAULT_FORECAST_MAX_RESULT_BYTES = 524288;
 
 const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
-const FORECAST_JOBS_STREAM_MAX_LENGTH = 128;
+const FORECAST_STREAM_MAX_LENGTH = 128;
 
 export interface EnvConfig {
   NODE_ENV: NodeEnv;
@@ -34,6 +41,14 @@ export interface EnvConfig {
   FORECAST_POLL_AFTER_MS: number;
   FORECAST_PUBLISH_GRACE_SECONDS: number;
   FORECAST_SWEEPER_ENABLED: boolean;
+  FORECAST_RESULTS_STREAM: string;
+  FORECAST_DLQ_STREAM: string;
+  FORECAST_RESULTS_CONSUMER_GROUP: string;
+  FORECAST_RESULTS_CONSUMER_NAME: string;
+  FORECAST_RESULTS_CONSUMER_ENABLED: boolean;
+  FORECAST_RESULTS_BLOCK_MS: number;
+  FORECAST_RESULTS_CLAIM_IDLE_MS: number;
+  FORECAST_MAX_RESULT_BYTES: number;
 }
 
 function isOneOf<T extends string>(
@@ -144,6 +159,32 @@ function readStrictBoolean(
 
   errors.push(`${key} must be true or false`);
   return defaultValue;
+}
+
+function readOptionalBoundedString(
+  config: Record<string, unknown>,
+  key: string,
+  maxLength: number,
+  errors: string[],
+): string {
+  const raw = config[key];
+
+  if (raw === undefined || raw === null || raw === '') {
+    return '';
+  }
+
+  if (
+    typeof raw !== 'string' ||
+    raw.trim().length === 0 ||
+    raw.length > maxLength
+  ) {
+    errors.push(
+      `${key} must be a non-empty string of at most ${maxLength} characters`,
+    );
+    return '';
+  }
+
+  return raw;
 }
 
 function readRequiredUrl(
@@ -282,7 +323,7 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     config,
     'FORECAST_JOBS_STREAM',
     DEFAULT_FORECAST_JOBS_STREAM,
-    FORECAST_JOBS_STREAM_MAX_LENGTH,
+    FORECAST_STREAM_MAX_LENGTH,
     errors,
   );
 
@@ -311,6 +352,71 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const forecastResultsStream = readBoundedString(
+    config,
+    'FORECAST_RESULTS_STREAM',
+    DEFAULT_FORECAST_RESULTS_STREAM,
+    FORECAST_STREAM_MAX_LENGTH,
+    errors,
+  );
+
+  const forecastDlqStream = readBoundedString(
+    config,
+    'FORECAST_DLQ_STREAM',
+    DEFAULT_FORECAST_DLQ_STREAM,
+    FORECAST_STREAM_MAX_LENGTH,
+    errors,
+  );
+
+  const forecastResultsConsumerGroup = readBoundedString(
+    config,
+    'FORECAST_RESULTS_CONSUMER_GROUP',
+    DEFAULT_FORECAST_RESULTS_CONSUMER_GROUP,
+    FORECAST_STREAM_MAX_LENGTH,
+    errors,
+  );
+
+  const forecastResultsConsumerName = readOptionalBoundedString(
+    config,
+    'FORECAST_RESULTS_CONSUMER_NAME',
+    FORECAST_STREAM_MAX_LENGTH,
+    errors,
+  );
+
+  const forecastResultsConsumerEnabled = readStrictBoolean(
+    config,
+    'FORECAST_RESULTS_CONSUMER_ENABLED',
+    DEFAULT_FORECAST_RESULTS_CONSUMER_ENABLED,
+    errors,
+  );
+
+  const forecastResultsBlockMs = readBoundedInteger(
+    config,
+    'FORECAST_RESULTS_BLOCK_MS',
+    DEFAULT_FORECAST_RESULTS_BLOCK_MS,
+    100,
+    60000,
+    errors,
+  );
+
+  const forecastResultsClaimIdleMs = readBoundedInteger(
+    config,
+    'FORECAST_RESULTS_CLAIM_IDLE_MS',
+    DEFAULT_FORECAST_RESULTS_CLAIM_IDLE_MS,
+    0,
+    3600000,
+    errors,
+  );
+
+  const forecastMaxResultBytes = readBoundedInteger(
+    config,
+    'FORECAST_MAX_RESULT_BYTES',
+    DEFAULT_FORECAST_MAX_RESULT_BYTES,
+    1024,
+    10485760,
+    errors,
+  );
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration: ${errors.join('; ')}`);
   }
@@ -329,5 +435,13 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     FORECAST_POLL_AFTER_MS: forecastPollAfterMs,
     FORECAST_PUBLISH_GRACE_SECONDS: forecastPublishGraceSeconds,
     FORECAST_SWEEPER_ENABLED: forecastSweeperEnabled,
+    FORECAST_RESULTS_STREAM: forecastResultsStream,
+    FORECAST_DLQ_STREAM: forecastDlqStream,
+    FORECAST_RESULTS_CONSUMER_GROUP: forecastResultsConsumerGroup,
+    FORECAST_RESULTS_CONSUMER_NAME: forecastResultsConsumerName,
+    FORECAST_RESULTS_CONSUMER_ENABLED: forecastResultsConsumerEnabled,
+    FORECAST_RESULTS_BLOCK_MS: forecastResultsBlockMs,
+    FORECAST_RESULTS_CLAIM_IDLE_MS: forecastResultsClaimIdleMs,
+    FORECAST_MAX_RESULT_BYTES: forecastMaxResultBytes,
   };
 }

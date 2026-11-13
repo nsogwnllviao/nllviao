@@ -2,7 +2,7 @@
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "..",
   "testEnvironment": "node",
-  "testRegex": "(auth|subscriptions|metering|jobs(-outbox)?)\\.e2e-spec\\.ts$",
+  "testRegex": "(auth|subscriptions|metering|jobs(-outbox)?|results)\\.e2e-spec\\.ts$",
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"
   },

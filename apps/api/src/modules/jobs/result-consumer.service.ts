@@ -1,0 +1,541 @@
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JobStatus, Prisma } from '@prisma/client';
+import { hostname } from 'node:os';
+import type Redis from 'ioredis';
+import { PrismaService } from '../../infra/prisma/prisma.service';
+import { RedisService } from '../../infra/redis/redis.service';
+import {
+  ResultContractValidator,
+  type ResultEnvelopePayload,
+} from './result-contract.validator';
+
+const CONSUMER_ERROR_BACKOFF_MS = 1000;
+const READ_BATCH_SIZE = 10;
+const CLAIM_BATCH_SIZE = 10;
+
+const TERMINAL_STATUSES: ReadonlySet<JobStatus> = new Set([
+  JobStatus.DONE,
+  JobStatus.FAILED,
+  JobStatus.EXPIRED,
+]);
+
+export interface StreamMessage {
+  id: string;
+  payload: string | null;
+}
+
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : 'UnknownError';
+}
+
+function fieldValue(fields: unknown[], name: string): string | null {
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    if (String(fields[index]) === name) {
+      const value = fields[index + 1];
+
+      if (value === null || value === undefined) {
+        return null;
+      }
+
+      if (typeof value === 'string') {
+        return value;
+      }
+
+      if (Buffer.isBuffer(value)) {
+        return value.toString('utf8');
+      }
+
+      return null;
+    }
+  }
+
+  return null;
+}
+
+function toStreamMessage(entry: unknown): StreamMessage | null {
+  if (!Array.isArray(entry) || entry.length < 2) {
+    return null;
+  }
+
+  const id = entry[0];
+  const fields = entry[1];
+
+  if (typeof id !== 'string' || !Array.isArray(fields)) {
+    return null;
+  }
+
+  return { id, payload: fieldValue(fields, 'payload') };
+}
+
+/**
+ * Accepts both nested `[[id, fields], ...]` and flat `[id, fields, ...]`
+ * entries produced by different ioredis/Redis response shapes.
+ */
+function normalizeEntryList(entries: unknown): StreamMessage[] {
+  if (!Array.isArray(entries)) {
+    return [];
+  }
+
+  const messages: StreamMessage[] = [];
+
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    const direct = toStreamMessage(entry);
+
+    if (direct) {
+      messages.push(direct);
+      continue;
+    }
+
+    const next = entries[index + 1];
+
+    if (typeof entry === 'string' && Array.isArray(next)) {
+      messages.push({
+        id: entry,
+        payload: fieldValue(next, 'payload'),
+      });
+      index += 1;
+    }
+  }
+
+  return messages;
+}
+
+function normalizeClaimResponse(response: unknown): StreamMessage[] {
+  if (!Array.isArray(response)) {
+    return [];
+  }
+
+  if (
+    response.length >= 2 &&
+    typeof response[0] === 'string' &&
+    Array.isArray(response[1])
+  ) {
+    // XAUTOCLAIM: [next-start-id, entries, deleted-ids?]
+    return normalizeEntryList(response[1]);
+  }
+
+  return normalizeEntryList(response);
+}
+
+function normalizeReadResponse(response: unknown): StreamMessage[] {
+  if (!Array.isArray(response)) {
+    return [];
+  }
+
+  const messages: StreamMessage[] = [];
+
+  for (const stream of response) {
+    if (!Array.isArray(stream) || stream.length < 2) {
+      continue;
+    }
+
+    messages.push(...normalizeEntryList(stream[1]));
+  }
+
+  return messages;
+}
+
+@Injectable()
+export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
+  private reader?: Redis;
+  private loopPromise?: Promise<void>;
+  private running = false;
+
+  private readonly resultsStream: string;
+  private readonly dlqStream: string;
+  private readonly consumerGroup: string;
+  private readonly consumerName: string;
+  private readonly enabled: boolean;
+  private readonly blockMs: number;
+  private readonly claimIdleMs: number;
+  private readonly maxResultBytes: number;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redisService: RedisService,
+    private readonly config: ConfigService,
+    private readonly validator: ResultContractValidator,
+    private readonly logger: Logger,
+  ) {
+    this.resultsStream = config.getOrThrow<string>('FORECAST_RESULTS_STREAM');
+    this.dlqStream = config.getOrThrow<string>('FORECAST_DLQ_STREAM');
+    this.consumerGroup = config.getOrThrow<string>(
+      'FORECAST_RESULTS_CONSUMER_GROUP',
+    );
+    this.enabled = config.getOrThrow<boolean>(
+      'FORECAST_RESULTS_CONSUMER_ENABLED',
+    );
+    this.blockMs = config.getOrThrow<number>('FORECAST_RESULTS_BLOCK_MS');
+    this.claimIdleMs = config.getOrThrow<number>(
+      'FORECAST_RESULTS_CLAIM_IDLE_MS',
+    );
+    this.maxResultBytes = config.getOrThrow<number>(
+      'FORECAST_MAX_RESULT_BYTES',
+    );
+
+    const configuredName = config.get<string>('FORECAST_RESULTS_CONSUMER_NAME');
+    this.consumerName =
+      configuredName !== undefined && configuredName.trim().length > 0
+        ? configuredName
+        : `api-${hostname()}`;
+  }
+
+  async onModuleInit(): Promise<void> {
+    if (!this.enabled) {
+      return;
+    }
+
+    await this.ensureReader();
+    this.running = true;
+    this.loopPromise = this.consumeLoop();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    this.running = false;
+    this.reader?.disconnect();
+
+    if (this.loopPromise) {
+      try {
+        await this.loopPromise;
+      } catch {
+        // Consumer errors are logged inside the loop.
+      }
+    }
+  }
+
+  async consumeOnce(blockMs = 1): Promise<number> {
+    await this.ensureReader();
+
+    const claimed = await this.claimPending();
+    const fresh = await this.readMessages(blockMs);
+    const messages = [...claimed, ...fresh];
+
+    for (const message of messages) {
+      await this.processMessage(message);
+    }
+
+    return messages.length;
+  }
+
+  async claimPending(): Promise<StreamMessage[]> {
+    const response = await this.requireReader().xautoclaim(
+      this.resultsStream,
+      this.consumerGroup,
+      this.consumerName,
+      this.claimIdleMs,
+      '0-0',
+      'COUNT',
+      CLAIM_BATCH_SIZE,
+    );
+
+    return normalizeClaimResponse(response);
+  }
+
+  async readMessages(blockMs: number): Promise<StreamMessage[]> {
+    const response = await this.requireReader().xreadgroup(
+      'GROUP',
+      this.consumerGroup,
+      this.consumerName,
+      'COUNT',
+      READ_BATCH_SIZE,
+      'BLOCK',
+      blockMs,
+      'STREAMS',
+      this.resultsStream,
+      '>',
+    );
+
+    return normalizeReadResponse(response);
+  }
+
+  async processMessage(message: StreamMessage): Promise<boolean> {
+    const raw = message.payload;
+
+    if (raw === null || raw.length === 0) {
+      await this.sendToDlq(message.id, 'missing_payload', raw);
+      await this.ack(message.id);
+      return true;
+    }
+
+    if (Buffer.byteLength(raw, 'utf8') > this.maxResultBytes) {
+      await this.sendToDlq(message.id, 'payload_too_large', raw);
+      await this.ack(message.id);
+      return true;
+    }
+
+    let parsed: unknown;
+
+    try {
+      parsed = JSON.parse(raw) as unknown;
+    } catch {
+      await this.sendToDlq(message.id, 'invalid_json', raw);
+      await this.ack(message.id);
+      return true;
+    }
+
+    const validation = this.validator.validate(parsed);
+
+    if (!validation.ok) {
+      const jobId = this.validator.extractJobId(parsed);
+
+      if (jobId !== undefined) {
+        await this.failInvalidContract(jobId);
+      }
+
+      await this.sendToDlq(message.id, 'invalid_contract', parsed);
+      await this.ack(message.id);
+      return true;
+    }
+
+    const envelope = validation.value;
+
+    switch (envelope.status) {
+      case 'RUNNING':
+        await this.applyRunning(envelope, message.id);
+        return true;
+      case 'OK':
+        await this.applyResult(envelope, message.id, 'OK');
+        return true;
+      case 'ERROR':
+        await this.applyResult(envelope, message.id, 'ERROR');
+        return true;
+    }
+  }
+
+  private async applyRunning(
+    envelope: ResultEnvelopePayload,
+    messageId: string,
+  ): Promise<void> {
+    const updated = await this.prisma.job.updateMany({
+      where: { id: envelope.jobId, status: JobStatus.QUEUED },
+      data: {
+        status: JobStatus.RUNNING,
+        startedAt: new Date(envelope.producedAt),
+      },
+    });
+
+    if (updated.count === 0) {
+      const existing = await this.prisma.job.findUnique({
+        where: { id: envelope.jobId },
+        select: { id: true },
+      });
+
+      if (!existing) {
+        await this.sendToDlq(messageId, 'job_not_found', envelope);
+        await this.ack(messageId);
+        return;
+      }
+    }
+
+    await this.ack(messageId);
+  }
+
+  private async applyResult(
+    envelope: ResultEnvelopePayload,
+    messageId: string,
+    status: 'OK' | 'ERROR',
+  ): Promise<void> {
+    const now = new Date();
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const job = await tx.job.findUnique({
+        where: { id: envelope.jobId },
+        select: { id: true, status: true, startedAt: true },
+      });
+
+      if (!job) {
+        return 'missing' as const;
+      }
+
+      if (TERMINAL_STATUSES.has(job.status)) {
+        return 'ignored' as const;
+      }
+
+      if (status === 'OK') {
+        const result = envelope.result;
+
+        if (!result) {
+          return 'invalid_result' as const;
+        }
+
+        const resultJson = result as Prisma.InputJsonValue;
+
+        await tx.forecastResult.upsert({
+          where: { jobId: envelope.jobId },
+          create: {
+            jobId: envelope.jobId,
+            schemaVersion: result.schemaVersion,
+            resultJson,
+          },
+          update: {
+            schemaVersion: result.schemaVersion,
+            resultJson,
+          },
+        });
+
+        await tx.job.update({
+          where: { id: envelope.jobId },
+          data: {
+            status: JobStatus.DONE,
+            startedAt: job.startedAt ?? new Date(envelope.producedAt),
+            finishedAt: now,
+            errorCode: null,
+            errorMessage: null,
+            errorRetryable: false,
+          },
+        });
+
+        return 'done' as const;
+      }
+
+      const error = envelope.error;
+
+      if (!error) {
+        return 'invalid_result' as const;
+      }
+
+      await tx.job.update({
+        where: { id: envelope.jobId },
+        data: {
+          status: JobStatus.FAILED,
+          errorCode: error.code,
+          errorMessage: error.message,
+          errorRetryable: error.retryable,
+          startedAt: job.startedAt ?? new Date(envelope.producedAt),
+          finishedAt: now,
+        },
+      });
+
+      return 'done' as const;
+    });
+
+    if (outcome === 'missing') {
+      await this.sendToDlq(messageId, 'job_not_found', envelope);
+      await this.ack(messageId);
+      return;
+    }
+
+    if (outcome === 'invalid_result') {
+      await this.sendToDlq(messageId, 'invalid_contract', envelope);
+      await this.ack(messageId);
+      return;
+    }
+
+    await this.ack(messageId);
+  }
+
+  private async failInvalidContract(jobId: string): Promise<void> {
+    await this.prisma.job.updateMany({
+      where: {
+        id: jobId,
+        status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+      },
+      data: {
+        status: JobStatus.FAILED,
+        errorCode: 'CONTRACT_ERROR',
+        errorMessage: 'invalid result contract',
+        errorRetryable: false,
+        finishedAt: new Date(),
+      },
+    });
+  }
+
+  private async sendToDlq(
+    sourceId: string,
+    reason: string,
+    originalPayload: unknown,
+  ): Promise<void> {
+    const entry = {
+      schemaVersion: 'dlq.v1',
+      sourceStream: this.resultsStream,
+      sourceId,
+      reason,
+      originalPayload,
+      failedAt: new Date().toISOString(),
+    };
+
+    await this.redisService
+      .getClient()
+      .xadd(this.dlqStream, '*', 'payload', JSON.stringify(entry));
+  }
+
+  private async ack(messageId: string): Promise<void> {
+    await this.redisService
+      .getClient()
+      .xack(this.resultsStream, this.consumerGroup, messageId);
+  }
+
+  private async ensureReader(): Promise<Redis> {
+    if (this.reader) {
+      return this.reader;
+    }
+
+    const reader = this.redisService.getClient().duplicate();
+
+    if (reader.status === 'wait') {
+      await reader.connect();
+    }
+
+    this.reader = reader;
+
+    try {
+      await this.ensureGroup();
+    } catch (error) {
+      this.reader = undefined;
+      reader.disconnect();
+      throw error;
+    }
+
+    return reader;
+  }
+
+  private async ensureGroup(): Promise<void> {
+    try {
+      await this.requireReader().xgroup(
+        'CREATE',
+        this.resultsStream,
+        this.consumerGroup,
+        '0',
+        'MKSTREAM',
+      );
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('BUSYGROUP')) {
+        return;
+      }
+
+      throw error;
+    }
+  }
+
+  private requireReader(): Redis {
+    if (!this.reader) {
+      throw new Error('result consumer reader is not initialized');
+    }
+
+    return this.reader;
+  }
+
+  private async consumeLoop(): Promise<void> {
+    while (this.running) {
+      try {
+        await this.consumeOnce(this.blockMs);
+      } catch (error) {
+        this.logger.warn(`result consumer error=${errorName(error)}`);
+        await this.sleep(CONSUMER_ERROR_BACKOFF_MS);
+      }
+    }
+  }
+
+  private async sleep(ms: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  }
+}
