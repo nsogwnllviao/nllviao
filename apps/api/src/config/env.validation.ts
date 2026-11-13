@@ -12,8 +12,13 @@ const DEFAULT_LOG_LEVEL: LogLevel = 'log';
 const DEFAULT_JWT_ACCESS_TTL_SECONDS = 900;
 const DEFAULT_REFRESH_TOKEN_TTL_DAYS = 30;
 const DEFAULT_BILLING_MODE: BillingMode = 'disabled';
+const DEFAULT_FORECAST_JOBS_STREAM = 'forecast:jobs';
+const DEFAULT_FORECAST_POLL_AFTER_MS = 1500;
+const DEFAULT_FORECAST_PUBLISH_GRACE_SECONDS = 5;
+const DEFAULT_FORECAST_SWEEPER_ENABLED = true;
 
 const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
+const FORECAST_JOBS_STREAM_MAX_LENGTH = 128;
 
 export interface EnvConfig {
   NODE_ENV: NodeEnv;
@@ -25,6 +30,10 @@ export interface EnvConfig {
   JWT_ACCESS_TTL_SECONDS: number;
   REFRESH_TOKEN_TTL_DAYS: number;
   BILLING_MODE: BillingMode;
+  FORECAST_JOBS_STREAM: string;
+  FORECAST_POLL_AFTER_MS: number;
+  FORECAST_PUBLISH_GRACE_SECONDS: number;
+  FORECAST_SWEEPER_ENABLED: boolean;
 }
 
 function isOneOf<T extends string>(
@@ -84,6 +93,57 @@ function readBoundedInteger(
   }
 
   return parsed;
+}
+
+function readBoundedString(
+  config: Record<string, unknown>,
+  key: string,
+  defaultValue: string,
+  maxLength: number,
+  errors: string[],
+): string {
+  const raw = config[key];
+
+  if (raw === undefined || raw === null) {
+    return defaultValue;
+  }
+
+  if (
+    typeof raw !== 'string' ||
+    raw.trim().length === 0 ||
+    raw.length > maxLength
+  ) {
+    errors.push(
+      `${key} must be a non-empty string of at most ${maxLength} characters`,
+    );
+    return defaultValue;
+  }
+
+  return raw;
+}
+
+function readStrictBoolean(
+  config: Record<string, unknown>,
+  key: string,
+  defaultValue: boolean,
+  errors: string[],
+): boolean {
+  const raw = config[key];
+
+  if (raw === undefined || raw === null || raw === '') {
+    return defaultValue;
+  }
+
+  if (raw === true || raw === 'true') {
+    return true;
+  }
+
+  if (raw === false || raw === 'false') {
+    return false;
+  }
+
+  errors.push(`${key} must be true or false`);
+  return defaultValue;
 }
 
 function readRequiredUrl(
@@ -218,6 +278,39 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors.push('BILLING_MODE must be disabled when NODE_ENV=production');
   }
 
+  const forecastJobsStream = readBoundedString(
+    config,
+    'FORECAST_JOBS_STREAM',
+    DEFAULT_FORECAST_JOBS_STREAM,
+    FORECAST_JOBS_STREAM_MAX_LENGTH,
+    errors,
+  );
+
+  const forecastPollAfterMs = readBoundedInteger(
+    config,
+    'FORECAST_POLL_AFTER_MS',
+    DEFAULT_FORECAST_POLL_AFTER_MS,
+    100,
+    60000,
+    errors,
+  );
+
+  const forecastPublishGraceSeconds = readBoundedInteger(
+    config,
+    'FORECAST_PUBLISH_GRACE_SECONDS',
+    DEFAULT_FORECAST_PUBLISH_GRACE_SECONDS,
+    0,
+    300,
+    errors,
+  );
+
+  const forecastSweeperEnabled = readStrictBoolean(
+    config,
+    'FORECAST_SWEEPER_ENABLED',
+    DEFAULT_FORECAST_SWEEPER_ENABLED,
+    errors,
+  );
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration: ${errors.join('; ')}`);
   }
@@ -232,5 +325,9 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     JWT_ACCESS_TTL_SECONDS: jwtAccessTtlSeconds,
     REFRESH_TOKEN_TTL_DAYS: refreshTokenTtlDays,
     BILLING_MODE: billingMode,
+    FORECAST_JOBS_STREAM: forecastJobsStream,
+    FORECAST_POLL_AFTER_MS: forecastPollAfterMs,
+    FORECAST_PUBLISH_GRACE_SECONDS: forecastPublishGraceSeconds,
+    FORECAST_SWEEPER_ENABLED: forecastSweeperEnabled,
   };
 }

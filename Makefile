@@ -6,7 +6,7 @@ COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE)
 TEST_COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f $(COMPOSE_TEST_FILE)
 
 # Production migrate/seed, backup, and generic integration tests are added in
-# later tasks (T26/T50/T63). Test-DB targets below are T21-only.
+# later tasks (T26/T50/T63). Test-DB targets below cover T21-T25.
 .PHONY: env check-env config up-data down down-clean ps logs health-data \
 	test-python test-unit test-contract test-all \
 	test-db-up test-db-down migrate-test reset-test-db seed-test verify-db \
@@ -72,11 +72,13 @@ verify-db: check-env
 
 # Requires `make test-db-up` and `make migrate-test` first. The seed is
 # idempotent and mandatory because registration needs the `free` plan. This
-# target runs auth, subscriptions, and metering DB e2e tests. Secrets are
-# sourced from infra/.env and never printed.
+# target runs auth, subscriptions, metering, jobs, and jobs-outbox DB e2e tests
+# against real Postgres/Redis. Secrets are sourced from infra/.env and never
+# printed.
 test-api-auth: check-env seed-test
 	@set -eu; set -a; . "$(ENV_FILE)"; set +a; \
 	export AUTH_TEST_DATABASE_URL="postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@127.0.0.1:$${POSTGRES_TEST_PORT:-55432}/$${POSTGRES_TEST_DB:-signalo_test}?schema=public"; \
+	export AUTH_TEST_REDIS_URL="redis://:$${REDIS_PASSWORD}@127.0.0.1:$${REDIS_TEST_PORT:-56379}/15"; \
 	npm --prefix apps/api run test:e2e:auth
 
 test-python:

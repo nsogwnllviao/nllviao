@@ -144,11 +144,11 @@ Compose اصلی همچنان هیچ published port ندارد و داده‌ی 
 
 migration و seed محیط production در T50 اضافه می‌شوند. `make test-db-down` کانتینرهای overlay را متوقف می‌کند ولی volumeها را حفظ می‌کند.
 
-## ۱۴. احراز هویت و تست API (T22/T23/T24)
+## ۱۴. احراز هویت و تست API (T22/T23/T24/T25)
 
 `JWT_ACCESS_SECRET` فقط در `infra/.env` نگه داشته می‌شود و هرگز نباید commit یا در log چاپ شود. TTLها با `JWT_ACCESS_TTL_SECONDS` و `REFRESH_TOKEN_TTL_DAYS` کنترل می‌شوند.
 
-تست e2e پایه (`npm --prefix apps/api run test:e2e`) کاملاً mock است و به Postgres/Redis واقعی نیاز ندارد. تست auth، subscription و metering با Postgres واقعی اجرا می‌شود:
+تست e2e پایه (`npm --prefix apps/api run test:e2e`) کاملاً mock است و به Postgres/Redis واقعی نیاز ندارد. تست auth، subscription، metering، jobs و outbox با Postgres و Redis واقعی اجرا می‌شوند:
 
 ```bash
 make test-db-up
@@ -158,7 +158,7 @@ make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. سپس هر سه فایل `auth.e2e-spec.ts`، `subscriptions.e2e-spec.ts` و `metering.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` از طریق پورت loopback تست استفاده می‌شود و کاربران تستی با prefixهای `t22-`، `t23-` و `t24-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts` و `jobs-outbox.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-` و `t25-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
 
 ## ۱۵. پلن‌ها و اشتراک (T23)
 
@@ -200,4 +200,63 @@ curl -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:3001/api/me/usage
 
 همه مرزهای روز و ماه بر مبنای UTC هستند. `MeteringService.assertQuota` قبل از ساخت job و در همان transaction، ردیف کاربر را با `SELECT ... FOR UPDATE` قفل می‌کند و سپس `maxCandles`، `allowedAnalyses`، `allowedMethods`، سقف daily، سقف monthly و سقف concurrent را بررسی می‌کند. `recordUsage` نیز در همان transaction یک ردیف `usage_ledger` با `cost_units=1` می‌نویسد؛ به همین دلیل اگر ساخت job شکست بخورد هیچ ledger یتیمی باقی نمی‌ماند.
 
-job با وضعیت `FAILED` هم سهمیه daily/monthly را مصرف‌شده نگه می‌دارد؛ فقط شمارنده concurrent با پایان job کم می‌شود. یکتایی `usage_ledger.job_id` مانع ثبت دوباره مصرف برای یک job می‌شود. در این تسک هیچ refund، rollover یا API ساخت job اضافه نشده است.
+job با وضعیت `FAILED` هم سهمیه daily/monthly را مصرف‌شده نگه می‌دارد؛ فقط شمارنده concurrent با پایان job کم می‌شود. یکتایی `usage_ledger.job_id` مانع ثبت دوباره مصرف برای یک job می‌شود. در T24 هیچ refund، rollover یا API ساخت job اضافه نشد.
+
+## ۱۷. ساخت job و outbox (T25)
+
+ساخت forecast با `POST /api/forecast` و access token انجام می‌شود:
+
+```bash
+curl -X POST http://127.0.0.1:3001/api/forecast \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "market": "crypto",
+    "symbol": "BTCUSDT",
+    "timeframe": "4h",
+    "analysis": ["technical"],
+    "method": ["ml"],
+    "candles": 300
+  }'
+```
+
+پاسخ موفق `202 Accepted` است و شکل زیر را دارد:
+
+```json
+{
+  "jobId": "uuid",
+  "status": "QUEUED",
+  "pollAfterMs": 1500
+}
+```
+
+`session` اختیاری است و پیش‌فرض `utc` دارد. بدنه دقیقاً مطابق `contracts/v1/forecast-request.schema.json` است؛ فیلدهای ناشناخته مثل `raw_csv`، `output_dir`، `futures` و `leverage` با `400 INVALID_REQUEST` رد می‌شوند. سقف `candles` و allowlist پلن هم در همان transaction با `PLAN_LIMIT` یا `QUOTA_EXCEEDED` اعمال می‌شود.
+
+ترتیب کار در `JobsService.createForecast`:
+
+1. در یک transaction، `MeteringService.assertQuota` سهمیه را بررسی می‌کند.
+2. job با وضعیت `QUEUED` ساخته می‌شود.
+3. `MeteringService.recordUsage` ردیف `usage_ledger` را می‌نویسد.
+4. فقط بعد از commit موفق، `JobMessage v1` با فیلد `payload` در Redis Stream (`forecast:jobs` به‌صورت پیش‌فرض) نوشته و `published_at` ست می‌شود.
+
+اگر Redis پایین باشد، job از دست نمی‌رود: پاسخ همچنان `202` است، job در Postgres با `published_at=NULL` می‌ماند و `JobPublisherSweeper` هر ۱۰ ثانیه jobهای `QUEUED` قدیمی‌تر از `FORECAST_PUBLISH_GRACE_SECONDS` را دوباره publish می‌کند. worker با `jobId` idempotent است، بنابراین publish تکراری داده را خراب نمی‌کند.
+
+مشاهده jobها:
+
+```bash
+curl -H "Authorization: Bearer $ACCESS_TOKEN" "http://127.0.0.1:3001/api/forecast?limit=20"
+curl -H "Authorization: Bearer $ACCESS_TOKEN" "http://127.0.0.1:3001/api/forecast/$JOB_ID"
+```
+
+`GET /api/forecast` فقط jobهای همان کاربر را برمی‌گرداند و در هر آیتم `id`، `status`، `symbol`، `timeframe`، `createdAt`، `finishedAt` و `errorCode` را می‌دهد؛ نتیجه در لیست برنمی‌گردد. `GET /api/forecast/:jobId` جزئیات job، `request` و `result` را برمی‌گرداند و برای job کاربر دیگر `404 NOT_FOUND` می‌دهد. تا قبل از T26 مقدار `result` همیشه `null` است؛ consumer نتیجه، timeout sweeper و WebSocket/SSE در T25 وجود ندارند.
+
+تنظیمات مربوطه در `infra/.env`:
+
+```text
+FORECAST_JOBS_STREAM=forecast:jobs
+FORECAST_POLL_AFTER_MS=1500
+FORECAST_PUBLISH_GRACE_SECONDS=5
+FORECAST_SWEEPER_ENABLED=true
+```
+
+در تست‌های DB مقدار `FORECAST_SWEEPER_ENABLED=false` است تا interval واقعی مزاحم سناریوها نشود؛ sweeper در e2e به‌صورت مستقیم با `sweepOnce()` صدا زده می‌شود.

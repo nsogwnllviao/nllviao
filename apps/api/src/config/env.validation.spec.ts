@@ -22,6 +22,10 @@ describe('validateEnv', () => {
       JWT_ACCESS_TTL_SECONDS: 900,
       REFRESH_TOKEN_TTL_DAYS: 30,
       BILLING_MODE: 'disabled',
+      FORECAST_JOBS_STREAM: 'forecast:jobs',
+      FORECAST_POLL_AFTER_MS: 1500,
+      FORECAST_PUBLISH_GRACE_SECONDS: 5,
+      FORECAST_SWEEPER_ENABLED: true,
     });
   });
 
@@ -35,6 +39,10 @@ describe('validateEnv', () => {
       JWT_ACCESS_SECRET: 'explicit-test-secret-that-is-long-enough',
       JWT_ACCESS_TTL_SECONDS: '3600',
       REFRESH_TOKEN_TTL_DAYS: '45',
+      FORECAST_JOBS_STREAM: 'custom:jobs',
+      FORECAST_POLL_AFTER_MS: '2500',
+      FORECAST_PUBLISH_GRACE_SECONDS: '10',
+      FORECAST_SWEEPER_ENABLED: 'false',
     });
 
     expect(result).toEqual({
@@ -47,6 +55,10 @@ describe('validateEnv', () => {
       JWT_ACCESS_TTL_SECONDS: 3600,
       REFRESH_TOKEN_TTL_DAYS: 45,
       BILLING_MODE: 'disabled',
+      FORECAST_JOBS_STREAM: 'custom:jobs',
+      FORECAST_POLL_AFTER_MS: 2500,
+      FORECAST_PUBLISH_GRACE_SECONDS: 10,
+      FORECAST_SWEEPER_ENABLED: false,
     });
   });
 
@@ -181,6 +193,61 @@ describe('validateEnv', () => {
       ).toThrow('REFRESH_TOKEN_TTL_DAYS must be an integer between 1 and 365');
     },
   );
+
+  it('rejects an empty FORECAST_JOBS_STREAM', () => {
+    expect(() =>
+      validateEnv({ ...VALID_ENV, FORECAST_JOBS_STREAM: '   ' }),
+    ).toThrow(
+      'FORECAST_JOBS_STREAM must be a non-empty string of at most 128 characters',
+    );
+  });
+
+  it('rejects a FORECAST_JOBS_STREAM longer than 128 characters', () => {
+    expect(() =>
+      validateEnv({ ...VALID_ENV, FORECAST_JOBS_STREAM: 'a'.repeat(129) }),
+    ).toThrow(
+      'FORECAST_JOBS_STREAM must be a non-empty string of at most 128 characters',
+    );
+  });
+
+  it.each(['99', '60001', 'abc', '3.5'])(
+    'fails for invalid FORECAST_POLL_AFTER_MS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_POLL_AFTER_MS: value }),
+      ).toThrow(
+        'FORECAST_POLL_AFTER_MS must be an integer between 100 and 60000',
+      );
+    },
+  );
+
+  it.each(['-1', '301', 'abc', '2.5'])(
+    'fails for invalid FORECAST_PUBLISH_GRACE_SECONDS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_PUBLISH_GRACE_SECONDS: value }),
+      ).toThrow(
+        'FORECAST_PUBLISH_GRACE_SECONDS must be an integer between 0 and 300',
+      );
+    },
+  );
+
+  it.each(['yes', '1', 'TRUE', 'enabled'])(
+    'fails for invalid FORECAST_SWEEPER_ENABLED: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_SWEEPER_ENABLED: value }),
+      ).toThrow('FORECAST_SWEEPER_ENABLED must be true or false');
+    },
+  );
+
+  it('defaults FORECAST_SWEEPER_ENABLED to true and accepts false', () => {
+    expect(validateEnv({ ...VALID_ENV }).FORECAST_SWEEPER_ENABLED).toBe(true);
+    expect(
+      validateEnv({ ...VALID_ENV, FORECAST_SWEEPER_ENABLED: 'false' })
+        .FORECAST_SWEEPER_ENABLED,
+    ).toBe(false);
+  });
 
   it('never includes secret values in validation errors', () => {
     const databaseSecret = 'super-secret-password';
