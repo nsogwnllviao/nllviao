@@ -144,11 +144,11 @@ Compose اصلی همچنان هیچ published port ندارد و داده‌ی 
 
 migration و seed محیط production در T50 اضافه می‌شوند. `make test-db-down` کانتینرهای overlay را متوقف می‌کند ولی volumeها را حفظ می‌کند.
 
-## ۱۴. احراز هویت و تست API (T22/T23)
+## ۱۴. احراز هویت و تست API (T22/T23/T24)
 
 `JWT_ACCESS_SECRET` فقط در `infra/.env` نگه داشته می‌شود و هرگز نباید commit یا در log چاپ شود. TTLها با `JWT_ACCESS_TTL_SECONDS` و `REFRESH_TOKEN_TTL_DAYS` کنترل می‌شوند.
 
-تست e2e پایه (`npm --prefix apps/api run test:e2e`) کاملاً mock است و به Postgres/Redis واقعی نیاز ندارد. تست auth و subscription با Postgres واقعی اجرا می‌شود:
+تست e2e پایه (`npm --prefix apps/api run test:e2e`) کاملاً mock است و به Postgres/Redis واقعی نیاز ندارد. تست auth، subscription و metering با Postgres واقعی اجرا می‌شود:
 
 ```bash
 make test-db-up
@@ -158,7 +158,7 @@ make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. سپس هر دو فایل `auth.e2e-spec.ts` و `subscriptions.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` از طریق پورت loopback تست استفاده می‌شود و کاربران تستی با prefixهای `t22-` و `t23-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. سپس هر سه فایل `auth.e2e-spec.ts`، `subscriptions.e2e-spec.ts` و `metering.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` از طریق پورت loopback تست استفاده می‌شود و کاربران تستی با prefixهای `t22-`، `t23-` و `t24-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
 
 ## ۱۵. پلن‌ها و اشتراک (T23)
 
@@ -182,3 +182,22 @@ BILLING_MODE=disabled
 - partial unique index دیتابیس تضمین می‌کند برای هر کاربر حداکثر یک subscription با وضعیت `ACTIVE` وجود داشته باشد.
 
 پلن‌ها از `prisma/seed.sql` می‌آیند؛ `make seed-test` را قبل از تست‌های DB اجرا کنید. قیمت `pro` فقط برای نمایش است و در T23 پرداخت واقعی انجام نمی‌شود.
+
+## ۱۶. سهمیه و مصرف (T24)
+
+`GET /api/me/usage` وضعیت مصرف کاربر را بر اساس subscription فعال برمی‌گرداند و به access token نیاز دارد:
+
+```bash
+curl -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:3001/api/me/usage
+```
+
+پاسخ شامل `planId`، `periodStart`/`periodEnd` و این سقف‌هاست:
+
+- `daily`: تعداد jobهای ثبت‌شده در روز UTC جاری، با `resetsAt` نیمه‌شب UTC بعدی.
+- `monthly`: تعداد jobها در بازه دوره subscription فعلی (`currentPeriodStart` تا `currentPeriodEnd`).
+- `concurrent`: تعداد jobهای `QUEUED`/`RUNNING` فعلی.
+- `maxCandles`: سقف کندل مجاز پلن.
+
+همه مرزهای روز و ماه بر مبنای UTC هستند. `MeteringService.assertQuota` قبل از ساخت job و در همان transaction، ردیف کاربر را با `SELECT ... FOR UPDATE` قفل می‌کند و سپس `maxCandles`، `allowedAnalyses`، `allowedMethods`، سقف daily، سقف monthly و سقف concurrent را بررسی می‌کند. `recordUsage` نیز در همان transaction یک ردیف `usage_ledger` با `cost_units=1` می‌نویسد؛ به همین دلیل اگر ساخت job شکست بخورد هیچ ledger یتیمی باقی نمی‌ماند.
+
+job با وضعیت `FAILED` هم سهمیه daily/monthly را مصرف‌شده نگه می‌دارد؛ فقط شمارنده concurrent با پایان job کم می‌شود. یکتایی `usage_ledger.job_id` مانع ثبت دوباره مصرف برای یک job می‌شود. در این تسک هیچ refund، rollover یا API ساخت job اضافه نشده است.

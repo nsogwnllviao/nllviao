@@ -172,6 +172,55 @@ export class SubscriptionsService {
   }
 
   /**
+   * Transaction-aware variant used after the caller has locked the user row
+   * (metering/job creation). Because the row lock serializes writers for the
+   * same user, a concurrent ACTIVE subscription cannot be created here.
+   */
+  async ensureActiveSubscriptionInTransaction(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<SubscriptionWithPlan> {
+    const now = new Date();
+
+    const active = await tx.subscription.findFirst({
+      where: { userId, status: SubscriptionStatus.ACTIVE },
+      include: { plan: true },
+    });
+
+    if (active) {
+      if (
+        active.currentPeriodEnd.getTime() > now.getTime() &&
+        active.plan.isActive
+      ) {
+        return active;
+      }
+
+      await tx.subscription.update({
+        where: { id: active.id },
+        data: { status: SubscriptionStatus.EXPIRED },
+      });
+    }
+
+    const freePlan = await tx.plan.findUnique({
+      where: { id: FREE_PLAN_ID },
+    });
+
+    if (!freePlan || !freePlan.isActive) {
+      throw freePlanUnavailable();
+    }
+
+    return tx.subscription.create({
+      data: {
+        userId,
+        planId: FREE_PLAN_ID,
+        status: SubscriptionStatus.ACTIVE,
+        ...billingPeriod(now),
+      },
+      include: { plan: true },
+    });
+  }
+
+  /**
    * Activates the free plan always, and paid plans only when the operator
    * explicitly opted into `BILLING_MODE=manual` (test/demo environments).
    */

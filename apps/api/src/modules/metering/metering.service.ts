@@ -1,0 +1,251 @@
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { JobStatus, Plan, Prisma } from '@prisma/client';
+import { PrismaService } from '../../infra/prisma/prisma.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { QuotaContext, QuotaRequest, UsageSummary } from './metering.types';
+
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+export function startOfUtcDay(date: Date): Date {
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+  );
+}
+
+export function nextUtcDay(date: Date): Date {
+  return new Date(startOfUtcDay(date).getTime() + DAY_IN_MS);
+}
+
+function planLimit(details: Record<string, unknown>): HttpException {
+  return new HttpException(
+    {
+      code: 'PLAN_LIMIT',
+      message: 'request exceeds plan limits',
+      details,
+    },
+    HttpStatus.UNPROCESSABLE_ENTITY,
+  );
+}
+
+function quotaExceeded(details: Record<string, unknown>): HttpException {
+  return new HttpException(
+    {
+      code: 'QUOTA_EXCEEDED',
+      message: 'job quota exceeded',
+      details,
+    },
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+}
+
+function concurrencyLimit(details: Record<string, unknown>): HttpException {
+  return new HttpException(
+    {
+      code: 'CONCURRENCY_LIMIT',
+      message: 'too many concurrent jobs',
+      details,
+    },
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+}
+
+@Injectable()
+export class MeteringService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly subscriptionsService: SubscriptionsService,
+  ) {}
+
+  async assertQuota(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    request: QuotaRequest,
+  ): Promise<QuotaContext> {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "users" WHERE id = ${userId}::uuid FOR UPDATE
+    `;
+
+    if (locked.length === 0) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'authentication required',
+      });
+    }
+
+    const subscription =
+      await this.subscriptionsService.ensureActiveSubscriptionInTransaction(
+        tx,
+        userId,
+      );
+
+    const plan = subscription.plan;
+
+    this.assertPlanConstraints(plan, request);
+
+    const now = new Date();
+    const dayStart = startOfUtcDay(now);
+
+    const dailyUsed = await tx.usageLedger.count({
+      where: {
+        userId,
+        createdAt: { gte: dayStart },
+      },
+    });
+
+    if (dailyUsed >= plan.dailyJobQuota) {
+      throw quotaExceeded({
+        period: 'daily',
+        used: dailyUsed,
+        limit: plan.dailyJobQuota,
+      });
+    }
+
+    const monthlyUsed = await tx.usageLedger.count({
+      where: {
+        userId,
+        createdAt: {
+          gte: subscription.currentPeriodStart,
+          lt: subscription.currentPeriodEnd,
+        },
+      },
+    });
+
+    if (monthlyUsed >= plan.monthlyJobQuota) {
+      throw quotaExceeded({
+        period: 'monthly',
+        used: monthlyUsed,
+        limit: plan.monthlyJobQuota,
+      });
+    }
+
+    const concurrentUsed = await tx.job.count({
+      where: {
+        userId,
+        status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+      },
+    });
+
+    if (concurrentUsed >= plan.maxConcurrentJobs) {
+      throw concurrencyLimit({
+        used: concurrentUsed,
+        limit: plan.maxConcurrentJobs,
+      });
+    }
+
+    return {
+      plan,
+      subscription,
+      periodStart: subscription.currentPeriodStart,
+      periodEnd: subscription.currentPeriodEnd,
+    };
+  }
+
+  async recordUsage(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    jobId: string,
+    request: QuotaRequest,
+    periodStart: Date,
+  ): Promise<void> {
+    await tx.usageLedger.create({
+      data: {
+        userId,
+        jobId,
+        candles: request.candles,
+        costUnits: 1,
+        periodStart,
+      },
+    });
+  }
+
+  async getUsage(userId: string): Promise<UsageSummary> {
+    const subscription =
+      await this.subscriptionsService.ensureActiveSubscription(userId);
+
+    const now = new Date();
+    const dayStart = startOfUtcDay(now);
+
+    const [dailyUsed, monthlyUsed, concurrentUsed] = await Promise.all([
+      this.prisma.usageLedger.count({
+        where: {
+          userId,
+          createdAt: { gte: dayStart },
+        },
+      }),
+      this.prisma.usageLedger.count({
+        where: {
+          userId,
+          createdAt: {
+            gte: subscription.currentPeriodStart,
+            lt: subscription.currentPeriodEnd,
+          },
+        },
+      }),
+      this.prisma.job.count({
+        where: {
+          userId,
+          status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+        },
+      }),
+    ]);
+
+    return {
+      planId: subscription.planId,
+      periodStart: subscription.currentPeriodStart,
+      periodEnd: subscription.currentPeriodEnd,
+      daily: {
+        used: dailyUsed,
+        limit: subscription.plan.dailyJobQuota,
+        resetsAt: nextUtcDay(now),
+      },
+      monthly: {
+        used: monthlyUsed,
+        limit: subscription.plan.monthlyJobQuota,
+      },
+      concurrent: {
+        used: concurrentUsed,
+        limit: subscription.plan.maxConcurrentJobs,
+      },
+      maxCandles: subscription.plan.maxCandles,
+    };
+  }
+
+  private assertPlanConstraints(plan: Plan, request: QuotaRequest): void {
+    if (request.candles > plan.maxCandles) {
+      throw planLimit({
+        field: 'candles',
+        requested: request.candles,
+        allowed: plan.maxCandles,
+      });
+    }
+
+    const invalidAnalysis = request.analysis.find(
+      (analysis) => !plan.allowedAnalyses.includes(analysis),
+    );
+
+    if (invalidAnalysis !== undefined) {
+      throw planLimit({
+        field: 'analysis',
+        requested: invalidAnalysis,
+        allowed: plan.allowedAnalyses,
+      });
+    }
+
+    const invalidMethod = request.method.find(
+      (method) => !plan.allowedMethods.includes(method),
+    );
+
+    if (invalidMethod !== undefined) {
+      throw planLimit({
+        field: 'method',
+        requested: invalidMethod,
+        allowed: plan.allowedMethods,
+      });
+    }
+  }
+}
