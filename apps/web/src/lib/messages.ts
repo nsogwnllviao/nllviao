@@ -61,7 +61,55 @@ export const messages = {
   viewJob: "مشاهده",
   noJobsYet: "هنوز پیش‌بینی‌ای نساخته‌اید",
   notAvailable: "—",
-  newForecastPlaceholder: "فرم ساخت پیش‌بینی در مرحله بعد تکمیل می‌شود.",
+  forecastPageDescription:
+    "بازار، نماد و پارامترهای تحلیل را انتخاب کنید تا پیش‌بینی جدید ساخته شود.",
+  forecastMarket: "بازار",
+  forecastMarketCrypto: "کریپتو",
+  forecastMarketForex: "فارکس",
+  forecastMarketStock: "سهام",
+  forecastSymbol: "نماد",
+  forecastTimeframe: "تایم‌فریم",
+  forecastAnalysis: "تحلیل‌ها",
+  forecastAnalysisTechnical: "تکنیکال",
+  forecastAnalysisFundamental: "بنیادی",
+  forecastAnalysisCandle: "کندل",
+  forecastAnalysisIndicator: "اندیکاتور",
+  forecastMethod: "روش",
+  forecastMethodMl: "یادگیری ماشین",
+  forecastMethodDl: "یادگیری عمیق",
+  forecastCandles: "تعداد کندل",
+  forecastSubmit: "ساخت پیش‌بینی",
+  forecastSubmitting: "در حال ساخت...",
+  forecastUsageLoadError:
+    "دریافت سهمیه پلن ممکن نشد. دوباره تلاش کنید.",
+  forecastUsageRetry: "تلاش دوباره",
+  forecastPlanHint: (limit: number, planLabel: string): string =>
+    `حداکثر ${limit.toLocaleString("fa-IR")} کندل برای پلن ${planLabel}`,
+  forecastSymbolRequired: "نماد را وارد کنید.",
+  forecastSymbolInvalid:
+    "نماد فقط می‌تواند شامل حروف انگلیسی، رقم و نویسه‌های . _ = / - باشد.",
+  forecastSymbolTooLong: "نماد حداکثر ۳۲ کاراکتر است.",
+  forecastAnalysisRequired: "حداقل یک نوع تحلیل انتخاب کنید.",
+  forecastMethodRequired: "حداقل یک روش انتخاب کنید.",
+  forecastCandlesRequired: "تعداد کندل را وارد کنید.",
+  forecastCandlesInteger: "تعداد کندل باید عدد صحیح باشد.",
+  forecastCandlesMin: "تعداد کندل باید حداقل ۱۰۰ باشد.",
+  forecastCandlesMax: (limit: number): string =>
+    `تعداد کندل باید حداکثر ${limit.toLocaleString("fa-IR")} باشد.`,
+  forecastOptionInvalid: "مقدار انتخاب‌شده معتبر نیست.",
+  forecastCreateError:
+    "اطلاعات پیش‌بینی معتبر نیست. فیلدها را بررسی کنید.",
+  forecastQuotaExceeded:
+    "سهمیه استفاده شما تکمیل شده است. لطفاً بعداً دوباره تلاش کنید.",
+  forecastConcurrencyLimit:
+    "تعداد پیش‌بینی‌های هم‌زمان به سقف رسیده است. تا پایان پیش‌بینی قبلی صبر کنید.",
+  forecastPlanLimit:
+    "درخواست با محدودیت پلن فعلی سازگار نیست. تعداد کندل یا گزینه‌های تحلیل را بررسی کنید.",
+  forecastUnauthorized: "نشست شما معتبر نیست. لطفاً دوباره وارد شوید.",
+  forecastNetworkError:
+    "ارتباط با سرور برقرار نشد. لطفاً دوباره تلاش کنید.",
+  forecastUnexpectedError:
+    "خطای غیرمنتظره‌ای رخ داد. دوباره تلاش کنید.",
   forecastResultPlaceholder:
     "نتیجه پیش‌بینی و نمودار در مرحله بعد اینجا نمایش داده می‌شود.",
   plansPlaceholder:

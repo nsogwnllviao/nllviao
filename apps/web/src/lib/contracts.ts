@@ -50,6 +50,40 @@ export interface JobListResponse {
   jobs: JobListItem[];
 }
 
+export type ForecastMarket = "crypto" | "forex" | "stock";
+
+export type ForecastTimeframe =
+  | "1m"
+  | "5m"
+  | "15m"
+  | "30m"
+  | "1h"
+  | "4h"
+  | "1d";
+
+export type ForecastAnalysis =
+  | "technical"
+  | "fundamental"
+  | "candle"
+  | "indicator";
+
+export type ForecastMethod = "ml" | "dl";
+
+export interface CreateForecastRequest {
+  market: ForecastMarket;
+  symbol: string;
+  timeframe: ForecastTimeframe;
+  analysis: ForecastAnalysis[];
+  method: ForecastMethod[];
+  candles: number;
+}
+
+export interface CreateForecastResponse {
+  jobId: string;
+  status: "QUEUED";
+  pollAfterMs: number;
+}
+
 export interface ApiErrorBody {
   error: {
     code: string;

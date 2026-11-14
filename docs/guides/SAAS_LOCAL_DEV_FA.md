@@ -338,7 +338,7 @@ FORECAST_SWEEPER_ENABLED=true
 
 در تست‌های DB مقدار `FORECAST_SWEEPER_ENABLED=false` است تا interval واقعی خاموش بماند و `sweepOnce(now)` مستقیماً با clock قابل کنترل صدا زده شود. `make test-api-auth` حالا `jobs-timeout.e2e-spec.ts` را هم اجرا می‌کند.
 
-## ۲۰. وب (T40–T42)
+## ۲۰. وب (T40–T43)
 
 پیش‌نیاز: Node.js 22 یا بالاتر و npm. Web یک اپ مستقل در `apps/web` است و `package.json`/`package-lock.json` جدا دارد؛ هیچ workspace در ریشه ساخته نشده است.
 
@@ -375,4 +375,4 @@ npm --prefix apps/web run build
 
 داشبورد در T42 پیاده شده است: هنگام mount مسیرهای `/me/usage` و `/forecast?limit=20` را موازی با `apiFetch` می‌خواند، مصرف daily/monthly/concurrent و jobهای اخیر را نشان می‌دهد و برای jobهای `QUEUED`/`RUNNING` هر ۳ ثانیه هر دو endpoint را دوباره می‌گیرد. polling با `setTimeout` بازگشتی است، با `AbortController` در unmount متوقف می‌شود و پس از terminal شدن همه jobها یا خطای refresh دیگر ادامه پیدا نمی‌کند. حالت‌های loading، empty، خطای فارسی و «تلاش دوباره» پوشش داده شده‌اند.
 
-صفحات `forecast/new`، `forecast/[jobId]` و `plans` تا T43–T45 همچنان placeholder فارسی هستند؛ فرم پیش‌بینی، صفحه نتیجه/چارت و صفحه پلن‌ها در همان تسک‌ها اضافه می‌شوند.
+فرم ساخت پیش‌بینی در `/forecast/new` (T43) پیاده شده است؛ `maxCandles` از `/api/me/usage` خوانده و در فرم اعمال می‌شود و پس از `POST /api/forecast` با پاسخ موفق به `/forecast/:jobId` هدایت می‌شود. صفحات `forecast/[jobId]` و `plans` تا T44–T45 همچنان placeholder فارسی هستند.
