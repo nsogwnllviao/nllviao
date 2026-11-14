@@ -338,7 +338,7 @@ FORECAST_SWEEPER_ENABLED=true
 
 در تست‌های DB مقدار `FORECAST_SWEEPER_ENABLED=false` است تا interval واقعی خاموش بماند و `sweepOnce(now)` مستقیماً با clock قابل کنترل صدا زده شود. `make test-api-auth` حالا `jobs-timeout.e2e-spec.ts` را هم اجرا می‌کند.
 
-## ۲۰. وب (T40)
+## ۲۰. وب (T40–T41)
 
 پیش‌نیاز: Node.js 22 یا بالاتر و npm. Web یک اپ مستقل در `apps/web` است و `package.json`/`package-lock.json` جدا دارد؛ هیچ workspace در ریشه ساخته نشده است.
 
@@ -371,4 +371,6 @@ npm --prefix apps/web run build
 - هیچ `localStorage`، `sessionStorage` یا cookie جاوااسکریپتی برای token استفاده نمی‌شود.
 - `apiFetch` روی پاسخ 401 فقط یک بار refresh (single-flight) و یک بار retry انجام می‌دهد.
 
-صفحات `login`، `register`، داشبورد، `forecast/new`، `forecast/[jobId]` و `plans` در T40 عمداً placeholder فارسی هستند. فرم‌ها، داده‌ی واقعی، polling و چارت در T41–T45 اضافه می‌شوند.
+فرم‌های `login` و `register` در T41 پیاده شده‌اند: اعتبارسنجی سمت کلاینت، حالت loading، جلوگیری از ارسال دوباره، پیام‌های فارسی خطا و `router.replace("/")` بعد از ورود یا ثبت‌نام موفق. متن‌ها در `apps/web/src/lib/messages.ts` نگه‌داری می‌شوند؛ خطای 401 برای ورود ناموفق، 409 برای ایمیل تکراری، 400 برای درخواست نامعتبر و خطای شبکه/ timeout پیام فارسی و غیرفنی دارند و متن خام پاسخ API نمایش داده نمی‌شود.
+
+صفحات داشبورد، `forecast/new`، `forecast/[jobId]` و `plans` تا T42–T45 همچنان placeholder فارسی هستند؛ داده‌ی واقعی، فرم پیش‌بینی، polling و چارت در همان تسک‌ها اضافه می‌شوند.
