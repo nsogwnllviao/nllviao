@@ -1,6 +1,6 @@
-# راه‌اندازی محلی لایه SaaS — Data Plane
+# راه‌اندازی محلی لایه SaaS — Data Plane و Web
 
-این راهنما راه‌اندازی محلی data plane، API پایه و دیتابیس تست را پوشش می‌دهد. Web و deploy محیط production در تسک‌های بعدی اضافه می‌شوند.
+این راهنما راه‌اندازی محلی data plane، API پایه، دیتابیس تست و وب را پوشش می‌دهد. Web scaffold در T40 اضافه شد؛ deploy محیط production در T50/T51 اضافه می‌شود.
 
 ## ۱. پیش‌نیاز
 
@@ -100,7 +100,7 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web در T40 و migrate/seed محیط production، backup و integration testهای میزبان در T50 اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
+auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. migrate/seed محیط production، backup و integration testهای میزبان در T50 اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
 
 ## ۱۲. API (T20)
 
@@ -337,3 +337,38 @@ FORECAST_SWEEPER_ENABLED=true
 ```
 
 در تست‌های DB مقدار `FORECAST_SWEEPER_ENABLED=false` است تا interval واقعی خاموش بماند و `sweepOnce(now)` مستقیماً با clock قابل کنترل صدا زده شود. `make test-api-auth` حالا `jobs-timeout.e2e-spec.ts` را هم اجرا می‌کند.
+
+## ۲۰. وب (T40)
+
+پیش‌نیاز: Node.js 22 یا بالاتر و npm. Web یک اپ مستقل در `apps/web` است و `package.json`/`package-lock.json` جدا دارد؛ هیچ workspace در ریشه ساخته نشده است.
+
+```bash
+npm --prefix apps/web install
+npm --prefix apps/web run dev
+```
+
+در حالت توسعه، Next روی `http://localhost:3000` بالا می‌آید و مسیرهای `/api/*` را به API پروکسی می‌کند تا cookie و same-origin حفظ شود. API باید روی `http://localhost:3001` باشد. اگر API جای دیگری اجرا می‌شود:
+
+```bash
+API_PROXY_TARGET=http://127.0.0.1:3101 npm --prefix apps/web run dev
+```
+
+دستورهای کیفیت:
+
+```bash
+npm --prefix apps/web run lint
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run test
+npm --prefix apps/web run build
+```
+
+`next build` با `output: "standalone"` اجرا می‌شود. در production هیچ rewrite فعال نیست؛ nginx در T50/T51 مسیر `/` را به web و `/api` را به API هدایت می‌کند. Docker و nginx هنوز در این تسک اضافه نشده‌اند.
+
+قواعد session:
+
+- access token فقط در حافظه نگه داشته می‌شود و با refresh صفحه از بین می‌رود.
+- refresh token در cookie با `HttpOnly` و `SameSite=Strict` از API می‌آید و کد فرانت به آن دسترسی ندارد.
+- هیچ `localStorage`، `sessionStorage` یا cookie جاوااسکریپتی برای token استفاده نمی‌شود.
+- `apiFetch` روی پاسخ 401 فقط یک بار refresh (single-flight) و یک بار retry انجام می‌دهد.
+
+صفحات `login`، `register`، داشبورد، `forecast/new`، `forecast/[jobId]` و `plans` در T40 عمداً placeholder فارسی هستند. فرم‌ها، داده‌ی واقعی، polling و چارت در T41–T45 اضافه می‌شوند.

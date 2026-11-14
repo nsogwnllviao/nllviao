@@ -1,0 +1,31 @@
+export const messages = {
+  appTitle: "سیگنالو",
+  appDescription: "پیش‌بینی بازار با تحلیل تکنیکال و مدل‌های یادگیری ماشین",
+  dashboard: "داشبورد",
+  newForecast: "پیش‌بینی جدید",
+  forecastResult: "نتیجه پیش‌بینی",
+  plans: "پلن‌ها",
+  logout: "خروج",
+  loggingOut: "در حال خروج...",
+  login: "ورود",
+  register: "ثبت‌نام",
+  loading: "در حال بارگذاری...",
+  authRequired: "برای دسترسی به این بخش باید وارد شوید.",
+  email: "ایمیل",
+  password: "رمز عبور",
+  mainNavigation: "ناوبری اصلی",
+  skipToContent: "پرش به محتوای اصلی",
+  account: "حساب کاربری",
+  loginPlaceholder: "فرم ورود در مرحله بعد تکمیل می‌شود.",
+  registerPlaceholder: "فرم ثبت‌نام در مرحله بعد تکمیل می‌شود.",
+  noAccount: "حساب کاربری ندارید؟",
+  haveAccount: "قبلاً ثبت‌نام کرده‌اید؟",
+  dashboardPlaceholder:
+    "خلاصه وضعیت و مصرف شما در مرحله بعد اینجا نمایش داده می‌شود.",
+  newForecastPlaceholder: "فرم ساخت پیش‌بینی در مرحله بعد تکمیل می‌شود.",
+  forecastResultPlaceholder:
+    "نتیجه پیش‌بینی و نمودار در مرحله بعد اینجا نمایش داده می‌شود.",
+  plansPlaceholder:
+    "فهرست پلن‌ها و سهمیه‌ها در مرحله بعد اینجا نمایش داده می‌شود.",
+  placeholderNotice: "این صفحه فعلاً جای‌نگهدار است.",
+};
