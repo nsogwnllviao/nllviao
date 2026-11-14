@@ -25,6 +25,7 @@ describe('validateEnv', () => {
       FORECAST_JOBS_STREAM: 'forecast:jobs',
       FORECAST_POLL_AFTER_MS: 1500,
       FORECAST_PUBLISH_GRACE_SECONDS: 5,
+      FORECAST_JOB_TIMEOUT_SECONDS: 900,
       FORECAST_SWEEPER_ENABLED: true,
       FORECAST_RESULTS_STREAM: 'forecast:results',
       FORECAST_DLQ_STREAM: 'forecast:dlq',
@@ -50,6 +51,7 @@ describe('validateEnv', () => {
       FORECAST_JOBS_STREAM: 'custom:jobs',
       FORECAST_POLL_AFTER_MS: '2500',
       FORECAST_PUBLISH_GRACE_SECONDS: '10',
+      FORECAST_JOB_TIMEOUT_SECONDS: '1200',
       FORECAST_SWEEPER_ENABLED: 'false',
       FORECAST_RESULTS_STREAM: 'custom:results',
       FORECAST_DLQ_STREAM: 'custom:dlq',
@@ -74,6 +76,7 @@ describe('validateEnv', () => {
       FORECAST_JOBS_STREAM: 'custom:jobs',
       FORECAST_POLL_AFTER_MS: 2500,
       FORECAST_PUBLISH_GRACE_SECONDS: 10,
+      FORECAST_JOB_TIMEOUT_SECONDS: 1200,
       FORECAST_SWEEPER_ENABLED: false,
       FORECAST_RESULTS_STREAM: 'custom:results',
       FORECAST_DLQ_STREAM: 'custom:dlq',
@@ -252,6 +255,31 @@ describe('validateEnv', () => {
         validateEnv({ ...VALID_ENV, FORECAST_PUBLISH_GRACE_SECONDS: value }),
       ).toThrow(
         'FORECAST_PUBLISH_GRACE_SECONDS must be an integer between 0 and 300',
+      );
+    },
+  );
+
+  it('defaults FORECAST_JOB_TIMEOUT_SECONDS to 900 and accepts the bounds', () => {
+    expect(validateEnv({ ...VALID_ENV }).FORECAST_JOB_TIMEOUT_SECONDS).toBe(
+      900,
+    );
+    expect(
+      validateEnv({ ...VALID_ENV, FORECAST_JOB_TIMEOUT_SECONDS: '60' })
+        .FORECAST_JOB_TIMEOUT_SECONDS,
+    ).toBe(60);
+    expect(
+      validateEnv({ ...VALID_ENV, FORECAST_JOB_TIMEOUT_SECONDS: '86400' })
+        .FORECAST_JOB_TIMEOUT_SECONDS,
+    ).toBe(86400);
+  });
+
+  it.each(['59', '86401', 'abc', '3.5'])(
+    'fails for invalid FORECAST_JOB_TIMEOUT_SECONDS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_JOB_TIMEOUT_SECONDS: value }),
+      ).toThrow(
+        'FORECAST_JOB_TIMEOUT_SECONDS must be an integer between 60 and 86400',
       );
     },
   );

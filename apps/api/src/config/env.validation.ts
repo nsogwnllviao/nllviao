@@ -15,6 +15,7 @@ const DEFAULT_BILLING_MODE: BillingMode = 'disabled';
 const DEFAULT_FORECAST_JOBS_STREAM = 'forecast:jobs';
 const DEFAULT_FORECAST_POLL_AFTER_MS = 1500;
 const DEFAULT_FORECAST_PUBLISH_GRACE_SECONDS = 5;
+const DEFAULT_FORECAST_JOB_TIMEOUT_SECONDS = 900;
 const DEFAULT_FORECAST_SWEEPER_ENABLED = true;
 const DEFAULT_FORECAST_RESULTS_STREAM = 'forecast:results';
 const DEFAULT_FORECAST_DLQ_STREAM = 'forecast:dlq';
@@ -40,6 +41,7 @@ export interface EnvConfig {
   FORECAST_JOBS_STREAM: string;
   FORECAST_POLL_AFTER_MS: number;
   FORECAST_PUBLISH_GRACE_SECONDS: number;
+  FORECAST_JOB_TIMEOUT_SECONDS: number;
   FORECAST_SWEEPER_ENABLED: boolean;
   FORECAST_RESULTS_STREAM: string;
   FORECAST_DLQ_STREAM: string;
@@ -345,6 +347,15 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const forecastJobTimeoutSeconds = readBoundedInteger(
+    config,
+    'FORECAST_JOB_TIMEOUT_SECONDS',
+    DEFAULT_FORECAST_JOB_TIMEOUT_SECONDS,
+    60,
+    86400,
+    errors,
+  );
+
   const forecastSweeperEnabled = readStrictBoolean(
     config,
     'FORECAST_SWEEPER_ENABLED',
@@ -434,6 +445,7 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     FORECAST_JOBS_STREAM: forecastJobsStream,
     FORECAST_POLL_AFTER_MS: forecastPollAfterMs,
     FORECAST_PUBLISH_GRACE_SECONDS: forecastPublishGraceSeconds,
+    FORECAST_JOB_TIMEOUT_SECONDS: forecastJobTimeoutSeconds,
     FORECAST_SWEEPER_ENABLED: forecastSweeperEnabled,
     FORECAST_RESULTS_STREAM: forecastResultsStream,
     FORECAST_DLQ_STREAM: forecastDlqStream,

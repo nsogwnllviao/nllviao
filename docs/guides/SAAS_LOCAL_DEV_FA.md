@@ -144,7 +144,7 @@ Compose اصلی همچنان هیچ published port ندارد و داده‌ی 
 
 migration و seed محیط production در T50 اضافه می‌شوند. `make test-db-down` کانتینرهای overlay را متوقف می‌کند ولی volumeها را حفظ می‌کند.
 
-## ۱۴. احراز هویت و تست API (T22/T23/T24/T25)
+## ۱۴. احراز هویت و تست API (T22–T27)
 
 `JWT_ACCESS_SECRET` فقط در `infra/.env` نگه داشته می‌شود و هرگز نباید commit یا در log چاپ شود. TTLها با `JWT_ACCESS_TTL_SECONDS` و `REFRESH_TOKEN_TTL_DAYS` کنترل می‌شوند.
 
@@ -158,7 +158,7 @@ make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-` و `t26-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-` و `t27-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
 
 ## ۱۵. پلن‌ها و اشتراک (T23)
 
@@ -248,7 +248,7 @@ curl -H "Authorization: Bearer $ACCESS_TOKEN" "http://127.0.0.1:3001/api/forecas
 curl -H "Authorization: Bearer $ACCESS_TOKEN" "http://127.0.0.1:3001/api/forecast/$JOB_ID"
 ```
 
-`GET /api/forecast` فقط jobهای همان کاربر را برمی‌گرداند و در هر آیتم `id`، `status`، `symbol`، `timeframe`، `createdAt`، `finishedAt` و `errorCode` را می‌دهد؛ نتیجه در لیست برنمی‌گردد. `GET /api/forecast/:jobId` جزئیات job، `request` و `result` را برمی‌گرداند و برای job کاربر دیگر `404 NOT_FOUND` می‌دهد. در T25 مقدار `result` همیشه `null` بود؛ از T26 به بعد consumer نتیجه آن را از `forecast:results` می‌خواند و در `forecast_results` می‌نشاند. timeout sweeper و WebSocket/SSE همچنان خارج از محدوده‌اند.
+`GET /api/forecast` فقط jobهای همان کاربر را برمی‌گرداند و در هر آیتم `id`، `status`، `symbol`، `timeframe`، `createdAt`، `finishedAt` و `errorCode` را می‌دهد؛ نتیجه در لیست برنمی‌گردد. `GET /api/forecast/:jobId` جزئیات job، `request` و `result` را برمی‌گرداند و برای job کاربر دیگر `404 NOT_FOUND` می‌دهد. در T25 مقدار `result` همیشه `null` بود؛ از T26 به بعد consumer نتیجه آن را از `forecast:results` می‌خواند و در `forecast_results` می‌نشاند. timeout sweeper در T27 اضافه شد؛ WebSocket/SSE همچنان خارج از محدوده است.
 
 تنظیمات مربوطه در `infra/.env`:
 
@@ -293,7 +293,7 @@ DLQ روی `forecast:dlq` با `DlqEntry v1` و همین شکل داخلی نو�
 
 reasonهای فعلی: `missing_payload`، `payload_too_large`، `invalid_json`، `invalid_contract` و `job_not_found`. برای JSON خراب، `originalPayload` رشته خام است؛ برای قرارداد نامعتبر، شیء parse‌شده. محدودیت اندازه با `FORECAST_MAX_RESULT_BYTES` (پیش‌فرض 524288 بایت) اعمال می‌شود.
 
-اگر consumer وسط کار restart شود، پیام‌های pending با `XAUTOCLAIM` بعد از `FORECAST_RESULTS_CLAIM_IDLE_MS` claim و دوباره پردازش می‌شوند. هیچ retry خودکار برای job، attempt جدید، timeout sweeper یا WebSocket/SSE در T26 وجود ندارد.
+اگر consumer وسط کار restart شود، پیام‌های pending با `XAUTOCLAIM` بعد از `FORECAST_RESULTS_CLAIM_IDLE_MS` claim و دوباره پردازش می‌شوند. در T26 هیچ retry خودکار برای job، attempt جدید یا WebSocket/SSE اضافه نشد؛ timeout در T27 اضافه شد.
 
 تنظیمات:
 
@@ -309,3 +309,31 @@ FORECAST_MAX_RESULT_BYTES=524288
 ```
 
 در تست‌ها `FORECAST_RESULTS_CONSUMER_ENABLED=false` است تا background loop خاموش بماند؛ سناریوهای e2e مستقیماً `consumeOnce()` را صدا می‌زنند و claim بعد از restart هم به همین شکل تست می‌شود.
+
+## ۱۹. انقضای jobهای timeout (T27)
+
+`JobsTimeoutSweeper` هر ۳۰ ثانیه jobهایی را که در وضعیت `QUEUED` یا `RUNNING` هستند و کل عمرشان از `createdAt` بیشتر از `FORECAST_JOB_TIMEOUT_SECONDS` (پیش‌فرض ۹۰۰ ثانیه) است، به `EXPIRED` می‌برد. برای هر job این فیلدها ست می‌شوند:
+
+- `errorCode=JOB_TIMEOUT`
+- `errorMessage=job exceeded time limit`
+- `errorRetryable=false`
+- `finishedAt=now`
+
+قواعد مهم:
+
+- وضعیت‌های terminal (`DONE`/`FAILED`/`EXPIRED`) هرگز لمس نمی‌شوند.
+- update با `updateMany` شرطی انجام می‌شود و وضعیت active را دوباره چک می‌کند؛ اگر consumer یا worker هم‌زمان نتیجه را ثبت کرده باشد، همان نتیجه برنده است و sweeper چیزی را overwrite نمی‌کند.
+- sweep idempotent است؛ اجرای دوباره روی همان jobها تعداد `expired=0` برمی‌گرداند.
+- نتیجه‌ی دیررس بعد از `EXPIRED` توسط consumer T26 ignore و ACK می‌شود و `forecast_results` را overwrite نمی‌کند.
+- هیچ retry/attempt جدید و هیچ kill برای process پایتون انجام نمی‌شود؛ worker ممکن است کار خود را ادامه دهد ولی نتیجه‌اش اعمال نمی‌شود.
+- log فقط `jobId`، وضعیت قبلی و `ageSeconds` را دارد و payload یا secret چاپ نمی‌شود.
+- timeout بر اساس `createdAt` است، نه `startedAt`؛ بنابراین jobی که مدت طولانی در صف مانده هم منقضی می‌شود.
+
+تنظیمات:
+
+```text
+FORECAST_JOB_TIMEOUT_SECONDS=900
+FORECAST_SWEEPER_ENABLED=true
+```
+
+در تست‌های DB مقدار `FORECAST_SWEEPER_ENABLED=false` است تا interval واقعی خاموش بماند و `sweepOnce(now)` مستقیماً با clock قابل کنترل صدا زده شود. `make test-api-auth` حالا `jobs-timeout.e2e-spec.ts` را هم اجرا می‌کند.

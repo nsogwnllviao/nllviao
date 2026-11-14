@@ -5,6 +5,7 @@ import { JobPublisherSweeper } from './job-publisher.sweeper';
 import { JobPublisherService } from './job-publisher.service';
 import { JobsController } from './jobs.controller';
 import { JobsService } from './jobs.service';
+import { JobsTimeoutSweeper } from './jobs-timeout.sweeper';
 import { ForecastResultConsumer } from './result-consumer.service';
 import { ResultContractValidator } from './result-contract.validator';
 
@@ -15,6 +16,7 @@ import { ResultContractValidator } from './result-contract.validator';
     JobsService,
     JobPublisherService,
     JobPublisherSweeper,
+    JobsTimeoutSweeper,
     ResultContractValidator,
     ForecastResultConsumer,
     {

@@ -13,6 +13,7 @@ process.env.FORECAST_SWEEPER_ENABLED = 'false';
 process.env.FORECAST_JOBS_STREAM = 'forecast:jobs';
 process.env.FORECAST_POLL_AFTER_MS = '1500';
 process.env.FORECAST_PUBLISH_GRACE_SECONDS = '5';
+process.env.FORECAST_JOB_TIMEOUT_SECONDS = '900';
 process.env.FORECAST_RESULTS_CONSUMER_ENABLED = 'false';
 process.env.FORECAST_RESULTS_STREAM = 'forecast:results';
 process.env.FORECAST_DLQ_STREAM = 'forecast:dlq';
