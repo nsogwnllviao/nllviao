@@ -338,7 +338,7 @@ FORECAST_SWEEPER_ENABLED=true
 
 در تست‌های DB مقدار `FORECAST_SWEEPER_ENABLED=false` است تا interval واقعی خاموش بماند و `sweepOnce(now)` مستقیماً با clock قابل کنترل صدا زده شود. `make test-api-auth` حالا `jobs-timeout.e2e-spec.ts` را هم اجرا می‌کند.
 
-## ۲۰. وب (T40–T44)
+## ۲۰. وب (T40–T45)
 
 پیش‌نیاز: Node.js 22 یا بالاتر و npm. Web یک اپ مستقل در `apps/web` است و `package.json`/`package-lock.json` جدا دارد؛ هیچ workspace در ریشه ساخته نشده است.
 
@@ -381,4 +381,6 @@ npm --prefix apps/web run build
 
 چارت نتیجه از `lightweight-charts@5.3.0` (نسخه exact) استفاده می‌کند. این چارت با dynamic import و `ssr: false` داخل یک Client Component بارگذاری می‌شود، پس در SSR و build سمت سرور اجرا نمی‌شود. کندل‌ها و اندیکاتورهای `ema12`/`ema26`/`bbUpper`/`bbLower` از `result.series` به داده چارت map می‌شوند و price lineهای ورود، حد ضرر و اهداف سود با `LineStyle.Dashed` رسم می‌شوند. چارت با `autoSize` نسبت به resize واکنش می‌دهد و در cleanup با `chart.remove()` آزاد می‌شود.
 
-صفحه `plans` تا T45 همچنان placeholder فارسی است؛ صفحه `forecast/[jobId]` دیگر placeholder ندارد.
+صفحه `/plans` در T45 پیاده شده است. این صفحه هنگام mount سه endpoint `GET /api/plans`، `GET /api/me` و `GET /api/me/usage` را موازی با `apiFetch` می‌خواند، پلن فعلی را با badge «پلن فعال» و دوره اشتراک نشان می‌دهد و مصرف فعلی را با همان `UsageMeter` داشبورد نمایش می‌دهد. فقط پلن `free` از این صفحه فعال می‌شود: `POST /api/subscriptions` با `{ "planId": "free" }` ارسال می‌شود، پاسخ subscription جایگزین وضعیت فعلی می‌شود و `/api/me/usage` دوباره خوانده می‌شود. اگر refresh مصرف خطا بدهد، پیام موفقیت حفظ می‌شود و فقط یک خطای غیرمسدودکننده نمایش داده می‌شود. پلن‌های پرداختی فقط نمایشی هستند: دکمه آن‌ها با «به‌زودی» غیرفعال است، توضیح «پرداخت در نسخه بعدی فعال می‌شود» را نشان می‌دهند و هیچ درخواست فعال‌سازی برای آن‌ها ارسال نمی‌شود.
+
+پس از T45 هیچ صفحه placeholder در MVP وب باقی نمانده است. مرحله بعد T46 (gate کیفیت فرانت) و سپس T50–T52 (استقرار و E2E) است.

@@ -215,7 +215,44 @@ export const messages = {
   forecastChartEntry: "ورود",
   forecastChartStopLoss: "حد ضرر",
   forecastTakeProfitLine: (index: string): string => `هدف سود ${index}`,
-  plansPlaceholder:
-    "فهرست پلن‌ها و سهمیه‌ها در مرحله بعد اینجا نمایش داده می‌شود.",
-  placeholderNotice: "این صفحه فعلاً جای‌نگهدار است.",
+  plansUsageTitle: "مصرف فعلی",
+  plansListTitle: "پلن‌های موجود",
+  plansLoadError: "بارگذاری پلن‌ها ممکن نشد. دوباره تلاش کنید.",
+  plansUsageUnavailable: "اطلاعات مصرف فعلی در دسترس نیست.",
+  plansUsageRefreshError:
+    "مصرف جدید دریافت نشد. برای به‌روزرسانی، صفحه را دوباره باز کنید.",
+  plansEmpty: "پلنی برای نمایش وجود ندارد.",
+  plansCurrentBadge: "پلن فعال",
+  plansCurrentButton: "پلن فعال",
+  plansActivateFree: "فعال‌سازی پلن رایگان",
+  plansActivating: "در حال فعال‌سازی...",
+  plansComingSoon: "به‌زودی",
+  plansPaidDescription: "پرداخت در نسخه بعدی فعال می‌شود.",
+  plansActivationSuccess: "پلن رایگان با موفقیت فعال شد.",
+  plansActivationError:
+    "فعال‌سازی پلن ممکن نشد. دوباره تلاش کنید.",
+  plansActivationPaymentUnavailable:
+    "پلن پرداختی در این نسخه فعال نیست.",
+  plansActivationPlanNotFound: "پلن انتخاب‌شده پیدا نشد.",
+  plansActivationConflict:
+    "وضعیت پلن تغییر کرده است. صفحه را به‌روز کنید.",
+  plansActivationUnauthorized:
+    "نشست شما معتبر نیست. دوباره وارد شوید.",
+  plansActivationNetworkError:
+    "ارتباط با سرور برقرار نشد. دوباره تلاش کنید.",
+  plansCurrentPeriod: "دوره فعلی",
+  plansMonthlyQuota: (count: string): string =>
+    `${count} پیش‌بینی در ماه`,
+  plansDailyQuota: (count: string): string =>
+    `${count} پیش‌بینی در روز`,
+  plansMaxCandlesQuota: (count: string): string =>
+    `حداکثر ${count} کندل`,
+  plansConcurrentQuota: (count: string): string =>
+    `${count} پیش‌بینی هم‌زمان`,
+  plansAllowedAnalyses: "تحلیل‌های مجاز",
+  plansAllowedMethods: "روش‌های مجاز",
+  plansCurrencyUsd: "دلار",
+  plansPricePerMonth: (amount: string, currency: string): string =>
+    `${amount} ${currency} در ماه`,
+  plansFreePrice: "رایگان",
 };

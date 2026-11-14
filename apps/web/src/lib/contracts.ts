@@ -11,7 +11,7 @@ export interface AuthSessionResponse {
 
 export interface MeResponse {
   user: PublicUser;
-  subscription?: unknown;
+  subscription: SubscriptionSummary | null;
 }
 
 export type JobStatus =
@@ -68,6 +68,41 @@ export type ForecastAnalysis =
   | "indicator";
 
 export type ForecastMethod = "ml" | "dl";
+
+export type SubscriptionStatus =
+  | "ACTIVE"
+  | "PENDING"
+  | "CANCELED"
+  | "EXPIRED";
+
+export interface PlanSummary {
+  id: string;
+  name: string;
+  monthlyJobQuota: number;
+  dailyJobQuota: number;
+  maxCandles: number;
+  maxConcurrentJobs: number;
+  allowedAnalyses: ForecastAnalysis[];
+  allowedMethods: ForecastMethod[];
+  priceCents: number;
+  currency: string;
+}
+
+export interface SubscriptionSummary {
+  id: string;
+  status: SubscriptionStatus;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  plan: PlanSummary;
+}
+
+export interface PlansResponse {
+  plans: PlanSummary[];
+}
+
+export interface ActivateSubscriptionResponse {
+  subscription: SubscriptionSummary;
+}
 
 export type ForecastSession =
   | "utc"
