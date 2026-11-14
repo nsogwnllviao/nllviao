@@ -338,7 +338,7 @@ FORECAST_SWEEPER_ENABLED=true
 
 در تست‌های DB مقدار `FORECAST_SWEEPER_ENABLED=false` است تا interval واقعی خاموش بماند و `sweepOnce(now)` مستقیماً با clock قابل کنترل صدا زده شود. `make test-api-auth` حالا `jobs-timeout.e2e-spec.ts` را هم اجرا می‌کند.
 
-## ۲۰. وب (T40–T43)
+## ۲۰. وب (T40–T44)
 
 پیش‌نیاز: Node.js 22 یا بالاتر و npm. Web یک اپ مستقل در `apps/web` است و `package.json`/`package-lock.json` جدا دارد؛ هیچ workspace در ریشه ساخته نشده است.
 
@@ -375,4 +375,10 @@ npm --prefix apps/web run build
 
 داشبورد در T42 پیاده شده است: هنگام mount مسیرهای `/me/usage` و `/forecast?limit=20` را موازی با `apiFetch` می‌خواند، مصرف daily/monthly/concurrent و jobهای اخیر را نشان می‌دهد و برای jobهای `QUEUED`/`RUNNING` هر ۳ ثانیه هر دو endpoint را دوباره می‌گیرد. polling با `setTimeout` بازگشتی است، با `AbortController` در unmount متوقف می‌شود و پس از terminal شدن همه jobها یا خطای refresh دیگر ادامه پیدا نمی‌کند. حالت‌های loading، empty، خطای فارسی و «تلاش دوباره» پوشش داده شده‌اند.
 
-فرم ساخت پیش‌بینی در `/forecast/new` (T43) پیاده شده است؛ `maxCandles` از `/api/me/usage` خوانده و در فرم اعمال می‌شود و پس از `POST /api/forecast` با پاسخ موفق به `/forecast/:jobId` هدایت می‌شود. صفحات `forecast/[jobId]` و `plans` تا T44–T45 همچنان placeholder فارسی هستند.
+فرم ساخت پیش‌بینی در `/forecast/new` (T43) پیاده شده است؛ `maxCandles` از `/api/me/usage` خوانده و در فرم اعمال می‌شود و پس از `POST /api/forecast` با پاسخ موفق به `/forecast/:jobId` هدایت می‌شود.
+
+صفحه نتیجه `/forecast/[jobId]` در T44 پیاده شده است. این صفحه `GET /api/forecast/:jobId` را با `apiFetch` می‌خواند و برای jobهای `QUEUED`/`RUNNING` با `setTimeout` بازگشتی polling می‌کند. تأخیرها به ترتیب `1500 → 2250 → 3375 → 5000ms` هستند و بعد از آن روی سقف `5000ms` ثابت می‌مانند. timeout کلی `120` ثانیه از شروع polling است؛ بعد از آن polling متوقف می‌شود و پیام timeout با «تلاش دوباره» نمایش داده می‌شود. polling روی `DONE`/`FAILED`/`EXPIRED`، خطای `404` و خطای شبکه/`5xx` متوقف می‌شود؛ در unmount تایمر پاک و request جاری abort می‌شود و fetch جدید تا پایان fetch قبلی شروع نمی‌شود.
+
+چارت نتیجه از `lightweight-charts@5.3.0` (نسخه exact) استفاده می‌کند. این چارت با dynamic import و `ssr: false` داخل یک Client Component بارگذاری می‌شود، پس در SSR و build سمت سرور اجرا نمی‌شود. کندل‌ها و اندیکاتورهای `ema12`/`ema26`/`bbUpper`/`bbLower` از `result.series` به داده چارت map می‌شوند و price lineهای ورود، حد ضرر و اهداف سود با `LineStyle.Dashed` رسم می‌شوند. چارت با `autoSize` نسبت به resize واکنش می‌دهد و در cleanup با `chart.remove()` آزاد می‌شود.
+
+صفحه `plans` تا T45 همچنان placeholder فارسی است؛ صفحه `forecast/[jobId]` دیگر placeholder ندارد.
