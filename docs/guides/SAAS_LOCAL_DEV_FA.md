@@ -338,7 +338,7 @@ FORECAST_SWEEPER_ENABLED=true
 
 در تست‌های DB مقدار `FORECAST_SWEEPER_ENABLED=false` است تا interval واقعی خاموش بماند و `sweepOnce(now)` مستقیماً با clock قابل کنترل صدا زده شود. `make test-api-auth` حالا `jobs-timeout.e2e-spec.ts` را هم اجرا می‌کند.
 
-## ۲۰. وب (T40–T45)
+## ۲۰. وب (T40–T46)
 
 پیش‌نیاز: Node.js 22 یا بالاتر و npm. Web یک اپ مستقل در `apps/web` است و `package.json`/`package-lock.json` جدا دارد؛ هیچ workspace در ریشه ساخته نشده است.
 
@@ -360,9 +360,15 @@ npm --prefix apps/web run lint
 npm --prefix apps/web run typecheck
 npm --prefix apps/web run test
 npm --prefix apps/web run build
+npm --prefix apps/web run verify
+make test-web
 ```
 
+`verify` همان `lint`، `typecheck`، `test` و `build` را به‌صورت fail-fast و با همان تنظیمات سخت‌گیرانه اجرا می‌کند. `make test-web` علاوه بر `verify`، وجود خروجی standalone در `apps/web/.next/standalone/server.js` را هم بررسی می‌کند؛ اگر build استاندارد ساخته نشده باشد، target شکست می‌خورد. `make test-all` هم شامل `test-web` است.
+
 `next build` با `output: "standalone"` اجرا می‌شود. در production هیچ rewrite فعال نیست؛ nginx در T50/T51 مسیر `/` را به web و `/api` را به API هدایت می‌کند. Docker و nginx هنوز در این تسک اضافه نشده‌اند.
+
+تست `apps/web/src/lib/contract-fixture.test.ts` fixture واقعی `contracts/v1/fixtures/forecast-result.valid.json` را با typeهای `ForecastResult` هم‌راستا نگه می‌دارد. این تست از `satisfies` روی شکل widened‌شده JSON استفاده می‌کند تا تغییر نام یا حذف فیلد required در `ForecastResult` باعث شکست `typecheck` شود؛ علاوه بر آن enumهای کلیدی fixture را در runtime بررسی می‌کند.
 
 قواعد session:
 
@@ -383,4 +389,4 @@ npm --prefix apps/web run build
 
 صفحه `/plans` در T45 پیاده شده است. این صفحه هنگام mount سه endpoint `GET /api/plans`، `GET /api/me` و `GET /api/me/usage` را موازی با `apiFetch` می‌خواند، پلن فعلی را با badge «پلن فعال» و دوره اشتراک نشان می‌دهد و مصرف فعلی را با همان `UsageMeter` داشبورد نمایش می‌دهد. فقط پلن `free` از این صفحه فعال می‌شود: `POST /api/subscriptions` با `{ "planId": "free" }` ارسال می‌شود، پاسخ subscription جایگزین وضعیت فعلی می‌شود و `/api/me/usage` دوباره خوانده می‌شود. اگر refresh مصرف خطا بدهد، پیام موفقیت حفظ می‌شود و فقط یک خطای غیرمسدودکننده نمایش داده می‌شود. پلن‌های پرداختی فقط نمایشی هستند: دکمه آن‌ها با «به‌زودی» غیرفعال است، توضیح «پرداخت در نسخه بعدی فعال می‌شود» را نشان می‌دهند و هیچ درخواست فعال‌سازی برای آن‌ها ارسال نمی‌شود.
 
-پس از T45 هیچ صفحه placeholder در MVP وب باقی نمانده است. مرحله بعد T46 (gate کیفیت فرانت) و سپس T50–T52 (استقرار و E2E) است.
+پس از T45 هیچ صفحه placeholder در MVP وب باقی نمانده است. T46 gate کیفیت فرانت را تکمیل کرد. مرحله بعد T50 (Docker/compose) و سپس T51–T52 (nginx/E2E) است.

@@ -8,7 +8,7 @@ TEST_COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f $(COM
 # Production migrate/seed, backup, and generic integration tests are added in
 # later tasks (T50/T63). Test-DB targets below cover T21-T27.
 .PHONY: env check-env config up-data down down-clean ps logs health-data \
-	test-python test-unit test-contract test-all \
+	test-python test-unit test-contract test-web test-all \
 	test-db-up test-db-down migrate-test reset-test-db seed-test verify-db \
 	test-api-auth
 
@@ -90,4 +90,9 @@ test-unit:
 test-contract:
 	python3 -m pytest -q tests/saas/contract && python3 scripts/validate_contracts.py
 
-test-all: test-python test-contract
+# Frontend quality gate (T46): lint, typecheck, tests, standalone build.
+test-web:
+	npm --prefix apps/web run verify
+	test -f apps/web/.next/standalone/server.js
+
+test-all: test-python test-contract test-web
