@@ -1,10 +1,19 @@
-# Signalo data plane (T10).
+# Signalo local stack (T10 data plane, completed in T50).
 #
 # This file intentionally contains no secrets. Copy infra/.env.example with
 # `make env`; without infra/.env, Compose fails fast on the required variables.
 # Never commit infra/.env.
+#
+# Only nginx publishes ports (T51). api/web/worker/postgres/redis/migrate are
+# reachable only from inside the Compose networks.
 
 name: signalo
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   postgres:
@@ -23,6 +32,7 @@ services:
       retries: 10
       start_period: 10s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - backend-net
 
@@ -49,12 +59,123 @@ services:
       retries: 10
       start_period: 3s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - backend-net
 
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+      # Optional escape hatch for Docker daemons whose default build bridge has
+      # no egress to package registries. Leave unset (default network) normally.
+      network: ${COMPOSE_BUILD_NETWORK:-default}
+    image: signalo-api:local
+    env_file:
+      - .env
+    environment:
+      CONTRACTS_DIR: /app/contracts/v1
+      HOME: /tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend-net
+      - frontend-net
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/api/health/ready').then((res) => process.exit(res.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    logging: *default-logging
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/web.Dockerfile
+      network: ${COMPOSE_BUILD_NETWORK:-default}
+    image: signalo-web:local
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    networks:
+      - frontend-net
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/login').then((res) => process.exit(res.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    logging: *default-logging
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/worker.Dockerfile
+      network: ${COMPOSE_BUILD_NETWORK:-default}
+    image: signalo-worker:local
+    env_file:
+      - .env
+    environment:
+      FORECAST_CONSUMER_GROUP: ${FORECAST_WORKER_CONSUMER_GROUP:-forecast-workers}
+      FORECAST_DATA_MODE: ${FORECAST_DATA_MODE:-live}
+      FORECAST_NEWS_MODE: ${FORECAST_NEWS_MODE:-live}
+      FORECAST_LOG_LEVEL: ${FORECAST_LOG_LEVEL:-INFO}
+      HOME: /tmp
+      TMPDIR: /tmp
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - backend-net
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  # One-shot schema migration + idempotent plan seed. Run it with
+  # `make migrate` (or `docker compose --profile tools run --rm migrate`)
+  # before starting the stack; `docker compose up` never starts it implicitly.
+  migrate:
+    image: signalo-api:local
+    profiles: ["tools"]
+    env_file:
+      - .env
+    environment:
+      HOME: /tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend-net
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - npm run prisma:migrate:deploy && npm run prisma:seed
+    logging: *default-logging
+
 networks:
-  # frontend-net is reserved for the T50 API/Web/nginx work.
   backend-net:
+  # frontend-net is the browser-facing network used by web and, from T51, nginx.
   frontend-net:
 
 volumes:

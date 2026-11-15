@@ -1,6 +1,6 @@
 # راه‌اندازی محلی لایه SaaS — Data Plane و Web
 
-این راهنما راه‌اندازی محلی data plane، API پایه، دیتابیس تست و وب را پوشش می‌دهد. Web scaffold در T40 اضافه شد؛ deploy محیط production در T50/T51 اضافه می‌شود.
+این راهنما راه‌اندازی محلی data plane، API، دیتابیس، worker و وب را پوشش می‌دهد. Web scaffold در T40 اضافه شد؛ Docker stack در T50 و nginx/SSL در T51 اضافه می‌شوند.
 
 ## ۱. پیش‌نیاز
 
@@ -100,7 +100,7 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. migrate/seed محیط production، backup و integration testهای میزبان در T50 اضافه می‌شوند. این راهنما در همان مراحل تکمیل می‌شود.
+auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. Docker stack و migrate/seed داخل Compose در T50 اضافه شدند (بخش ۲۱). backup در T63 اضافه می‌شود.
 
 ## ۱۲. API (T20)
 
@@ -116,7 +116,7 @@ npm --prefix apps/api run test:e2e
 npm --prefix apps/api run build
 ```
 
-تست‌های unit و e2e از mock برای Postgres و Redis استفاده می‌کنند و به سرویس واقعی نیاز ندارند. اجرای واقعی API داخل Compose در T50 انجام می‌شود. مقدارهای `DATABASE_URL` و `REDIS_URL` در این مرحله فقط برای validate شدن env لازم‌اند و در تست‌ها مقدار mock دارند.
+تست‌های unit و e2e از mock برای Postgres و Redis استفاده می‌کنند و به سرویس واقعی نیاز ندارند. از T50 اجرای واقعی API داخل Compose انجام می‌شود (بخش ۲۱). مقدارهای `DATABASE_URL` و `REDIS_URL` در `infra/.env` برای اجرای Compose لازم‌اند و در تست‌های mock مقدار ساختگی دارند.
 
 ## ۱۳. دیتابیس تست (T21)
 
@@ -142,7 +142,7 @@ Compose اصلی همچنان هیچ published port ندارد و داده‌ی 
 
 `make seed-test` پلن‌های `free` و `pro` را با `INSERT ... ON CONFLICT DO UPDATE` می‌نویسد؛ اجرای دوباره‌ی آن تعداد پلن‌ها را تغییر نمی‌دهد. `make verify-db` جدول‌ها، enumها، partial unique index یک subscription فعال برای هر کاربر، FKها، یکتایی `usage_ledger.job_id` و سهمیه‌های seed را روی دیتابیس تست بررسی می‌کند.
 
-migration و seed محیط production در T50 اضافه می‌شوند. `make test-db-down` کانتینرهای overlay را متوقف می‌کند ولی volumeها را حفظ می‌کند.
+migration و seed دیتابیس اصلی داخل Compose در T50 اضافه شدند (بخش ۲۱). `make test-db-down` کانتینرهای overlay را متوقف می‌کند ولی volumeها را حفظ می‌کند.
 
 ## ۱۴. احراز هویت و تست API (T22–T27)
 
@@ -366,7 +366,7 @@ make test-web
 
 `verify` همان `lint`، `typecheck`، `test` و `build` را به‌صورت fail-fast و با همان تنظیمات سخت‌گیرانه اجرا می‌کند. `make test-web` علاوه بر `verify`، وجود خروجی standalone در `apps/web/.next/standalone/server.js` را هم بررسی می‌کند؛ اگر build استاندارد ساخته نشده باشد، target شکست می‌خورد. `make test-all` هم شامل `test-web` است.
 
-`next build` با `output: "standalone"` اجرا می‌شود. در production هیچ rewrite فعال نیست؛ nginx در T50/T51 مسیر `/` را به web و `/api` را به API هدایت می‌کند. Docker و nginx هنوز در این تسک اضافه نشده‌اند.
+`next build` با `output: "standalone"` اجرا می‌شود. در production هیچ rewrite فعال نیست؛ nginx در T51 مسیر `/` را به web و `/api` را به API هدایت می‌کند. Docker در T50 اضافه شد؛ nginx در T51 اضافه می‌شود.
 
 تست `apps/web/src/lib/contract-fixture.test.ts` fixture واقعی `contracts/v1/fixtures/forecast-result.valid.json` را با typeهای `ForecastResult` هم‌راستا نگه می‌دارد. این تست از `satisfies` روی شکل widened‌شده JSON استفاده می‌کند تا تغییر نام یا حذف فیلد required در `ForecastResult` باعث شکست `typecheck` شود؛ علاوه بر آن enumهای کلیدی fixture را در runtime بررسی می‌کند.
 
@@ -389,4 +389,81 @@ make test-web
 
 صفحه `/plans` در T45 پیاده شده است. این صفحه هنگام mount سه endpoint `GET /api/plans`، `GET /api/me` و `GET /api/me/usage` را موازی با `apiFetch` می‌خواند، پلن فعلی را با badge «پلن فعال» و دوره اشتراک نشان می‌دهد و مصرف فعلی را با همان `UsageMeter` داشبورد نمایش می‌دهد. فقط پلن `free` از این صفحه فعال می‌شود: `POST /api/subscriptions` با `{ "planId": "free" }` ارسال می‌شود، پاسخ subscription جایگزین وضعیت فعلی می‌شود و `/api/me/usage` دوباره خوانده می‌شود. اگر refresh مصرف خطا بدهد، پیام موفقیت حفظ می‌شود و فقط یک خطای غیرمسدودکننده نمایش داده می‌شود. پلن‌های پرداختی فقط نمایشی هستند: دکمه آن‌ها با «به‌زودی» غیرفعال است، توضیح «پرداخت در نسخه بعدی فعال می‌شود» را نشان می‌دهند و هیچ درخواست فعال‌سازی برای آن‌ها ارسال نمی‌شود.
 
-پس از T45 هیچ صفحه placeholder در MVP وب باقی نمانده است. T46 gate کیفیت فرانت را تکمیل کرد. مرحله بعد T50 (Docker/compose) و سپس T51–T52 (nginx/E2E) است.
+پس از T45 هیچ صفحه placeholder در MVP وب باقی نمانده است. T46 gate کیفیت فرانت را تکمیل کرد. T50 کل stack Docker را اضافه کرد. مرحله بعد T51 (nginx/SSL) و سپس T52 (E2E) است.
+
+## ۲۱. Docker و Compose (T50)
+
+از T50 کل stack محلی با Compose بالا می‌آید: `postgres`، `redis`، `api`، `web`، `worker` و سرویس یک‌بارمصرف `migrate`. فایل اصلی `infra/compose.yml` است و build context همه‌ی imageهای app ریشه‌ی repo است؛ به همین دلیل `.dockerignore` دیگر کل `apps` را ignore نمی‌کند و فقط `node_modules`، `dist`، `.next` و خروجی‌های تست میزبان را کنار می‌گذارد.
+
+### build و اجرا
+
+```bash
+make build
+make migrate
+make up
+```
+
+- `make build` هر سه image را می‌سازد: `signalo-api:local`، `signalo-web:local` و `signalo-worker:local`.
+- `make migrate` اول image مربوط به API را build می‌کند (چون سرویس `migrate` از همان image استفاده می‌کند) و بعد `prisma migrate deploy` و `prisma db execute --file prisma/seed.sql` را در سرویس `migrate` اجرا می‌کند.
+- `make up` ابتدا همان `make migrate` را اجرا می‌کند و سپس `api`، `web` و `worker` را بالا می‌آورد و تا healthy شدن همه صبر می‌کند. اجرای دوباره‌ی `make migrate` یا `make up` امن است؛ migrationها فقط یک بار اعمال می‌شوند و seed با `ON CONFLICT DO UPDATE` دوباره‌نویسی می‌شود، پس duplicate نمی‌سازد.
+- `make up-data` فقط `postgres` و `redis` را بالا می‌آورد و برای توسعه‌ی host-side (اجرای API/web با hot reload روی میزبان) یا تست‌های DB است. `make up` کل stack را بالا می‌آورد و برای دمو/بررسی end-to-end استفاده می‌شود.
+
+اگر Docker daemon روی میزبان اجازه‌ی egress از bridge پیش‌فرض build را نمی‌دهد (مثلاً firewall سخت‌گیرانه)، build را با `COMPOSE_BUILD_NETWORK=host` و `DOCKER_BUILDKIT=0` اجرا کنید. این override فقط برای build است و روی شبکه‌ی runtime سرویس‌ها اثری ندارد.
+
+وضعیت، لاگ و توقف:
+
+```bash
+make ps
+make logs SERVICE=api
+make logs SERVICE=web
+make logs SERVICE=worker
+make down
+make down-clean   # هشدار: volumeهای Postgres/Redis را پاک می‌کند
+```
+
+لاگ سرویس‌ها با `json-file` و rotation (`max-size=10m`، `max-file=3`) تنظیم شده است. `make down` داده‌ها را حفظ می‌کند؛ `make down-clean` فقط برای پاک‌سازی آگاهانه‌ی داده‌ی محلی است.
+
+### دسترسی شبکه و portها
+
+هیچ‌کدام از `api`، `web`، `worker`، `postgres` و `redis` هیچ published port ندارند؛ `docker compose port <service> <port>` باید خروجی خالی بدهد. دسترسی بیرونی در T51 فقط از طریق nginx اضافه می‌شود. شبکه‌ها:
+
+- `backend-net`: `postgres`، `redis`، `worker`، `migrate` و `api`.
+- `frontend-net`: `web` و `api` (برای اینکه در T51 nginx بتواند به هر دو برسد).
+- `worker` فقط روی `backend-net` است و هیچ وابستگی یا استفاده‌ای از Postgres ندارد؛ قرارداد آن با API فقط Redis Streams است.
+
+برای بررسی از داخل شبکه (بدون باز کردن port روی میزبان):
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yml exec -T api \
+  node -e "fetch('http://127.0.0.1:3001/api/health/ready').then(r=>r.text().then(t=>{console.log(r.status,t);process.exit(r.ok?0:1)}))"
+docker compose --env-file infra/.env -f infra/compose.yml exec -T web \
+  node -e "fetch('http://127.0.0.1:3000/login').then(r=>{console.log(r.status);process.exit(r.ok?0:1)})"
+docker compose --env-file infra/.env -f infra/compose.yml exec -T worker \
+  python -m signalo.saas.healthcheck
+```
+
+### worker و filesystem
+
+worker با `read_only: true`، `tmpfs: /tmp` و `no-new-privileges` اجرا می‌شود. این سرویس هیچ فایل نتیجه‌ای روی دیسک نمی‌نویسد؛ نتیجه را به‌صورت JSON در Redis Stream می‌نویسد. به همین دلیل اجرای آن با root filesystem خواندنی تست شده است. healthcheck worker بر اساس heartbeat اخیر در Redis است و به port یا HTTP نیاز ندارد؛ `docker compose ps` باید `worker` را با وضعیت `healthy` نشان دهد.
+
+### fixture mode برای اجرای آفلاین
+
+پیش‌فرض `FORECAST_DATA_MODE=live` است و worker داده را از منبع بازار می‌گیرد. برای یک job قطعی و بدون شبکه، `FORECAST_DATA_MODE=fixture` و مسیر `FORECAST_FIXTURE_CSV` را ست کنید و `data/samples` را به‌صورت read-only داخل worker bind mount کنید؛ image عمداً `data/samples` را کپی نمی‌کند. این override فقط برای تست محلی است و نباید commit شود:
+
+```yaml
+# infra/compose.override.yml (موقت، commit نشود)
+services:
+  worker:
+    environment:
+      FORECAST_DATA_MODE: fixture
+      FORECAST_NEWS_MODE: off
+      FORECAST_FIXTURE_CSV: /app/data/samples/crypto_data.csv
+    volumes:
+      - ../data/samples:/app/data/samples:ro
+```
+
+بعد از تست، فایل override را حذف کنید و `make up` را دوباره اجرا کنید تا worker به حالت live برگردد. هیچ fixture یا secret جدیدی در image یا repo ذخیره نمی‌شود.
+
+### محیط و secretها
+
+`api`، `worker` و `migrate` env خود را از `infra/.env` می‌گیرند؛ هیچ secret به‌صورت build arg یا `ENV` داخل Dockerfile نوشته نشده است. `CONTRACTS_DIR=/app/contracts/v1` فقط در Compose برای API ست می‌شود تا مسیر schemaهای `contracts/v1` به `process.cwd()` وابسته نباشد. `make config` با `config --quiet` فقط صحت فایل را بررسی می‌کند و مقادیر secret را چاپ نمی‌کند. image API شامل `prisma/migrations`، `prisma/seed.sql` و `contracts/v1` است؛ image Web از خروجی standalone ساخته می‌شود و هیچ build-time dependency به API ندارد.

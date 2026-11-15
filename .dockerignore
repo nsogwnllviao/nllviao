@@ -12,7 +12,6 @@ __pycache__
 htmlcov
 docs
 tests
-apps
 data/outputs
 data/samples
 playwright-report
@@ -21,3 +20,19 @@ test-results
 requirements-dev.txt
 infra/.env
 infra/certs
+
+# Host build/test artifacts: rebuild them inside the image instead of copying
+# host-specific binaries or stale output into the build context.
+apps/api/node_modules
+apps/web/node_modules
+apps/api/dist
+apps/web/.next
+apps/web/coverage
+apps/web/playwright-report
+apps/web/test-results
+**/*.tsbuildinfo
+
+# Never copy local environment/secrets into any image.
+.env
+.env.*
+**/.env

@@ -5,10 +5,10 @@ COMPOSE_TEST_FILE ?= infra/compose.test.yml
 COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE)
 TEST_COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f $(COMPOSE_TEST_FILE)
 
-# Production migrate/seed, backup, and generic integration tests are added in
-# later tasks (T50/T63). Test-DB targets below cover T21-T27.
-.PHONY: env check-env config up-data down down-clean ps logs health-data \
-	test-python test-unit test-contract test-web test-all \
+# Full-stack build/up lives in T50; backup and generic integration tests are
+# added later (T63). Test-DB targets below cover T21-T27.
+.PHONY: env check-env config build up migrate up-data down down-clean ps logs \
+	health-data test-python test-unit test-contract test-web test-all \
 	test-db-up test-db-down migrate-test reset-test-db seed-test verify-db \
 	test-api-auth
 
@@ -24,6 +24,20 @@ check-env:
 config: check-env
 	@$(COMPOSE_CMD) config --quiet
 
+build: check-env
+	$(COMPOSE_CMD) build
+
+# Build the API image first so the tools-profile migrate service always has
+# signalo-api:local available. The seed is idempotent, so re-running is safe.
+migrate: check-env
+	$(COMPOSE_CMD) build api
+	$(COMPOSE_CMD) --profile tools run --rm migrate
+
+# Migrate/seed first, then start the full stack and wait for every healthcheck.
+up: check-env migrate
+	$(COMPOSE_CMD) up -d --wait
+
+# Data-plane only: useful for host-side API/web development and DB tests.
 up-data: check-env
 	@$(COMPOSE_CMD) up -d --wait postgres redis
 
