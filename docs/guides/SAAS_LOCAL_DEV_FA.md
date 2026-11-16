@@ -158,7 +158,7 @@ make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-` و `t27-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `api-keys.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-`، `t27-` و `t60-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
 
 ## ۱۵. پلن‌ها و اشتراک (T23)
 
@@ -652,4 +652,77 @@ make test-e2e E2E_HTTP_PORT=8081
 
 مقدار پیش‌فرض `E2E_HTTP_PORT` و `POSTGRES_E2E_DB` در `infra/.env.example` مستند شده است و مقدار حساسی نیست.
 
-MVP در T53 پذیرفته شد؛ مرحله بعد P1 با T60 است. گزارش نهایی: [`../reports/SAAS_LAYER_REPORT_FA.md`](../reports/SAAS_LAYER_REPORT_FA.md).
+MVP در T53 پذیرفته شد. T60 کلید API برای مصرف‌کننده‌های خارجی اضافه کرد (بخش ۲۴). مرحله بعد T61 (rate limit) است. گزارش نهایی: [`../reports/SAAS_LAYER_REPORT_FA.md`](../reports/SAAS_LAYER_REPORT_FA.md).
+
+## ۲۴. API Key (T60)
+
+هر کاربر می‌تواند از داخل API کلید بسازد، فهرست کند و revoke کند. UI مدیریت کلید بخشی از T60 نیست.
+
+### فرمت و ذخیره‌سازی
+
+```text
+sgk_<prefix>_<secret>
+```
+
+- `prefix` از ۸ بایت تصادفی و به‌صورت ۱۶ کاراکتر hex ساخته می‌شود و عمومی است.
+- `secret` از ۳۲ بایت تصادفی و به‌صورت ۶۴ کاراکتر hex ساخته می‌شود.
+- regex دقیق: `^sgk_([a-f0-9]{16})_([a-f0-9]{64})$`.
+- در جدول `api_keys` فقط `prefix` و `secretHash` (SHA-256 hex از secret) ذخیره می‌شود؛ خود key یا secret هرگز در دیتابیس نوشته نمی‌شود.
+- مقدار کامل `key` فقط یک‌بار در پاسخ `POST /api/api-keys` برمی‌گردد. اگر آن را از دست بدهید باید key جدید بسازید.
+- `GET /api/api-keys` هم keyهای فعال و هم revoked را برمی‌گرداند، اما هیچ‌وقت `key`، `secret` یا `secretHash` را نشان نمی‌دهد.
+
+### ساخت، فهرست و revoke
+
+```bash
+curl -X POST http://127.0.0.1:3001/api/api-keys \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"cli"}'
+```
+
+پاسخ `201`:
+
+```json
+{
+  "apiKey": {
+    "id": "uuid",
+    "name": "cli",
+    "prefix": "a1b2c3d4e5f60718",
+    "key": "sgk_a1b2c3d4e5f60718_<64 hex>",
+    "createdAt": "2026-11-16T10:00:00.000Z"
+  }
+}
+```
+
+```bash
+curl -H "Authorization: Bearer $ACCESS_TOKEN" \
+  http://127.0.0.1:3001/api/api-keys
+
+curl -X DELETE -H "Authorization: Bearer $ACCESS_TOKEN" \
+  http://127.0.0.1:3001/api/api-keys/$API_KEY_ID
+```
+
+- `POST`، `GET` و `DELETE` نیاز به authentication دارند و با JWT یا `X-API-Key` کار می‌کنند.
+- `DELETE` برای key خود کاربر `204` می‌دهد؛ revoke دوباره همان key هم `204` است (idempotent).
+- key کاربر دیگر یا UUID ناموجود `404 NOT_FOUND` می‌دهد، نه `403`، تا وجود key کاربران دیگر افشا نشود.
+- `lastUsedAt` بعد از هر احراز هویت موفق با key به‌روز می‌شود؛ خطای این update باعث شکست احراز هویت نمی‌شود.
+
+### استفاده در درخواست‌های محافظت‌شده
+
+```bash
+curl -H "X-API-Key: $SIGNALO_API_KEY" \
+  http://127.0.0.1:3001/api/me/usage
+
+curl -H "X-API-Key: $SIGNALO_API_KEY" \
+  "http://127.0.0.1:3001/api/forecast?limit=20"
+```
+
+- هر route محافظت‌شده با JWT یا `X-API-Key` کار می‌کند؛ routeهای `@Public()` مثل `GET /api/plans` همچنان بدون هیچ headerی باز هستند.
+- اگر هم `Authorization: Bearer` و هم `X-API-Key` فرستاده شود، پاسخ `401 UNAUTHORIZED` است تا از confused-deputy جلوگیری شود.
+- key نامعتبر، malformed یا revoked → `401 UNAUTHORIZED` با پیام عمومی `authentication required`.
+- key متعلق به کاربر دیگر برای revoke → `404 NOT_FOUND`.
+- هیچ‌کدام از این پاسخ‌ها و لاگ‌های API مقدار key، secret یا hash را شامل نمی‌شوند.
+
+> هشدار: key را در shell history، فایل log، متغیر دائمی shell یا repo ذخیره نکنید. برای production از secret manager استفاده کنید و key را در URL یا query string قرار ندهید؛ فقط header `X-API-Key` یا `Authorization` مجاز است.
+
+rate limit به‌ازای هر key در T61 اضافه می‌شود و در T60 وجود ندارد. rotation/expiry خودکار، scopes و UI مدیریت key هم خارج از محدوده T60 هستند.
