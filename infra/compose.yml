@@ -74,6 +74,11 @@ services:
     env_file:
       - .env
     environment:
+      # This stack always terminates TLS at nginx. Pin production here so
+      # Secure cookies and production-only guards cannot silently fall back to
+      # the development defaults when infra/.env omits NODE_ENV. The E2E
+      # overlay overrides this with NODE_ENV=test for its HTTP-only stack.
+      NODE_ENV: production
       CONTRACTS_DIR: /app/contracts/v1
       HOME: /tmp
     depends_on:

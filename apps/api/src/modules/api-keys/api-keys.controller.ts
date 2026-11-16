@@ -12,11 +12,13 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtOnly } from '../auth/decorators/jwt-only.decorator';
 import { ApiKeysService } from './api-keys.service';
 import type { ApiKeyRecord } from './api-keys.types';
 import { CreateApiKeyDto } from './dto/create-api-key.dto';
 
 @Controller('api-keys')
+@JwtOnly()
 export class ApiKeysController {
   constructor(private readonly apiKeysService: ApiKeysService) {}
 

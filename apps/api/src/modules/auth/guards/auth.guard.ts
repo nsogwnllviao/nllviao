@@ -1,13 +1,14 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { ApiKeysService } from '../../api-keys/api-keys.service';
-import { IS_PUBLIC_KEY } from '../auth.constants';
+import { IS_JWT_ONLY_KEY, IS_PUBLIC_KEY } from '../auth.constants';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 /**
@@ -42,6 +43,18 @@ export class AuthGuard implements CanActivate {
 
     if (hasApiKey && hasAuthorization) {
       throw this.unauthorized();
+    }
+
+    const isJwtOnly = this.reflector.getAllAndOverride<boolean>(
+      IS_JWT_ONLY_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+
+    if (hasApiKey && isJwtOnly) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'api key authentication is not allowed for this endpoint',
+      });
     }
 
     if (hasApiKey) {

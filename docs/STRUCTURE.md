@@ -52,6 +52,8 @@
 | `apps/api` | NestJS؛ auth/JWT و refresh، API Key و guard ترکیبی JWT/API Key، rate limit سراسری، پلن‌ها و subscription، metering/quota، ساخت job و outbox، consumer نتیجه، sweeperهای publish و timeout |
 | `apps/api/src/modules/api-keys` | ساخت/فهرست/revoke کلید API؛ ذخیره فقط prefix و SHA-256 secret؛ احراز هویت با `X-API-Key` |
 | `apps/api/src/modules/rate-limit` | `ApiThrottlerGuard` سراسری، `RedisThrottlerStorage` با fail-open و سقف‌های login/register/forecast؛ tracker per-user برای احراز هویت‌شده و per-IP برای routeهای عمومی |
+| `apps/api/src/modules/auth/guards/auth.guard.ts` + `decorators/jwt-only.decorator.ts` | guard ترکیبی JWT/API Key؛ routeهای `@JwtOnly()` مثل مدیریت API key فقط با Bearer JWT قابل استفاده‌اند و `X-API-Key` در آن‌ها `403` می‌گیرد |
+| `apps/api/test/security.e2e-spec.ts` | تست امنیتی cross-cutting: cache-control، JSON خراب/نوع اشتباه، عدم auth با cookie/query و envelope امن (T65) |
 | `apps/api/src/modules/jobs/retry-policy.ts` | تصمیم retry و محاسبه backoff نمایی با سقف؛ `attempt` صفر-based |
 | `apps/api/src/modules/jobs/stream-trim.ts` | trim ایمن `forecast:results` فقط بدون pending و بعد از ACK آخرین entry تحویل‌شده؛ مقایسه ID با BigInt |
 | `apps/api/scripts/requeue-dlq.ts` | replay اپراتوری DLQ با dry-run/apply و limit؛ فقط `job.v1` از jobs stream |
@@ -72,13 +74,13 @@
 4. **ثبت نتیجه**: consumer Nest با group جداگانه `forecast-api` از `forecast:results` می‌خواند → schema/version را validate می‌کند → `forecast_results` را upsert و job را `DONE/FAILED` می‌کند → بعد از commit موفق `XACK`؛ پیام خراب یا نسخه ناشناخته به `forecast:dlq` و سپس ACK می‌رود. خطای `retryable=true` در T62 همان job را با `attempt+1` و `nextAttemptAt` به `QUEUED` برمی‌گرداند؛ نتیجه attempt قدیمی ignore و ACK می‌شود.
 5. **نمایش نتیجه**: `apps/web` با polling روی `GET /api/forecast/:jobId` نتیجه JSON v1 را می‌گیرد و چارت را با dynamic import و `ssr:false` از `series` می‌سازد.
 6. **انقضا**: `JobsTimeoutSweeper` jobهای `QUEUED/RUNNING` قدیمی‌تر از `FORECAST_JOB_TIMEOUT_SECONDS` را `EXPIRED` می‌کند؛ نتیجه دیررس ignore و ACK می‌شود.
-7. **API Key**: `POST /api/api-keys` یک key با فرمت `sgk_<prefix>_<secret>` می‌سازد و secret را فقط یک‌بار برمی‌گرداند؛ `GET` و `DELETE` هم نیاز به auth دارند و با JWT یا `X-API-Key` کار می‌کنند؛ `DELETE` فقط key همان کاربر را revoke می‌کند. در دیتابیس فقط `prefix` و `secretHash` (SHA-256) ذخیره می‌شود. جدول `api_keys` با migration `apps/api/prisma/migrations/20261116105001_add_api_keys` ساخته می‌شود و `X-API-Key` روی routeهای محافظت‌شده همان `{ id, email }` را در `request.user` می‌گذارد.
+7. **API Key**: `POST /api/api-keys` یک key با فرمت `sgk_<prefix>_<secret>` می‌سازد و secret را فقط یک‌بار برمی‌گرداند؛ مدیریت key (`POST`/`GET`/`DELETE` روی `/api/api-keys`) فقط با JWT است و `X-API-Key` در این routeها `403` می‌گیرد تا key لو رفته نتواند key جدید بسازد. `DELETE` فقط key همان کاربر را revoke می‌کند. در دیتابیس فقط `prefix` و `secretHash` (SHA-256) ذخیره می‌شود. جدول `api_keys` با migration `apps/api/prisma/migrations/20261116105001_add_api_keys` ساخته می‌شود و `X-API-Key` روی سایر routeهای محافظت‌شده همان `{ id, email }` را در `request.user` می‌گذارد.
 8. **Rate limit**: `ApiThrottlerGuard` بعد از `AuthGuard` اجرا می‌شود تا `request.user` آماده باشد؛ tracker برای درخواست احراز هویت‌شده `user:<id>` و برای routeهای عمومی `ip:<ip>` است. شمارنده‌ها با `RedisThrottlerStorage` روی کلاینت مشترک `RedisService` ذخیره می‌شوند و در قطعی Redis به‌صورت fail-open اجازهٔ عبور می‌دهند. `HealthController` با `@SkipThrottle()` خارج شده است.
 9. **Retry/DLQ/trim**: `JobPublisherSweeper` فقط retryهای due (`nextAttemptAt`) را publish می‌کند؛ `retry-policy.ts` سقف و backoff را تعیین می‌کند. `apps/api/scripts/requeue-dlq.ts` با dry-run/apply ورودی‌های معتبر `job.v1` را از DLQ به `forecast:jobs` برمی‌گرداند. `ResultsStreamTrimmer` بعد از ACK و فقط در نبود pending، `forecast:results` را با `XTRIM MINID` trim می‌کند؛ `forecast:jobs` از API trim نمی‌شود.
 10. **Backup/Restore**: `scripts/db-backup.sh` با `docker compose exec -T postgres pg_dump -Fc` فقط دیتابیس Postgres را در `backups/` (یا `BACKUP_DIR`) با mode `600` می‌نویسد و با `pg_restore --list` اعتبارسنجی می‌کند. `scripts/db-restore.sh` dump را از stdin به `pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error` می‌دهد، برای دیتابیس اصلی `RESTORE_PRIMARY=1` و توقف `api`/`worker` را الزام می‌کند و در پایان `SELECT 1` می‌زند. Redis، `.env` و cert جزو backup نیستند؛ retention دیتابیس در T64 اضافه شد.
 11. **Retention دیتابیس**: `JobsRetentionSweeper` روزانه UTC 03:00 و با `FORECAST_RETENTION_ENABLED=true` اجرا می‌شود. فقط jobهای `DONE`/`FAILED`/`EXPIRED` قدیمی‌تر از `FORECAST_RETENTION_DAYS` در batchهای `FORECAST_RETENTION_BATCH_SIZE` و حداکثر `FORECAST_RETENTION_MAX_BATCHES` حذف می‌شوند. `forecast_results` با FK cascade پاک می‌شود، اما `usage_ledger` می‌ماند و `job_id=NULL` می‌شود. jobهای `QUEUED`/`RUNNING` هرگز حذف نمی‌شوند؛ index جزئی `jobs_retention_created_at_idx` برای scan مرتب retention اضافه شده است.
 
-مرز بیرونی فقط nginx روی 80/443 است؛ Postgres، Redis، API، Web و worker هیچ published port ندارند و worker با root filesystem خواندنی اجرا می‌شود. جزئیات و شاهدها در [`reports/SAAS_LAYER_REPORT_FA.md`](reports/SAAS_LAYER_REPORT_FA.md) است.
+مرز بیرونی فقط nginx روی 80/443 است؛ Postgres، Redis، API، Web و worker هیچ published port ندارند و worker با root filesystem خواندنی اجرا می‌شود. جزئیات و شاهدها در [`reports/SAAS_LAYER_REPORT_FA.md`](reports/SAAS_LAYER_REPORT_FA.md) و گزارش امنیتی T65 در [`reports/SAAS_SECURITY_REVIEW_FA.md`](reports/SAAS_SECURITY_REVIEW_FA.md) است.
 
 ## مسیرهای بحرانی legacy
 
@@ -87,18 +89,18 @@
 3. **بک‌تست چنداستراتژی**: `runners.fasttest_final2` → `core.strategy_registry` + `intelligence.walk_forward/monte_carlo` + `core.cost_model/ranking/robustness` → `core.result_store`
 4. **مالی**: `api.fastapi_managment` → `finance.engine.analyze_finances` → `config/knowledge_base`
 
-## وضعیت تست‌ها (تأییدشده T53 — ۲۰۲۶-۱۱-۱۶)
+## وضعیت تست‌ها (آخرین تأیید: T65 — ۲۰۲۶-۱۱-۱۷)
 
 | suite | نتیجه تأییدشده |
 |---|---|
-| `pytest -q` | ۱۹۳ passed، ۱ skip شرطی (ماژول integration بدون `TEST_REDIS_URL`) در ۸۵۱٫۵۷ ثانیه |
-| `pytest src/signalo/strategies -q` | ۲۱۶ passed در ۳۳٫۷۶ ثانیه |
-| `pytest -q tests/saas` | ۱۷۰ passed، ۱ skip شرطی در ۸۰٫۶۷ ثانیه؛ integration با Redis واقعی: ۶ passed |
+| `pytest -q` | ۱۹۳ passed، ۱ skip شرطی (ماژول integration بدون `TEST_REDIS_URL`) در ۸۳۸٫۶۴ ثانیه |
+| `pytest src/signalo/strategies -q` | ۲۱۶ passed (T53؛ در T65 تغییری در Python نداشتیم) |
+| `pytest -q tests/saas` | ۱۷۰ passed، ۱ skip شرطی؛ integration با Redis واقعی: ۶ passed (T53) |
 | `python3 scripts/validate_contracts.py` | ۶ schema، ۸ fixture معتبر و ۱۸ fixture نامعتبر؛ ۲۶ بررسی سبز |
-| API | lint و build سبز؛ ۱۶۷ unit test، ۱۰ e2e mock و ۵۰ e2e با Postgres/Redis واقعی |
+| API | lint و build سبز؛ ۳۱۵ unit test، ۱۰ e2e mock و ۸۴ e2e با Postgres/Redis واقعی (T65) |
 | Web | ۱۳۶ test در ۲۰ فایل، lint/typecheck/build standalone سبز |
-| E2E | ۴ تست Playwright (Chromium)؛ دو اجرای متوالی سبز |
-| `make test-all` | PASS؛ Python ۱۹۳ passed + ۱ skip، contract ۸۲، web ۱۳۶ در ۱۱۵۱٫۲۳ ثانیه |
+| E2E | ۴ تست Playwright (Chromium) در ۲۱.۵ ثانیه؛ cleanup کامل |
+| `make test-all` | PASS (exit 0)؛ Python ۱۹۳ passed + ۱ skip، contract ۸۲ + ۲۶ validator، web ۱۳۶ |
 
 شمارش تست‌های collect‌شده: `pytest --collect-only -q` → ۱۹۳، `pytest src/signalo/strategies --collect-only -q` → ۲۱۶، `pytest --collect-only -q tests/saas` → ۱۷۰. جزئیات دستورها و خروجی‌ها در [`reports/SAAS_LAYER_REPORT_FA.md`](reports/SAAS_LAYER_REPORT_FA.md) ثبت شده است.
 

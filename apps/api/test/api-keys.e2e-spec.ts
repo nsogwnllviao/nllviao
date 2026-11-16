@@ -215,6 +215,37 @@ describe('API keys (e2e, real Postgres)', () => {
     expect(JSON.stringify(response.body)).not.toContain('secretHash');
   });
 
+  it('rejects API key management with X-API-Key so a leaked key cannot mint or revoke keys', async () => {
+    const list = await request(app.getHttpServer())
+      .get('/api/api-keys')
+      .set('X-API-Key', createdA.key);
+
+    expect(list.status).toBe(403);
+    expectErrorEnvelope(
+      list.body,
+      'FORBIDDEN',
+      'api key authentication is not allowed for this endpoint',
+    );
+    publicResponseBodies.push(list.body);
+
+    const create = await request(app.getHttpServer())
+      .post('/api/api-keys')
+      .set('X-API-Key', createdA.key)
+      .send({ name: 'escalated' });
+
+    expect(create.status).toBe(403);
+    expectErrorEnvelope(
+      create.body,
+      'FORBIDDEN',
+      'api key authentication is not allowed for this endpoint',
+    );
+    publicResponseBodies.push(create.body);
+
+    await expect(
+      prisma.apiKey.count({ where: { userId: userA.id } }),
+    ).resolves.toBe(1);
+  });
+
   it('authenticates protected reads with X-API-Key', async () => {
     const me = await request(app.getHttpServer())
       .get('/api/me')

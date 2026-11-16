@@ -158,7 +158,7 @@ make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `api-keys.e2e-spec.ts`، `rate-limit.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts`، `jobs-retry.e2e-spec.ts`، `jobs-retention.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-`، `t27-`، `t60-` و `t64-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `api-keys.e2e-spec.ts`، `security.e2e-spec.ts`، `rate-limit.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts`، `jobs-retry.e2e-spec.ts`، `jobs-retention.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-`، `t27-`، `t60-` و `t64-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
 
 ## ۱۵. پلن‌ها و اشتراک (T23)
 
@@ -466,7 +466,7 @@ services:
 
 ### محیط و secretها
 
-`api`، `worker` و `migrate` env خود را از `infra/.env` می‌گیرند؛ هیچ secret به‌صورت build arg یا `ENV` داخل Dockerfile نوشته نشده است. `CONTRACTS_DIR=/app/contracts/v1` فقط در Compose برای API ست می‌شود تا مسیر schemaهای `contracts/v1` به `process.cwd()` وابسته نباشد. `make config` با `config --quiet` فقط صحت فایل را بررسی می‌کند و مقادیر secret را چاپ نمی‌کند. image API شامل `prisma/migrations`، `prisma/seed.sql` و `contracts/v1` است؛ image Web از خروجی standalone ساخته می‌شود و هیچ build-time dependency به API ندارد.
+`api`، `worker` و `migrate` env خود را از `infra/.env` می‌گیرند؛ هیچ secret به‌صورت build arg یا `ENV` داخل Dockerfile نوشته نشده است. سرویس `api` در Compose صریحاً `NODE_ENV=production` دارد تا حتی اگر `infra/.env` این مقدار را نداشته باشد، refresh cookie با پرچم `Secure` صادر شود و guardهای production فعال بمانند؛ overlay E2E این مقدار را به `test` تغییر می‌دهد. `CONTRACTS_DIR=/app/contracts/v1` فقط در Compose برای API ست می‌شود تا مسیر schemaهای `contracts/v1` به `process.cwd()` وابسته نباشد. `make config` با `config --quiet` فقط صحت فایل را بررسی می‌کند و مقادیر secret را چاپ نمی‌کند. image API شامل `prisma/migrations`، `prisma/seed.sql` و `contracts/v1` است؛ image Web از خروجی standalone ساخته می‌شود و هیچ build-time dependency به API ندارد.
 
 ## ۲۲. nginx، TLS و routing (T51)
 
@@ -499,7 +499,7 @@ make ps
 
 ### headerها، limit و timeout
 
-nginx روی پاسخ‌های HTTPS این headerها را با `always` اضافه می‌کند: HSTS (`max-age=31536000; includeSubDomains`)، `X-Content-Type-Options: nosniff`، `X-Frame-Options: DENY`، `Referrer-Policy: strict-origin-when-cross-origin` و `Permissions-Policy` محدود به غیرفعال‌کردن camera/microphone/geolocation. این headerها روی `/`، `/api/` و `/healthz` اعمال می‌شوند.
+nginx روی پاسخ‌های HTTPS این headerها را با `always` اضافه می‌کند: HSTS (`max-age=31536000; includeSubDomains`)، `X-Content-Type-Options: nosniff`، `X-Frame-Options: DENY`، `Referrer-Policy: strict-origin-when-cross-origin` و `Permissions-Policy` محدود به غیرفعال‌کردن camera/microphone/geolocation. این headerها روی `/`، `/api/` و `/healthz` اعمال می‌شوند. API هم با helmet headerهای خودش را می‌گذارد و nginx نسخه‌های تکراری HSTS/nosniff/XFO/Referrer را حذف می‌کند تا منبع نهایی یکتا باشد؛ پاسخ‌های API با `Cache-Control: no-store` برمی‌گردند.
 
 - `client_max_body_size 64k` است؛ بدنه بزرگ‌تر از 64KB با `413` رد می‌شود.
 - timeoutهای proxy: connect ۵ ثانیه، send ۳۰ ثانیه و read ۳۰ ثانیه برای API؛ read برای Web یک ساعت است تا اتصال‌های طولانی و HMR قطع نشوند.
@@ -702,7 +702,7 @@ curl -X DELETE -H "Authorization: Bearer $ACCESS_TOKEN" \
   http://127.0.0.1:3001/api/api-keys/$API_KEY_ID
 ```
 
-- `POST`، `GET` و `DELETE` نیاز به authentication دارند و با JWT یا `X-API-Key` کار می‌کنند.
+- `POST`، `GET` و `DELETE` نیاز به authentication دارند و **فقط با JWT (Bearer)** کار می‌کنند. درخواست مدیریت key با `X-API-Key` با `403 FORBIDDEN` رد می‌شود تا یک key لو رفته نتواند key جدید بسازد یا keyها را revoke کند و بعد از revoke زنده بماند.
 - `DELETE` برای key خود کاربر `204` می‌دهد؛ revoke دوباره همان key هم `204` است (idempotent).
 - key کاربر دیگر یا UUID ناموجود `404 NOT_FOUND` می‌دهد، نه `403`، تا وجود key کاربران دیگر افشا نشود.
 - `lastUsedAt` بعد از هر احراز هویت موفق با key به‌روز می‌شود؛ خطای این update باعث شکست احراز هویت نمی‌شود.
@@ -717,7 +717,7 @@ curl -H "X-API-Key: $SIGNALO_API_KEY" \
   "http://127.0.0.1:3001/api/forecast?limit=20"
 ```
 
-- هر route محافظت‌شده با JWT یا `X-API-Key` کار می‌کند؛ routeهای `@Public()` مثل `GET /api/plans` همچنان بدون هیچ headerی باز هستند.
+- هر route محافظت‌شده با JWT یا `X-API-Key` کار می‌کند، به‌جز routeهای مدیریت key (`/api/api-keys`) که عمداً JWT-only هستند؛ routeهای `@Public()` مثل `GET /api/plans` همچنان بدون هیچ headerی باز هستند.
 - اگر هم `Authorization: Bearer` و هم `X-API-Key` فرستاده شود، پاسخ `401 UNAUTHORIZED` است تا از confused-deputy جلوگیری شود.
 - key نامعتبر، malformed یا revoked → `401 UNAUTHORIZED` با پیام عمومی `authentication required`.
 - key متعلق به کاربر دیگر برای revoke → `404 NOT_FOUND`.

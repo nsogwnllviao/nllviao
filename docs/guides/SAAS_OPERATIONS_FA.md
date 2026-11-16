@@ -2,7 +2,7 @@
 
 این runbook برای اپراتور stack سیگنالو است: deploy، migrate، backup/restore، بررسی صف، DLQ، retry/timeout، log، rotate secret، scale worker و چک‌لیست incident. همه دستورها از ریشه‌ی repo و روی همان hostی اجرا می‌شوند که Compose بالا است.
 
-> این سند فقط عملیات single-instance فعلی را پوشش می‌دهد. HA، autoscaling API، PITR/WAL و backup Redis خارج از دامنه‌اند (بخش ۱۶).
+> این سند فقط عملیات single-instance فعلی را پوشش می‌دهد. HA، autoscaling API، PITR/WAL و backup Redis خارج از دامنه‌اند (بخش ۱۷).
 
 ## ۱. دامنه و پیش‌فرض‌ها
 
@@ -19,6 +19,7 @@
 - راه‌اندازی محلی و خطاهای رایج: [`SAAS_LOCAL_DEV_FA.md`](SAAS_LOCAL_DEV_FA.md)
 - تعریف سرویس‌ها و محدودیت شبکه: [`../../infra/compose.yml`](../../infra/compose.yml)
 - قرارداد wire: [`../../contracts/README.md`](../../contracts/README.md)
+- گزارش امنیتی T65 و ریسک‌های پذیرفته‌شده: [`../reports/SAAS_SECURITY_REVIEW_FA.md`](../reports/SAAS_SECURITY_REVIEW_FA.md)
 
 ## ۲. Deploy و update
 
@@ -480,6 +481,7 @@ docker compose --env-file infra/.env -f infra/compose.yml ps worker
 10. **TLS:** تاریخ انقضای cert.
 11. **deploy اخیر:** `git log --oneline -5` و زمان آخرین `make up`/migration.
 12. **backup:** آخرین backup موفق، حجم و تاریخ؛ آیا restore test دارد؟
+13. **security:** آیا در بازه‌ی incident، login ناموفق/429 غیرعادی، API key ناشناخته یا تغییر تنظیمات امنیتی رخ داده است؟ گزارش امنیتی و آخرین audit را ببینید.
 
 اقدامات امن:
 
@@ -594,12 +596,74 @@ Limit ... rows=20 actual time=0.058..0.073
 - اجرای موفق log زیر را می‌نویسد: `retention_sweep deletedJobs=<n> batches=<n> durationMs=<n> cutoff=<ISO>`.
 - هیچ user ID، payload، email یا secret در این logها نوشته نمی‌شود.
 
-## ۱۶. خارج از scope
+## ۱۶. Security review، audit و incident امنیتی (T65)
+
+گزارش کامل و شواهد: [`../reports/SAAS_SECURITY_REVIEW_FA.md`](../reports/SAAS_SECURITY_REVIEW_FA.md). این بخش فقط cadence و دستورهای عملیاتی امن را نگه می‌دارد.
+
+### Cadence پیشنهادی
+
+| بازه | کار |
+|---|---|
+| هر deploy | `docker compose config --quiet`، health، بررسی portها و headerها؛ اگر dependency تغییر کرده، audit دوباره |
+| ماهانه | `npm --prefix apps/api audit --omit=dev` و `npm --prefix apps/web audit --omit=dev`؛ بررسی لاگ‌های خطای 5xx و 429 |
+| هر فصل | بازبینی API keyهای فعال، rotate `JWT_ACCESS_SECRET`، revoke refresh tokenهای قدیمی، restore-test، بررسی cert و dependency update |
+| هر incident | revoke فوری credential، rotate secret مرتبط، بررسی log با `requestId`/`jobId`، ثبت زمان/دامنه/اقدام |
+
+- فقط runtime High/Critical blocker است؛ dev dependencyهای Moderate/Low برای اطلاع ثبت می‌شوند. `npm audit fix --force` بدون تست کامل ممنوع است.
+- `pip-audit` اختیاری است و در این host نصب نبود؛ اگر نصب شد، `python3 -m pip_audit -r requirements.txt` و `-r requirements-worker.txt` را جداگانه ثبت کنید.
+- اسکن image با Trivy/Snyk و image signing در T65 الزامی نیست و اگر ابزار نصب نبود، «اجرا نشد» ثبت می‌شود؛ PASS فرض نکنید.
+
+### بررسی سریع امنیتی
+
+```bash
+# فقط nginx باید published port داشته باشد
+docker compose --env-file infra/.env -f infra/compose.yml ps --format 'table {{.Service}}\t{{.Ports}}'
+for svc in api web worker postgres redis; do
+  docker inspect "signalo-$svc-1" --format '{{.Name}} {{json .HostConfig.PortBindings}}'
+done
+
+# non-root و read-only بودن worker
+for svc in api web worker; do
+  docker compose --env-file infra/.env -f infra/compose.yml exec -T "$svc" id -u
+done
+docker inspect signalo-worker-1 --format 'read_only={{.HostConfig.ReadonlyRootfs}} tmpfs={{json .HostConfig.Tmpfs}} security={{json .HostConfig.SecurityOpt}}'
+
+# headerهای بیرونی و CORS بسته
+curl -k -sSI https://localhost/ | grep -Ei 'strict-transport-security|x-content-type-options|x-frame-options|referrer-policy|permissions-policy|^server:'
+curl -k -sSI https://localhost/api/health | grep -Ei 'cache-control|content-security-policy|x-powered-by'
+curl -k -sS -D - -o /dev/null -H 'Origin: https://untrusted.example' https://localhost/api/health | grep -i access-control || echo 'CORS closed'
+
+# cookie فقط از مسیر register/login؛ مقدار آن را چاپ نکنید
+curl -k -sS -o /dev/null -D - -H 'Content-Type: application/json' \
+  --data '{"email":"security-check@example.com","password":"<test-password>"}' \
+  https://localhost/api/auth/register | grep -i '^set-cookie:' | sed -E 's/(signalo_refresh=)[^;]+/\1<redacted>/'
+```
+
+انتظار: `uid` غیر صفر، `read_only=true` برای worker، فقط nginx با `80/443`، HSTS/nosniff/DENY/Referrer/Permissions روی HTTPS، `cache-control: no-store` روی API، نبود `x-powered-by` و `access-control-allow-origin`، و cookie با `HttpOnly; Secure; SameSite=Strict; Path=/api/auth`. در محیط production سرویس API باید `NODE_ENV=production` داشته باشد؛ Compose این مقدار را صریح ست می‌کند.
+
+### Incident: لو رفتن token یا API key
+
+1. **API key:** با JWT یک session معتبر، key مشکوک را revoke کنید:
+   ```bash
+   curl -X DELETE -H "Authorization: Bearer $ACCESS_TOKEN" \
+     https://localhost/api/api-keys/<api-key-id>
+   ```
+   اگر JWT در دسترس نیست، در DB فقط با تأیید incident owner: `UPDATE api_keys SET revoked_at = now() WHERE revoked_at IS NULL AND prefix = '<prefix>';`
+2. **refresh token / session:** همه‌ی refresh tokenهای کاربر یا کل سیستم را revoke کنید:
+   ```sql
+   UPDATE refresh_tokens SET revoked_at = now() WHERE revoked_at IS NULL;
+   ```
+   سپس `JWT_ACCESS_SECRET` را rotate کنید تا access tokenهای فعلی حداکثر تا TTL کوتاه بی‌اعتبار شوند. access token عمداً stateless است و تا انقضا قابل revoke نیست.
+3. **secret infrastructure:** طبق بخش ۱۱ `POSTGRES_PASSWORD`، `REDIS_PASSWORD` یا TLS cert را rotate کنید. بعد از هر rotate health و login/forecast ساده را تست کنید.
+4. **بررسی log:** با `requestId` و `jobId`، بازه‌ی incident را در API/worker/nginx بررسی کنید. هیچ token، cookie، key، password یا payload حساس را در ticket کپی نکنید.
+5. **ثبت incident:** زمان شروع/کشف، منبع، credentialهای revoke‌شده، secretهای rotate‌شده، داده‌ی در معرض خطر و اقدامات بعدی را ثبت کنید. اگر داده‌ی کاربر در خطر است، تصمیم اطلاع‌رسانی را با owner بگیرید.
+
+## ۱۷. خارج از scope
 
 - HA، replica، failover و multi-region
 - autoscaling و scale افقی API (تا P2 ممنوع)
 - PITR، WAL archiving و backup transaction log
-- backup/restore Redis و streamها
+- backup/restore Redis و stream‌ها
 - backup رمزنگاری‌شده‌ی خودکار یا upload به object storage به‌عنوان بخشی از این repo
 - certbot/renewal خودکار
 - Prometheus/Grafana/ELK/Sentry و alerting سنگین

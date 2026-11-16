@@ -149,7 +149,7 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 - **paid display-only:** فقط پلن free فعال می‌شود و activation پلن پرداختی `501 PAYMENT_PROVIDER_NOT_CONFIGURED` می‌دهد.
 - **API key و rate limit:** در T60/T61 اضافه شدند؛ جزئیات در [`SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) بخش‌های ۲۴ و ۲۵ است.
 - **backup/retention عملیاتی:** backup/restore منطقی Postgres در T63 و retention دیتابیس در T64 اضافه و با داده‌ی واقعی تست شدند (بخش‌های ۱۲ و ۱۳)؛ حذف کاربر/usage ledger همچنان خارج از دامنه است.
-- **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry و GitHub Actions در P1 (T65/T66/T75) هستند.
+- **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry و GitHub Actions در P1/P2 (T66/T75) هستند؛ security review در T65 انجام شد.
 - **رفتار timeout worker:** sweeper job را `EXPIRED` می‌کند ولی process پایتون را kill نمی‌کند؛ نتیجه دیررس ignore می‌شود.
 - **مسیرهای legacy chart/file:** حذف سراسری `matplotlib`/`Pillow` و `data/outputs` تا T73 باقی است؛ worker image از مسیر pure و requirements سبک استفاده می‌کند.
 - **E2E فقط Chromium:** Firefox/WebKit و visual regression در P0 نیستند.
@@ -165,10 +165,10 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 | داده شبکه کند/قطعی در حالت live | باز (خارج از fixture) | timeout منبع، `DATA_UNAVAILABLE`/`UPSTREAM_TIMEOUT`، fixture mode در تست |
 | timeout نتواند process را kill کند | باز | sweeper + ignore نتیجه دیررس؛ restart container در incident |
 | single API instance | باز تا P2 | مستندسازی محدودیت؛ scale افقی API در P0/P1 انجام نمی‌شود |
-| نبود CI/observability | باز تا P1/P2 | backup/restore در T63، retention دیتابیس در T64، rate limit در T61 و API key در T60 اضافه شدند؛ CI (T66)، OpenAPI (T67) و observability سنگین (T75) بازند. |
+| نبود CI/observability | باز تا P1/P2 | backup/restore در T63، retention دیتابیس در T64، rate limit در T61 و API key در T60 اضافه شدند؛ T65 (security review) انجام شد و صفر High/Critical باز دارد؛ CI (T66)، OpenAPI (T67) و observability سنگین (T75) بازند. |
 | حذف legacy chart/file | باز تا T73 | worker ایزوله با requirements سبک |
 | E2E فقط Chromium | باز تا نیاز واقعی | fixture mode، DB جدا، اجرای مکرر بدون flake مشاهده‌شده |
-| secret leak در log/image | کنترل‌شده اما بدون اسکن CI | env-only، redaction، non-root/read-only؛ dependency/secret scan در P1 |
+| secret leak در log/image | کنترل‌شده؛ T65 تأیید کرد | env-only، redaction، non-root/read-only، اسکن history/image و log؛ اسکن خودکار در CI در T66 |
 
 ## ۹. بازتولید
 
@@ -230,7 +230,7 @@ make test-all
 3. **T62 — Retry/backoff + DLQ replay + retention:** جبران خطاهای گذرا و ابزار ops.
 4. **T63 — Backup/restore + operations guide:** `pg_dump`/`pg_restore` و runbook — انجام شد و نتیجه در بخش ۱۲ ثبت شده است.
 5. **T64 — Retention و نگهداری DB:** حذف نتیجه/job قدیمی با حفظ ledger — انجام شد و نتیجه در بخش ۱۳ ثبت شده است.
-6. **T65 — Security review:** IDOR، CSRF/CORS، cookie، header، secret، dependency audit.
+6. **T65 — Security review:** IDOR، CSRF/CORS، cookie، header، secret، dependency audit — انجام شد؛ گزارش: [`SAAS_SECURITY_REVIEW_FA.md`](SAAS_SECURITY_REVIEW_FA.md).
 7. **T66 — CI pipeline:** اجرای gateها روی PR و branch protection.
 8. **T67 — OpenAPI:** فقط با `ENABLE_SWAGGER=true` و هم‌خوان با contracts.
 
@@ -340,3 +340,41 @@ make test-all
 - هیچ user ID، payload، email یا secret در log نوشته نمی‌شود.
 
 هیچ secret، داده‌ی واقعی کاربر یا env کامل در این بخش نیست.
+
+## ۱۴. به‌روزرسانی P1 — T65 (۲۰۲۶-۱۱-۱۷)
+
+T65 (Security review) انجام شد و گزارش کامل با شواهد در [`SAAS_SECURITY_REVIEW_FA.md`](SAAS_SECURITY_REVIEW_FA.md) است. نتیجه‌ی پذیرش: **هیچ یافته‌ی Critical/High باز وجود ندارد**؛ دو High، یک Medium و یک Low اصلاح شدند و ریسک‌های Medium/Low باقی‌مانده با owner/target ثبت شده‌اند. T66 (CI) و T67 (OpenAPI) همچنان باز هستند، بنابراین P1 کامل نشده است.
+
+| مورد | نتیجه |
+|---|---|
+| `npm --prefix apps/api run lint` | PASS |
+| `npm --prefix apps/api run test` | PASS؛ ۲۳ suite، ۳۱۵ test (شامل تست جدید JWT-only) |
+| `npm --prefix apps/api run test:e2e` | PASS؛ ۱۰ test mock |
+| `npm --prefix apps/api run build` | PASS |
+| `npm --prefix apps/web run verify` | PASS؛ ۲۰ فایل، ۱۳۶ test؛ lint/typecheck/build standalone |
+| `make reset-test-db` و `make migrate-test` | PASS؛ ۴ migration روی دیتابیس خالی و بدون pending |
+| `make test-api-auth` | PASS؛ ۱۲ suite، ۸۴ test (شامل `security.e2e-spec.ts`) |
+| `make test-e2e` | PASS؛ ۴ test Playwright در ۲۱.۵s و cleanup کامل |
+| `npm --prefix apps/api audit --omit=dev --audit-level=high` | PASS؛ ۰ vulnerability |
+| `npm --prefix apps/web audit --omit=dev --audit-level=high` | PASS؛ ۰ vulnerability |
+| `docker compose ... config --quiet` | PASS؛ بدون چاپ secret |
+| manual runtime checks | PASS؛ فقط nginx port، non-root، worker read-only، header/TLS/cookie/body limit/CORS طبق گزارش امنیتی |
+| `make test-all` | PASS؛ Python ۱۹۳ passed، ۱ skipped در ۸۳۸٫۶۴s؛ contract ۸۲ passed + ۲۶ validator؛ web ۲۰ فایل/۱۳۶ test |
+
+### یافته‌های اصلاح‌شده
+
+- **SEC-01 (High):** مدیریت API key با `X-API-Key` ممکن بود؛ اکنون `@JwtOnly()` است و API key در `/api/api-keys` پاسخ `403` می‌گیرد تا key لو رفته نتواند key جایگزین بسازد.
+- **SEC-02 (High):** `deepmerge-ts@7.1.5` در درخت runtime دارای advisory High بود؛ با override به `8.0.2` و تست Prisma/API/build برطرف شد.
+- **SEC-03 (Medium):** Compose برای API صریحاً `NODE_ENV=production` ست می‌کند؛ در نتیجه refresh cookie در production پرچم `Secure` دارد و guardهای production فعال‌اند.
+- **SEC-04 (Low):** همه‌ی پاسخ‌های API اکنون `Cache-Control: no-store` دارند.
+
+### محدودیت‌های باقی‌مانده
+
+- access token به‌صورت stateless تا TTL ۹۰۰ ثانیه قابل revoke نیست؛ logout فقط refresh را باطل می‌کند (Low Accepted).
+- CSP سخت‌گیرانه برای Web وجود ندارد؛ API CSP دارد و در Web هیچ sink خطرناک XSS پیدا نشد (Medium Accepted، target P2).
+- enumeration ایمیل از register-409 و timing login باقی است؛ rate limit کاهش‌دهنده است (Low Accepted، target P2).
+- root filesystem برای API/Web نوشتنی است؛ worker read-only و همه non-root هستند (Low Accepted، target P2).
+- symbol کاربر در URL ثابت provider اثر می‌گذارد؛ host ثابت است و SSRF به host دلخواه ممکن نیست (Low Accepted، target contract v2).
+- rate limit در قطعی Redis fail-open است؛ تصمیم آگاهانه T61 و authorization مستقل است (Low Accepted).
+- تلاش‌های API key نامعتبر قبل از throttler رد می‌شوند و rate limit نمی‌گیرند؛ secret ۲۵۶ بیتی brute-force را غیرعملی می‌کند و pre-auth rate limit در P2 است (Low Accepted).
+- `pip-audit` نصب نبود و اجرا نشد؛ Trivy/Snyk/image signing هم در T65 الزامی نبود.

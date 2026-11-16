@@ -1,6 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
-import type { Express } from 'express';
+import type { Express, NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
@@ -12,6 +12,12 @@ export function configureApp(app: INestApplication): void {
   app.use(requestIdMiddleware);
   app.use(cookieParser());
   app.use(helmet());
+  // API responses can contain access tokens, credentials metadata, and job
+  // results. Keep them out of browser and intermediary caches.
+  app.use((_request: Request, response: Response, next: NextFunction): void => {
+    response.setHeader('Cache-Control', 'no-store');
+    next();
+  });
 
   const expressApp = app.getHttpAdapter().getInstance() as Express;
   expressApp.set('trust proxy', 1);

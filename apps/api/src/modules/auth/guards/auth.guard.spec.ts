@@ -1,8 +1,12 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { ApiKeysService } from '../../api-keys/api-keys.service';
-import { IS_PUBLIC_KEY } from '../auth.constants';
+import { IS_JWT_ONLY_KEY, IS_PUBLIC_KEY } from '../auth.constants';
 import { AuthGuard } from './auth.guard';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
@@ -181,6 +185,34 @@ describe('AuthGuard', () => {
       code: 'UNAUTHORIZED',
       message: 'authentication required',
     });
+    expect(apiKeys.authenticate).not.toHaveBeenCalled();
+    expect(jwtGuard.canActivate).not.toHaveBeenCalled();
+  });
+
+  it('rejects API key authentication on JWT-only handlers', async () => {
+    const { guard, jwtGuard, apiKeys, reflector } = createGuard();
+    reflector.getAllAndOverride.mockImplementation((key: string) =>
+      key === IS_JWT_ONLY_KEY ? true : false,
+    );
+    const rawKey = 'sgk_aaaaaaaaaaaaaaaa_bbbbbbbbbbbbbbbb';
+    const request = createRequest({ 'x-api-key': rawKey });
+
+    let caught: unknown;
+
+    try {
+      await guard.canActivate(createContext(request));
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(ForbiddenException);
+    const exception = caught as ForbiddenException;
+    expect(exception.getStatus()).toBe(403);
+    expect(exception.getResponse()).toEqual({
+      code: 'FORBIDDEN',
+      message: 'api key authentication is not allowed for this endpoint',
+    });
+    expect(JSON.stringify(exception.getResponse())).not.toContain(rawKey);
     expect(apiKeys.authenticate).not.toHaveBeenCalled();
     expect(jwtGuard.canActivate).not.toHaveBeenCalled();
   });
