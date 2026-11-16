@@ -652,7 +652,7 @@ make test-e2e E2E_HTTP_PORT=8081
 
 مقدار پیش‌فرض `E2E_HTTP_PORT` و `POSTGRES_E2E_DB` در `infra/.env.example` مستند شده است و مقدار حساسی نیست.
 
-MVP در T53 پذیرفته شد. T60 کلید API برای مصرف‌کننده‌های خارجی اضافه کرد (بخش ۲۴). مرحله بعد T61 (rate limit) است. گزارش نهایی: [`../reports/SAAS_LAYER_REPORT_FA.md`](../reports/SAAS_LAYER_REPORT_FA.md).
+MVP در T53 پذیرفته شد. T60 کلید API برای مصرف‌کننده‌های خارجی اضافه کرد (بخش ۲۴). T61 rate limit پایه را اضافه کرد (بخش ۲۵). گزارش نهایی: [`../reports/SAAS_LAYER_REPORT_FA.md`](../reports/SAAS_LAYER_REPORT_FA.md).
 
 ## ۲۴. API Key (T60)
 
@@ -725,4 +725,76 @@ curl -H "X-API-Key: $SIGNALO_API_KEY" \
 
 > هشدار: key را در shell history، فایل log، متغیر دائمی shell یا repo ذخیره نکنید. برای production از secret manager استفاده کنید و key را در URL یا query string قرار ندهید؛ فقط header `X-API-Key` یا `Authorization` مجاز است.
 
-rate limit به‌ازای هر key در T61 اضافه می‌شود و در T60 وجود ندارد. rotation/expiry خودکار، scopes و UI مدیریت key هم خارج از محدوده T60 هستند.
+rate limit پایه در T61 به‌صورت per-user (برای درخواست احراز هویت‌شده) اضافه شد و برای routeهای عمومی per-IP است؛ جزئیات در بخش ۲۵. rotation/expiry خودکار، scopes و UI مدیریت key هم خارج از محدوده T60 هستند.
+
+## ۲۵. Rate limit (T61)
+
+T61 یک rate limit سراسری با storage روی Redis اضافه می‌کند. این محدودیت برای کنترل abuse و brute-force است و نه authorization؛ هیچ route یا منبعی بر اساس آن باز/بسته نمی‌شود.
+
+### سقف‌ها
+
+| route | سقف | tracker |
+|---|---|---|
+| همه routeهای پیش‌فرض | ۱۲۰ درخواست در ۶۰ ثانیه | user یا IP |
+| `POST /api/auth/login` | ۵ درخواست در ۶۰ ثانیه | IP |
+| `POST /api/auth/register` | ۳ درخواست در ۶۰ ثانیه | IP |
+| `POST /api/forecast` | ۱۰ درخواست در ۶۰ ثانیه | user |
+| `GET /api/health` و `GET /api/health/ready` | بدون limit | — |
+
+- پنجره و block duration هر دو ۶۰ ثانیه‌اند: بعد از عبور از سقف، پاسخ‌های بعدی تا پایان پنجرهٔ block با `429` رد می‌شوند.
+- هر handler شمارندهٔ جدای خود را دارد؛ login و register و forecast همدیگر را مصرف نمی‌کنند.
+- tracker برای درخواست احراز هویت‌شده (JWT یا `X-API-Key`) مقدار `user:<userId>` است و برای routeهای عمومی (`login`/`register`) مقدار `ip:<ip>`.
+- tracker هرگز شامل API key، Bearer token، cookie یا header حساس نیست و در error body یا log نوشته نمی‌شود.
+- برای IP از `X-Forwarded-For` (پشت nginx با `trust proxy = 1`) و سپس `req.ip` و در نهایت socket address استفاده می‌شود.
+
+### headerها و خطای 429
+
+روی پاسخ‌های عادی این headerها برمی‌گردند:
+
+```text
+X-RateLimit-Limit: 5
+X-RateLimit-Remaining: 4
+X-RateLimit-Reset: 60
+```
+
+- `X-RateLimit-Reset` تعداد ثانیه تا پایان پنجره است.
+- روی پاسخ `429` علاوه بر headerهای بالا، `Retry-After` هم برمی‌گردد و `X-RateLimit-Remaining` صفر است.
+- بدنهٔ خطا همان envelope فعلی است و tracker/IP/key در آن نیست:
+
+```json
+{
+  "error": {
+    "code": "RATE_LIMITED",
+    "message": "too many requests",
+    "requestId": "uuid"
+  }
+}
+```
+
+- `requestId` از middleware در body و header `x-request-id` باقی می‌ماند.
+- routeهای health با `@SkipThrottle()` خارج شده‌اند: نه headerهای rate limit می‌گیرند و نه تحت تأثیر burst قبلی همان IP قرار می‌گیرند.
+
+### Redis و تصمیم fail-open
+
+storage از همان کلاینت مشترک `RedisService` استفاده می‌کند؛ کلاینت دوم ساخته نمی‌شود و `disconnectRequired` فعال نیست تا اتصال اصلی API بسته نشود.
+
+اگر Redis در دسترس نباشد یا timeout بدهد، تصمیم **fail-open** است:
+
+- request بلاک نمی‌شود و پاسخ `500` نمی‌گیرد.
+- موقتاً محدودیت اعمال نمی‌شود تا قطعی Redis دسترسی کاربران را قطع نکند.
+- فقط یک event امن log می‌شود: `rate_limit_storage_unavailable` همراه با `errorName`. هیچ key، tracker، IP، header یا secret در log نمی‌آید.
+
+دلیل: rate limit یک کنترل abuse است، نه authorization؛ در قطعی Redis، از دست رفتن موقت محدودیت هزینهٔ کمتری از قطع سرویس برای همهٔ کاربران دارد. رفتار fail-open در `apps/api/src/modules/rate-limit/redis-throttler.storage.ts` و تست unit همان فایل پوشش داده شده است.
+
+### `THROTTLE_ENABLED`
+
+- پیش‌فرض `true` است و در `infra/.env.example` هم مستند شده است.
+- فقط برای تست‌ها و E2E خاموش می‌شود: `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدار `false` می‌گذارند و overlay `infra/compose.e2e.yml` برای سرویس API `THROTTLE_ENABLED=false` دارد.
+- spec اختصاصی `apps/api/test/rate-limit.e2e-spec.ts` قبل از ساخت app مقدار را `true` می‌کند و burst/header/health را روی Postgres و Redis واقعی می‌سنجد.
+- برای تست دستی با stack اصلی، مقدار `THROTTLE_ENABLED=true` را در `infra/.env` نگه دارید و API را restart کنید.
+
+### محدودیت‌ها
+
+- rate limit جای authorization را نمی‌گیرد.
+- این محدودیت جای quota پلن را نمی‌گیرد؛ سهمیهٔ روزانه/ماهانه و هم‌زمانی در T24 (`modules/metering`) است.
+- retry/backoff، DLQ replay و retention در T62/T64 هستند و به T61 مربوط نیستند.

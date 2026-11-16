@@ -24,6 +24,7 @@ const DEFAULT_FORECAST_RESULTS_CONSUMER_ENABLED = true;
 const DEFAULT_FORECAST_RESULTS_BLOCK_MS = 5000;
 const DEFAULT_FORECAST_RESULTS_CLAIM_IDLE_MS = 60000;
 const DEFAULT_FORECAST_MAX_RESULT_BYTES = 524288;
+const DEFAULT_THROTTLE_ENABLED = true;
 
 const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
 const FORECAST_STREAM_MAX_LENGTH = 128;
@@ -51,6 +52,7 @@ export interface EnvConfig {
   FORECAST_RESULTS_BLOCK_MS: number;
   FORECAST_RESULTS_CLAIM_IDLE_MS: number;
   FORECAST_MAX_RESULT_BYTES: number;
+  THROTTLE_ENABLED: boolean;
 }
 
 function isOneOf<T extends string>(
@@ -428,6 +430,13 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const throttleEnabled = readStrictBoolean(
+    config,
+    'THROTTLE_ENABLED',
+    DEFAULT_THROTTLE_ENABLED,
+    errors,
+  );
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration: ${errors.join('; ')}`);
   }
@@ -455,5 +464,6 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     FORECAST_RESULTS_BLOCK_MS: forecastResultsBlockMs,
     FORECAST_RESULTS_CLAIM_IDLE_MS: forecastResultsClaimIdleMs,
     FORECAST_MAX_RESULT_BYTES: forecastMaxResultBytes,
+    THROTTLE_ENABLED: throttleEnabled,
   };
 }

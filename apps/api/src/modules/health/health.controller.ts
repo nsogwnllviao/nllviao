@@ -1,4 +1,5 @@
 import { Controller, Get, Res } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
 import {
@@ -9,6 +10,7 @@ import {
 
 @Controller('health')
 @Public()
+@SkipThrottle()
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 

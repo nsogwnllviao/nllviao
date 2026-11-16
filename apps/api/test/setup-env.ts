@@ -22,3 +22,4 @@ process.env.FORECAST_RESULTS_CONSUMER_NAME = 'api-test';
 process.env.FORECAST_RESULTS_BLOCK_MS = '100';
 process.env.FORECAST_RESULTS_CLAIM_IDLE_MS = '0';
 process.env.FORECAST_MAX_RESULT_BYTES = '524288';
+process.env.THROTTLE_ENABLED = 'false';

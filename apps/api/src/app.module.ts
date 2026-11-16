@@ -9,6 +9,7 @@ import { HealthModule } from './modules/health/health.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { MeteringModule } from './modules/metering/metering.module';
 import { PlansModule } from './modules/plans/plans.module';
+import { RateLimitModule } from './modules/rate-limit/rate-limit.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { UsersModule } from './modules/users/users.module';
 import { validateEnv } from './config/env.validation';
@@ -28,6 +29,9 @@ import { validateEnv } from './config/env.validation';
     MeteringModule,
     JobsModule,
     AuthModule,
+    // Global guards run in module import order: AuthModule registers AuthGuard
+    // first so `request.user` is populated before the rate-limit tracker runs.
+    RateLimitModule,
     ApiKeysModule,
     UsersModule,
     HealthModule,

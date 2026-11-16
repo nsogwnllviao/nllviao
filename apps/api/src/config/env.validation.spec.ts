@@ -35,6 +35,7 @@ describe('validateEnv', () => {
       FORECAST_RESULTS_BLOCK_MS: 5000,
       FORECAST_RESULTS_CLAIM_IDLE_MS: 60000,
       FORECAST_MAX_RESULT_BYTES: 524288,
+      THROTTLE_ENABLED: true,
     });
   });
 
@@ -86,6 +87,7 @@ describe('validateEnv', () => {
       FORECAST_RESULTS_BLOCK_MS: 250,
       FORECAST_RESULTS_CLAIM_IDLE_MS: 0,
       FORECAST_MAX_RESULT_BYTES: 2048,
+      THROTTLE_ENABLED: true,
     });
   });
 
@@ -369,6 +371,22 @@ describe('validateEnv', () => {
       ).toThrow(
         'FORECAST_MAX_RESULT_BYTES must be an integer between 1024 and 10485760',
       );
+    },
+  );
+
+  it('defaults THROTTLE_ENABLED to true and accepts false', () => {
+    expect(validateEnv({ ...VALID_ENV }).THROTTLE_ENABLED).toBe(true);
+    expect(
+      validateEnv({ ...VALID_ENV, THROTTLE_ENABLED: 'false' }).THROTTLE_ENABLED,
+    ).toBe(false);
+  });
+
+  it.each(['yes', '1', 'TRUE', 'enabled', 'off'])(
+    'fails for invalid THROTTLE_ENABLED: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, THROTTLE_ENABLED: value }),
+      ).toThrow('THROTTLE_ENABLED must be true or false');
     },
   );
 

@@ -8,7 +8,13 @@ import {
   Res,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
+import {
+  RATE_LIMIT_BLOCK_DURATION_MS,
+  RATE_LIMIT_WINDOW_MS,
+  RATE_LIMITS,
+} from '../rate-limit/rate-limit.constants';
 import { Public } from './decorators/public.decorator';
 import { AuthService } from './auth.service';
 import {
@@ -39,6 +45,13 @@ export class AuthController {
   ) {}
 
   @Post('register')
+  @Throttle({
+    default: {
+      limit: RATE_LIMITS.register,
+      ttl: RATE_LIMIT_WINDOW_MS,
+      blockDuration: RATE_LIMIT_BLOCK_DURATION_MS,
+    },
+  })
   async register(
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) response: Response,
@@ -54,6 +67,13 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @Throttle({
+    default: {
+      limit: RATE_LIMITS.login,
+      ttl: RATE_LIMIT_WINDOW_MS,
+      blockDuration: RATE_LIMIT_BLOCK_DURATION_MS,
+    },
+  })
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: Response,
