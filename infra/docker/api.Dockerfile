@@ -47,6 +47,11 @@ COPY --from=build --chown=node:node /app/apps/api/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/apps/api/dist ./dist
 COPY --from=build --chown=node:node /app/apps/api/prisma ./prisma
 COPY --from=build --chown=node:node /app/apps/api/package.json ./package.json
+# ts-node runs the operator DLQ replay script against the TypeScript helper
+# sources, so the script, src and tsconfig are present in the runtime image.
+COPY --chown=node:node apps/api/src ./src
+COPY --chown=node:node apps/api/scripts ./scripts
+COPY --chown=node:node apps/api/tsconfig.json ./tsconfig.json
 COPY --chown=node:node contracts/v1 /app/contracts/v1
 
 USER node

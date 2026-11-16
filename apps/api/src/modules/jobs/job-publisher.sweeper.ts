@@ -39,9 +39,10 @@ export class JobPublisherSweeper {
   }
 
   /**
-   * Publishes a bounded batch of queued jobs that have never been published
-   * and are older than the grace window. One failing job does not block the
-   * rest of the batch.
+   * Publishes a bounded batch of queued jobs that are due. Jobs that have never
+   * been published are due after the grace window; retried jobs are due once
+   * their nextAttemptAt passes. One failing job does not block the rest of the
+   * batch, and an unpublished retry keeps its nextAttemptAt for the next sweep.
    */
   async sweepOnce(now = new Date()): Promise<number> {
     const graceSeconds = this.config.getOrThrow<number>(
@@ -54,6 +55,7 @@ export class JobPublisherSweeper {
         status: JobStatus.QUEUED,
         publishedAt: null,
         createdAt: { lte: cutoff },
+        OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
       },
       orderBy: { createdAt: 'asc' },
       take: SWEEP_BATCH_SIZE,

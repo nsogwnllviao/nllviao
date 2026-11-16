@@ -27,6 +27,12 @@ function buildConfig(
     FORECAST_RESULTS_BLOCK_MS: 100,
     FORECAST_RESULTS_CLAIM_IDLE_MS: 0,
     FORECAST_MAX_RESULT_BYTES: 1024,
+    FORECAST_RETRY_ENABLED: true,
+    FORECAST_MAX_ATTEMPTS: 3,
+    FORECAST_RETRY_BASE_SECONDS: 5,
+    FORECAST_RETRY_MAX_SECONDS: 300,
+    FORECAST_RESULTS_TRIM_ENABLED: false,
+    FORECAST_RESULTS_TRIM_EVERY: 100,
     ...overrides,
   };
 
@@ -49,6 +55,25 @@ function okEnvelope(
     result: {
       schemaVersion: 'forecast.v1',
       meta: { symbol: 'BTCUSDT' },
+    },
+    ...overrides,
+  };
+}
+
+function errorEnvelope(
+  overrides: Partial<ResultEnvelopePayload> = {},
+): ResultEnvelopePayload {
+  return {
+    schemaVersion: 'result.v1',
+    jobId: JOB_ID,
+    status: 'ERROR',
+    attempt: 0,
+    producedAt: PRODUCED_AT,
+    durationMs: 1000,
+    error: {
+      code: 'DATA_UNAVAILABLE',
+      message: 'market data source unavailable',
+      retryable: true,
     },
     ...overrides,
   };
@@ -84,21 +109,49 @@ describe('ForecastResultConsumer', () => {
   let validate: jest.Mock;
   let extractJobId: jest.Mock;
   let logger: Logger;
+  let warn: jest.Mock;
+
+  function createService(
+    overrides: Partial<Record<string, unknown>> = {},
+  ): ForecastResultConsumer {
+    const redisService = {
+      getClient: () => ({ xadd, xack }),
+    };
+    const validator = {
+      validate,
+      extractJobId,
+    } as unknown as ResultContractValidator;
+
+    return new ForecastResultConsumer(
+      prisma as unknown as PrismaService,
+      redisService as unknown as RedisService,
+      buildConfig(overrides),
+      validator,
+      logger,
+    );
+  }
+
+  function jobState(overrides: Record<string, unknown> = {}): void {
+    tx.job.findUnique.mockResolvedValue({
+      id: JOB_ID,
+      status: JobStatus.QUEUED,
+      startedAt: null,
+      attempt: 0,
+      ...overrides,
+    });
+  }
 
   beforeEach(() => {
     tx = {
       job: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: JOB_ID,
-          status: JobStatus.QUEUED,
-          startedAt: null,
-        }),
+        findUnique: jest.fn(),
         update: jest.fn().mockResolvedValue({}),
       },
       forecastResult: {
         upsert: jest.fn().mockResolvedValue({}),
       },
     };
+    jobState();
 
     prisma = {
       job: {
@@ -117,27 +170,12 @@ describe('ForecastResultConsumer', () => {
     xadd = jest.fn().mockResolvedValue('1-0');
     xack = jest.fn().mockResolvedValue(1);
 
-    const redisService = {
-      getClient: () => ({ xadd, xack }),
-    };
-
     validate = jest.fn();
     extractJobId = jest.fn();
+    warn = jest.fn();
+    logger = { warn } as unknown as Logger;
 
-    const validator = {
-      validate,
-      extractJobId,
-    } as unknown as ResultContractValidator;
-
-    logger = { warn: jest.fn() } as unknown as Logger;
-
-    service = new ForecastResultConsumer(
-      prisma as unknown as PrismaService,
-      redisService as unknown as RedisService,
-      buildConfig(),
-      validator,
-      logger,
-    );
+    service = createService();
   });
 
   it('moves malformed JSON to the DLQ and ACKs it', async () => {
@@ -234,11 +272,7 @@ describe('ForecastResultConsumer', () => {
 
   it('ignores and ACKs a duplicate OK for a terminal job without writing', async () => {
     validate.mockReturnValue({ ok: true, value: okEnvelope() });
-    tx.job.findUnique.mockResolvedValue({
-      id: JOB_ID,
-      status: JobStatus.DONE,
-      startedAt: new Date(PRODUCED_AT),
-    });
+    jobState({ status: JobStatus.DONE, startedAt: new Date(PRODUCED_AT) });
 
     await expect(
       service.processMessage(message(JSON.stringify(okEnvelope()))),
@@ -269,7 +303,7 @@ describe('ForecastResultConsumer', () => {
     expect(tx.forecastResult.upsert).not.toHaveBeenCalled();
   });
 
-  it('persists an OK result before ACKing', async () => {
+  it('persists an OK result before ACKing and clears retry state', async () => {
     validate.mockReturnValue({ ok: true, value: okEnvelope() });
 
     await expect(
@@ -293,21 +327,85 @@ describe('ForecastResultConsumer', () => {
       data: expect.objectContaining({
         status: JobStatus.DONE,
         finishedAt: expect.any(Date),
+        nextAttemptAt: null,
       }),
     });
     expect(xack).toHaveBeenCalled();
   });
 
-  it('applies an ERROR envelope as FAILED', async () => {
-    const envelope = okEnvelope({
-      status: 'ERROR',
-      result: undefined,
-      error: {
-        code: 'DATA_UNAVAILABLE',
-        message: 'market data source unavailable',
-        retryable: true,
-      },
+  it('reschedules a retryable ERROR with attempt+1 and a backoff timestamp', async () => {
+    validate.mockReturnValue({ ok: true, value: errorEnvelope() });
+    const before = Date.now();
+
+    await expect(
+      service.processMessage(message(JSON.stringify(errorEnvelope()))),
+    ).resolves.toBe(true);
+
+    expect(tx.job.update).toHaveBeenCalledWith({
+      where: { id: JOB_ID },
+      data: expect.objectContaining({
+        status: JobStatus.QUEUED,
+        attempt: 1,
+        publishedAt: null,
+        startedAt: null,
+        finishedAt: null,
+        errorCode: 'DATA_UNAVAILABLE',
+        errorMessage: 'market data source unavailable',
+        errorRetryable: true,
+      }),
     });
+
+    const data = tx.job.update.mock.calls[0][0].data as {
+      nextAttemptAt: Date;
+    };
+    expect(data.nextAttemptAt).toBeInstanceOf(Date);
+    expect(data.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(before + 5_000);
+    expect(data.nextAttemptAt.getTime()).toBeLessThanOrEqual(
+      Date.now() + 5_000,
+    );
+    expect(xack).toHaveBeenCalled();
+    expect(xadd).not.toHaveBeenCalled();
+
+    const logMessage = warn.mock.calls[0][0] as string;
+    expect(logMessage).toContain(`jobId=${JOB_ID}`);
+    expect(logMessage).toContain('attempt=1');
+    expect(logMessage).toContain('nextAttemptAt=');
+    expect(logMessage).toContain('errorCode=DATA_UNAVAILABLE');
+  });
+
+  it('fails a retryable ERROR when it is the last allowed attempt', async () => {
+    validate.mockReturnValue({
+      ok: true,
+      value: errorEnvelope({ attempt: 2 }),
+    });
+    jobState({ attempt: 2 });
+
+    await expect(
+      service.processMessage(
+        message(JSON.stringify(errorEnvelope({ attempt: 2 }))),
+      ),
+    ).resolves.toBe(true);
+
+    expect(tx.job.update).toHaveBeenCalledWith({
+      where: { id: JOB_ID },
+      data: expect.objectContaining({
+        status: JobStatus.FAILED,
+        errorCode: 'DATA_UNAVAILABLE',
+        errorRetryable: true,
+        nextAttemptAt: null,
+        finishedAt: expect.any(Date),
+      }),
+    });
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('fails a non-retryable ERROR without scheduling another attempt', async () => {
+    const envelope = errorEnvelope();
+    envelope.error = {
+      code: 'INVALID_DATA',
+      message: 'candles are incomplete',
+      retryable: false,
+    };
     validate.mockReturnValue({ ok: true, value: envelope });
 
     await expect(
@@ -318,13 +416,102 @@ describe('ForecastResultConsumer', () => {
       where: { id: JOB_ID },
       data: expect.objectContaining({
         status: JobStatus.FAILED,
-        errorCode: 'DATA_UNAVAILABLE',
-        errorMessage: 'market data source unavailable',
-        errorRetryable: true,
-        startedAt: new Date(PRODUCED_AT),
-        finishedAt: expect.any(Date),
+        errorCode: 'INVALID_DATA',
+        errorRetryable: false,
       }),
     });
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('fails instead of retrying when retries are disabled', async () => {
+    const disabled = createService({ FORECAST_RETRY_ENABLED: false });
+    validate.mockReturnValue({ ok: true, value: errorEnvelope() });
+
+    await expect(
+      disabled.processMessage(message(JSON.stringify(errorEnvelope()))),
+    ).resolves.toBe(true);
+
+    expect(tx.job.update).toHaveBeenCalledWith({
+      where: { id: JOB_ID },
+      data: expect.objectContaining({ status: JobStatus.FAILED }),
+    });
+  });
+
+  it('ignores and ACKs a late ERROR from a previous attempt', async () => {
+    validate.mockReturnValue({ ok: true, value: errorEnvelope() });
+    jobState({ attempt: 1 });
+
+    await expect(
+      service.processMessage(message(JSON.stringify(errorEnvelope()))),
+    ).resolves.toBe(true);
+
+    expect(tx.job.update).not.toHaveBeenCalled();
+    expect(xadd).not.toHaveBeenCalled();
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('ignores a duplicate ERROR after the job was retried', async () => {
+    validate.mockReturnValue({ ok: true, value: errorEnvelope() });
+    jobState({ attempt: 1 });
+
+    await service.processMessage(message(JSON.stringify(errorEnvelope())));
+    await service.processMessage(
+      message(JSON.stringify(errorEnvelope()), '2-0'),
+    );
+
+    expect(tx.job.update).not.toHaveBeenCalled();
+    expect(xack).toHaveBeenCalledTimes(2);
+  });
+
+  it('applies RUNNING only for the current attempt', async () => {
+    validate.mockReturnValue({
+      ok: true,
+      value: {
+        ...okEnvelope(),
+        status: 'RUNNING',
+        result: undefined,
+      },
+    });
+
+    await service.processMessage(
+      message(JSON.stringify({ ...okEnvelope(), status: 'RUNNING' })),
+    );
+
+    expect(prisma.job.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: JOB_ID,
+        status: JobStatus.QUEUED,
+        attempt: 0,
+      },
+      data: {
+        status: JobStatus.RUNNING,
+        startedAt: new Date(PRODUCED_AT),
+      },
+    });
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('ignores a stale RUNNING attempt without DLQ or job changes', async () => {
+    validate.mockReturnValue({
+      ok: true,
+      value: {
+        ...okEnvelope(),
+        status: 'RUNNING',
+        result: undefined,
+      },
+    });
+    prisma.job.updateMany.mockResolvedValue({ count: 0 });
+    prisma.job.findUnique.mockResolvedValue({ id: JOB_ID });
+
+    await service.processMessage(
+      message(JSON.stringify({ ...okEnvelope(), status: 'RUNNING' })),
+    );
+
+    expect(prisma.job.findUnique).toHaveBeenCalledWith({
+      where: { id: JOB_ID },
+      select: { id: true },
+    });
+    expect(xadd).not.toHaveBeenCalled();
     expect(xack).toHaveBeenCalled();
   });
 });

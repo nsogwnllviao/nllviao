@@ -14,6 +14,8 @@ import {
   ResultContractValidator,
   type ResultEnvelopePayload,
 } from './result-contract.validator';
+import { computeRetryDelayMs, shouldScheduleRetry } from './retry-policy';
+import { ResultsStreamTrimmer } from './stream-trim';
 
 const CONSUMER_ERROR_BACKOFF_MS = 1000;
 const READ_BATCH_SIZE = 10;
@@ -156,6 +158,11 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
   private readonly blockMs: number;
   private readonly claimIdleMs: number;
   private readonly maxResultBytes: number;
+  private readonly retryEnabled: boolean;
+  private readonly maxAttempts: number;
+  private readonly retryBaseSeconds: number;
+  private readonly retryMaxSeconds: number;
+  private readonly trimmer: ResultsStreamTrimmer;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -178,6 +185,24 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
     );
     this.maxResultBytes = config.getOrThrow<number>(
       'FORECAST_MAX_RESULT_BYTES',
+    );
+    this.retryEnabled = config.getOrThrow<boolean>('FORECAST_RETRY_ENABLED');
+    this.maxAttempts = config.getOrThrow<number>('FORECAST_MAX_ATTEMPTS');
+    this.retryBaseSeconds = config.getOrThrow<number>(
+      'FORECAST_RETRY_BASE_SECONDS',
+    );
+    this.retryMaxSeconds = config.getOrThrow<number>(
+      'FORECAST_RETRY_MAX_SECONDS',
+    );
+    this.trimmer = new ResultsStreamTrimmer(
+      () => redisService.getClient(),
+      {
+        stream: this.resultsStream,
+        group: this.consumerGroup,
+        enabled: config.getOrThrow<boolean>('FORECAST_RESULTS_TRIM_ENABLED'),
+        every: config.getOrThrow<number>('FORECAST_RESULTS_TRIM_EVERY'),
+      },
+      logger,
     );
 
     const configuredName = config.get<string>('FORECAST_RESULTS_CONSUMER_NAME');
@@ -314,7 +339,11 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
     messageId: string,
   ): Promise<void> {
     const updated = await this.prisma.job.updateMany({
-      where: { id: envelope.jobId, status: JobStatus.QUEUED },
+      where: {
+        id: envelope.jobId,
+        status: JobStatus.QUEUED,
+        attempt: envelope.attempt,
+      },
       data: {
         status: JobStatus.RUNNING,
         startedAt: new Date(envelope.producedAt),
@@ -347,22 +376,33 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
     const outcome = await this.prisma.$transaction(async (tx) => {
       const job = await tx.job.findUnique({
         where: { id: envelope.jobId },
-        select: { id: true, status: true, startedAt: true },
+        select: {
+          id: true,
+          status: true,
+          startedAt: true,
+          attempt: true,
+        },
       });
 
       if (!job) {
-        return 'missing' as const;
+        return { kind: 'missing' as const };
+      }
+
+      // A late or duplicate outcome from a previous attempt must never
+      // overwrite the state of the retried attempt.
+      if (job.attempt !== envelope.attempt) {
+        return { kind: 'stale_attempt' as const };
       }
 
       if (TERMINAL_STATUSES.has(job.status)) {
-        return 'ignored' as const;
+        return { kind: 'ignored' as const };
       }
 
       if (status === 'OK') {
         const result = envelope.result;
 
         if (!result) {
-          return 'invalid_result' as const;
+          return { kind: 'invalid_result' as const };
         }
 
         const resultJson = result as Prisma.InputJsonValue;
@@ -386,19 +426,60 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
             status: JobStatus.DONE,
             startedAt: job.startedAt ?? new Date(envelope.producedAt),
             finishedAt: now,
+            nextAttemptAt: null,
             errorCode: null,
             errorMessage: null,
             errorRetryable: false,
           },
         });
 
-        return 'done' as const;
+        return { kind: 'done' as const };
       }
 
       const error = envelope.error;
 
       if (!error) {
-        return 'invalid_result' as const;
+        return { kind: 'invalid_result' as const };
+      }
+
+      if (
+        shouldScheduleRetry({
+          enabled: this.retryEnabled,
+          retryable: error.retryable,
+          attempt: job.attempt,
+          maxAttempts: this.maxAttempts,
+        })
+      ) {
+        const nextAttemptAt = new Date(
+          now.getTime() +
+            computeRetryDelayMs(
+              job.attempt,
+              this.retryBaseSeconds,
+              this.retryMaxSeconds,
+            ),
+        );
+
+        await tx.job.update({
+          where: { id: envelope.jobId },
+          data: {
+            status: JobStatus.QUEUED,
+            attempt: job.attempt + 1,
+            nextAttemptAt,
+            publishedAt: null,
+            startedAt: null,
+            finishedAt: null,
+            errorCode: error.code,
+            errorMessage: error.message,
+            errorRetryable: error.retryable,
+          },
+        });
+
+        return {
+          kind: 'retry_scheduled' as const,
+          attempt: job.attempt + 1,
+          nextAttemptAt,
+          errorCode: error.code,
+        };
       }
 
       await tx.job.update({
@@ -410,22 +491,37 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
           errorRetryable: error.retryable,
           startedAt: job.startedAt ?? new Date(envelope.producedAt),
           finishedAt: now,
+          nextAttemptAt: null,
         },
       });
 
-      return 'done' as const;
+      return {
+        kind: 'failed' as const,
+        attempt: job.attempt,
+        errorCode: error.code,
+      };
     });
 
-    if (outcome === 'missing') {
+    if (outcome.kind === 'missing') {
       await this.sendToDlq(messageId, 'job_not_found', envelope);
       await this.ack(messageId);
       return;
     }
 
-    if (outcome === 'invalid_result') {
+    if (outcome.kind === 'invalid_result') {
       await this.sendToDlq(messageId, 'invalid_contract', envelope);
       await this.ack(messageId);
       return;
+    }
+
+    if (outcome.kind === 'retry_scheduled') {
+      this.logger.warn(
+        `job retry scheduled jobId=${envelope.jobId} attempt=${outcome.attempt} nextAttemptAt=${outcome.nextAttemptAt.toISOString()} errorCode=${outcome.errorCode}`,
+      );
+    } else if (outcome.kind === 'failed') {
+      this.logger.warn(
+        `job failed jobId=${envelope.jobId} attempt=${outcome.attempt} errorCode=${outcome.errorCode}`,
+      );
     }
 
     await this.ack(messageId);
@@ -467,9 +563,13 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
   }
 
   private async ack(messageId: string): Promise<void> {
-    await this.redisService
+    const acked = await this.redisService
       .getClient()
       .xack(this.resultsStream, this.consumerGroup, messageId);
+
+    if (acked > 0) {
+      await this.trimmer.recordAck(messageId);
+    }
   }
 
   private async ensureReader(): Promise<Redis> {

@@ -269,7 +269,7 @@ worker نتیجه را به‌صورت `ResultEnvelope v1` در `forecast:result
 
 - `RUNNING`: job فقط از `QUEUED` به `RUNNING` می‌رود و `started_at` از `producedAt` ست می‌شود.
 - `OK`: نتیجه در `forecast_results` به‌صورت upsert ذخیره می‌شود و job در همان transaction به `DONE` می‌رود.
-- `ERROR`: job به `FAILED` می‌رود و `error_code`/`error_message`/`error_retryable` از envelope پر می‌شوند.
+- `ERROR`: اگر خطا `retryable=true` باشد و سقف attempt پر نشده باشد، همان job با `attempt+1` و `nextAttemptAt` به `QUEUED` برمی‌گردد؛ در غیر این صورت `FAILED` می‌شود و `error_code`/`error_message`/`error_retryable` از envelope پر می‌شوند (بخش ۲۶).
 
 قاعده ACK:
 
@@ -293,7 +293,7 @@ DLQ روی `forecast:dlq` با `DlqEntry v1` و همین شکل داخلی نو�
 
 reasonهای فعلی: `missing_payload`، `payload_too_large`، `invalid_json`، `invalid_contract` و `job_not_found`. برای JSON خراب، `originalPayload` رشته خام است؛ برای قرارداد نامعتبر، شیء parse‌شده. محدودیت اندازه با `FORECAST_MAX_RESULT_BYTES` (پیش‌فرض 524288 بایت) اعمال می‌شود.
 
-اگر consumer وسط کار restart شود، پیام‌های pending با `XAUTOCLAIM` بعد از `FORECAST_RESULTS_CLAIM_IDLE_MS` claim و دوباره پردازش می‌شوند. در T26 هیچ retry خودکار برای job، attempt جدید یا WebSocket/SSE اضافه نشد؛ timeout در T27 اضافه شد.
+اگر consumer وسط کار restart شود، پیام‌های pending با `XAUTOCLAIM` بعد از `FORECAST_RESULTS_CLAIM_IDLE_MS` claim و دوباره پردازش می‌شوند. retry خودکار job، attempt جدید و trim ایمن stream در T62 اضافه شدند (بخش ۲۶)؛ timeout در T27 اضافه شد.
 
 تنظیمات:
 
@@ -325,7 +325,7 @@ FORECAST_MAX_RESULT_BYTES=524288
 - update با `updateMany` شرطی انجام می‌شود و وضعیت active را دوباره چک می‌کند؛ اگر consumer یا worker هم‌زمان نتیجه را ثبت کرده باشد، همان نتیجه برنده است و sweeper چیزی را overwrite نمی‌کند.
 - sweep idempotent است؛ اجرای دوباره روی همان jobها تعداد `expired=0` برمی‌گرداند.
 - نتیجه‌ی دیررس بعد از `EXPIRED` توسط consumer T26 ignore و ACK می‌شود و `forecast_results` را overwrite نمی‌کند.
-- هیچ retry/attempt جدید و هیچ kill برای process پایتون انجام نمی‌شود؛ worker ممکن است کار خود را ادامه دهد ولی نتیجه‌اش اعمال نمی‌شود.
+- هیچ kill برای process پایتون انجام نمی‌شود؛ worker ممکن است کار خود را ادامه دهد ولی نتیجه‌اش اعمال نمی‌شود. برای job منقضی هم هیچ retry/attempt جدیدی انجام نمی‌شود؛ EXPIRED terminal است و مسیر retry فقط برای خطای `ERROR retryable` در consumer است (بخش ۲۶).
 - log فقط `jobId`، وضعیت قبلی و `ageSeconds` را دارد و payload یا secret چاپ نمی‌شود.
 - timeout بر اساس `createdAt` است، نه `startedAt`؛ بنابراین jobی که مدت طولانی در صف مانده هم منقضی می‌شود.
 
@@ -798,3 +798,86 @@ storage از همان کلاینت مشترک `RedisService` استفاده می
 - rate limit جای authorization را نمی‌گیرد.
 - این محدودیت جای quota پلن را نمی‌گیرد؛ سهمیهٔ روزانه/ماهانه و هم‌زمانی در T24 (`modules/metering`) است.
 - retry/backoff، DLQ replay و retention در T62/T64 هستند و به T61 مربوط نیستند.
+
+## ۲۶. Retry، DLQ و trim (T62)
+
+T62 خطاهای گذرا را با backoff دوباره در صف می‌گذارد، ابزار replay برای DLQ اضافه می‌کند و stream نتیجه را فقط در شرایط امن trim می‌کند. این تسک job جدید نمی‌سازد و قرارداد wire v1 را تغییر نمی‌دهد.
+
+### attempt و سیاست retry
+
+- `attempt` صفر-based است. اولین اجرای هر job مقدار `0` دارد و در JobMessage v1 همان مقدار فرستاده می‌شود.
+- `FORECAST_MAX_ATTEMPTS` سقف تعداد تلاش‌هاست؛ مقدار پیش‌فرض `3` یعنی attemptهای `0`، `1` و `2` مجازند.
+- فقط وقتی خطای `ERROR` با `retryable=true` برسد و `attempt + 1 < FORECAST_MAX_ATTEMPTS` باشد، retry برنامه‌ریزی می‌شود.
+- فرمول backoff:
+
+```text
+delay = min(FORECAST_RETRY_BASE_SECONDS * 2^(nextAttempt - 1), FORECAST_RETRY_MAX_SECONDS)
+nextAttempt = attempt + 1
+```
+
+مثال با base=5 و max=300: خطای attempt=0 → ۵ ثانیه، attempt=1 → ۱۰ ثانیه، attempt=2 → ۲۰ ثانیه.
+
+رفتار نتیجه:
+
+- خطای retryable → همان job (بدون ساخت job جدید) به `QUEUED` برمی‌گردد، `attempt` یکی زیاد می‌شود، `nextAttemptAt` در آینده ست می‌شود، `publishedAt` و `startedAt` و `finishedAt` پاک می‌شوند و آخرین `errorCode`/`errorMessage`/`errorRetryable` برای diagnostics می‌ماند.
+- خطای non-retryable، رسیدن به سقف attempt، یا `FORECAST_RETRY_ENABLED=false` → `FAILED` با جزئیات خطا.
+- نتیجه `OK` هم `nextAttemptAt` را پاک می‌کند.
+- نتیجه مربوط به attempt قدیمی (مثلاً ERROR با attempt=0 بعد از اینکه job به attempt=1 رفته) ignore و ACK می‌شود و هیچ overwrite یا DLQ ناخواسته‌ای ندارد.
+- `RUNNING` از attempt قدیمی هم job را از `QUEUED` به `RUNNING` نمی‌برد.
+- ACK فقط بعد از commit موفق DB انجام می‌شود؛ خطای DB باعث ACK نمی‌شود.
+- log فقط `jobId`، `attempt`، `nextAttemptAt` و `errorCode` دارد و payload یا secret چاپ نمی‌شود.
+
+### outbox و `nextAttemptAt`
+
+`JobPublisherSweeper` فقط jobهای `QUEUED` با `publishedAt=null` و `createdAt` قدیمی‌تر از grace را انتخاب می‌کند که یا `nextAttemptAt=null` دارند یا `nextAttemptAt` آن‌ها رسیده باشد. بنابراین retry زودتر از موعد publish نمی‌شود. بعد از publish موفق، `publishedAt` جدید ست و `nextAttemptAt=null` می‌شود. اگر Redis پایین باشد، job با `nextAttemptAt` گذشته در DB می‌ماند و sweep بعدی دوباره تلاش می‌کند.
+
+### DLQ replay
+
+`apps/api/scripts/requeue-dlq.ts` با `ts-node` داخل image API اجرا می‌شود. پیش‌فرض dry-run است و هیچ تغییری در Redis نمی‌دهد.
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yml exec -T api \
+  npm run dlq:requeue -- --dry-run
+
+docker compose --env-file infra/.env -f infra/compose.yml exec -T api \
+  npm run dlq:requeue -- --apply --limit=100
+```
+
+- `--limit=<n>` حداکثر تعداد entry خوانده‌شده با `XRANGE` است (پیش‌فرض ۱۰۰، حداکثر ۱۰۰۰۰).
+- فقط entryهای کامل `dlq.v1` که `sourceStream` آن‌ها برابر `FORECAST_JOBS_STREAM` باشد و `originalPayload` آن‌ها JSON معتبر با `schemaVersion="job.v1"` و `jobId` غیرخالی باشد replay می‌شوند.
+- entryهای مربوط به `forecast:results`، payload غیر job.v1، JSON خراب و فیلدهای ناقص با reason امن skip می‌شوند.
+- در حالت `--apply` اول `XADD` روی jobs stream انجام می‌شود و فقط بعد از موفقیت `XDEL` روی DLQ. اگر `XADD` خطا بدهد entry در DLQ می‌ماند.
+- خروجی یک JSON خلاصه است: `event`, `mode`, `scanned`, `replayed`, `skipped`, `failed` و لیست `entryId`/`reason` برای موارد skip/failed. هیچ payload، secret یا Redis URL چاپ نمی‌شود.
+- replay در حالت عادی idempotent است: بعد از `XDEL` اجرای دوباره همان entry را نمی‌بیند. اگر بین `XADD` و `XDEL` پروسه crash کند، ممکن است پیام duplicate شود؛ worker با `jobId` idempotent است و دوباره‌کاری نمی‌کند.
+- خطای اتصال یا خطای غیرمنتظره exit code غیرصفر می‌دهد و فقط `event=dlq_requeue_failed` و `errorName` را چاپ می‌کند.
+
+### trim ایمن result stream
+
+API فقط مالک ACK روی `FORECAST_RESULTS_STREAM` است؛ بنابراین فقط همین stream را trim می‌کند. `forecast:jobs` هرگز از سمت API trim نمی‌شود، چون ACK آن در worker است و trim می‌تواند پیام pending worker را از بین ببرد.
+
+- بعد از هر ACK موفق یک counter داخلی زیاد می‌شود و فقط هر `FORECAST_RESULTS_TRIM_EVERY` پیام (پیش‌فرض ۱۰۰) یک بار شرط trim بررسی می‌شود.
+- قبل از trim، `XPENDING` گرفته می‌شود؛ اگر هر pending وجود داشته باشد trim انجام نمی‌شود.
+- سپس `XINFO GROUPS` خوانده می‌شود و `last-delivered-id` گروه `FORECAST_RESULTS_CONSUMER_GROUP` پیدا می‌شود. اگر ID پیام ACK‌شده از آن کوچک‌تر باشد، trim انجام نمی‌شود.
+- IDها با parse عددی `ms-seq` و `BigInt` مقایسه می‌شوند، نه compare رشته‌ای.
+- در حالت امن، `XTRIM <stream> MINID <next-id>` اجرا می‌شود که فقط entryهای قبل از ID بعدی را حذف می‌کند.
+- خطای trim هرگز ACK یا پردازش پیام را fail نمی‌کند؛ فقط `stream_trim_failed` log می‌شود.
+- `FORECAST_RESULTS_TRIM_ENABLED=false` کل trim را خاموش می‌کند.
+
+### envهای جدید
+
+```text
+FORECAST_RETRY_ENABLED=true
+FORECAST_MAX_ATTEMPTS=3
+FORECAST_RETRY_BASE_SECONDS=5
+FORECAST_RETRY_MAX_SECONDS=300
+FORECAST_RESULTS_TRIM_ENABLED=true
+FORECAST_RESULTS_TRIM_EVERY=100
+```
+
+- `FORECAST_MAX_ATTEMPTS` بین ۱ تا ۱۰ است.
+- `FORECAST_RETRY_BASE_SECONDS` بین ۱ تا ۳۶۰۰ است.
+- `FORECAST_RETRY_MAX_SECONDS` بین base و ۸۶۴۰۰ است؛ مقدار کمتر از base در startup رد می‌شود.
+- `FORECAST_RESULTS_TRIM_EVERY` بین ۱ تا ۱۰۰۰۰ است.
+- در `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدارهای تست صریح ست شده‌اند.
+
+> هشدار: T62 فقط retry/backoff، DLQ replay و stream trim است. retention دیتابیس و حذف دوره‌ای jobهای قدیمی در T64 است و backup/restore در T63.

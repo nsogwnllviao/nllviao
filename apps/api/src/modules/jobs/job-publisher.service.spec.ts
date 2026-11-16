@@ -51,6 +51,7 @@ function buildJob(overrides: Partial<Job> = {}): Job {
     errorRetryable: false,
     attempt: 0,
     publishedAt: null,
+    nextAttemptAt: null,
     createdAt: now,
     startedAt: null,
     finishedAt: null,
@@ -134,7 +135,7 @@ describe('JobPublisherService', () => {
 
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: job.id, publishedAt: null },
-      data: { publishedAt: expect.any(Date) },
+      data: { publishedAt: expect.any(Date), nextAttemptAt: null },
     });
   });
 

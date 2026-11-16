@@ -115,6 +115,7 @@ model Job {
   errorRetryable Boolean   @default(false) @map("error_retryable")
   attempt        Int       @default(0)
   publishedAt    DateTime? @map("published_at") @db.Timestamptz(6)
+  nextAttemptAt  DateTime? @map("next_attempt_at") @db.Timestamptz(6)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   startedAt      DateTime? @map("started_at") @db.Timestamptz(6)
   finishedAt     DateTime? @map("finished_at") @db.Timestamptz(6)
@@ -126,6 +127,7 @@ model Job {
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([status, createdAt])
+  @@index([status, nextAttemptAt])
   @@index([publishedAt])
   @@map("jobs")
 }

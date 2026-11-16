@@ -35,6 +35,12 @@ describe('validateEnv', () => {
       FORECAST_RESULTS_BLOCK_MS: 5000,
       FORECAST_RESULTS_CLAIM_IDLE_MS: 60000,
       FORECAST_MAX_RESULT_BYTES: 524288,
+      FORECAST_RETRY_ENABLED: true,
+      FORECAST_MAX_ATTEMPTS: 3,
+      FORECAST_RETRY_BASE_SECONDS: 5,
+      FORECAST_RETRY_MAX_SECONDS: 300,
+      FORECAST_RESULTS_TRIM_ENABLED: true,
+      FORECAST_RESULTS_TRIM_EVERY: 100,
       THROTTLE_ENABLED: true,
     });
   });
@@ -87,6 +93,12 @@ describe('validateEnv', () => {
       FORECAST_RESULTS_BLOCK_MS: 250,
       FORECAST_RESULTS_CLAIM_IDLE_MS: 0,
       FORECAST_MAX_RESULT_BYTES: 2048,
+      FORECAST_RETRY_ENABLED: true,
+      FORECAST_MAX_ATTEMPTS: 3,
+      FORECAST_RETRY_BASE_SECONDS: 5,
+      FORECAST_RETRY_MAX_SECONDS: 300,
+      FORECAST_RESULTS_TRIM_ENABLED: true,
+      FORECAST_RESULTS_TRIM_EVERY: 100,
       THROTTLE_ENABLED: true,
     });
   });
@@ -370,6 +382,110 @@ describe('validateEnv', () => {
         validateEnv({ ...VALID_ENV, FORECAST_MAX_RESULT_BYTES: value }),
       ).toThrow(
         'FORECAST_MAX_RESULT_BYTES must be an integer between 1024 and 10485760',
+      );
+    },
+  );
+
+  it('defaults retry and trim settings', () => {
+    expect(validateEnv({ ...VALID_ENV })).toMatchObject({
+      FORECAST_RETRY_ENABLED: true,
+      FORECAST_MAX_ATTEMPTS: 3,
+      FORECAST_RETRY_BASE_SECONDS: 5,
+      FORECAST_RETRY_MAX_SECONDS: 300,
+      FORECAST_RESULTS_TRIM_ENABLED: true,
+      FORECAST_RESULTS_TRIM_EVERY: 100,
+    });
+  });
+
+  it('accepts explicit retry and trim values', () => {
+    const result = validateEnv({
+      ...VALID_ENV,
+      FORECAST_RETRY_ENABLED: 'false',
+      FORECAST_MAX_ATTEMPTS: '10',
+      FORECAST_RETRY_BASE_SECONDS: '30',
+      FORECAST_RETRY_MAX_SECONDS: '3600',
+      FORECAST_RESULTS_TRIM_ENABLED: 'false',
+      FORECAST_RESULTS_TRIM_EVERY: '1',
+    });
+
+    expect(result).toMatchObject({
+      FORECAST_RETRY_ENABLED: false,
+      FORECAST_MAX_ATTEMPTS: 10,
+      FORECAST_RETRY_BASE_SECONDS: 30,
+      FORECAST_RETRY_MAX_SECONDS: 3600,
+      FORECAST_RESULTS_TRIM_ENABLED: false,
+      FORECAST_RESULTS_TRIM_EVERY: 1,
+    });
+  });
+
+  it.each(['yes', '1', 'TRUE', 'enabled'])(
+    'fails for invalid FORECAST_RETRY_ENABLED: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RETRY_ENABLED: value }),
+      ).toThrow('FORECAST_RETRY_ENABLED must be true or false');
+    },
+  );
+
+  it.each(['0', '11', 'abc', '2.5'])(
+    'fails for invalid FORECAST_MAX_ATTEMPTS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_MAX_ATTEMPTS: value }),
+      ).toThrow('FORECAST_MAX_ATTEMPTS must be an integer between 1 and 10');
+    },
+  );
+
+  it.each(['0', '3601', 'abc', '2.5'])(
+    'fails for invalid FORECAST_RETRY_BASE_SECONDS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RETRY_BASE_SECONDS: value }),
+      ).toThrow(
+        'FORECAST_RETRY_BASE_SECONDS must be an integer between 1 and 3600',
+      );
+    },
+  );
+
+  it.each(['0', '86401', 'abc', '2.5'])(
+    'fails for invalid FORECAST_RETRY_MAX_SECONDS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RETRY_MAX_SECONDS: value }),
+      ).toThrow(
+        'FORECAST_RETRY_MAX_SECONDS must be an integer between 1 and 86400',
+      );
+    },
+  );
+
+  it('fails when FORECAST_RETRY_MAX_SECONDS is lower than the base delay', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_RETRY_BASE_SECONDS: '30',
+        FORECAST_RETRY_MAX_SECONDS: '20',
+      }),
+    ).toThrow(
+      'FORECAST_RETRY_MAX_SECONDS must be greater than or equal to FORECAST_RETRY_BASE_SECONDS',
+    );
+  });
+
+  it.each(['yes', '1', 'TRUE', 'enabled'])(
+    'fails for invalid FORECAST_RESULTS_TRIM_ENABLED: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RESULTS_TRIM_ENABLED: value }),
+      ).toThrow('FORECAST_RESULTS_TRIM_ENABLED must be true or false');
+    },
+  );
+
+  it.each(['0', '10001', 'abc', '2.5'])(
+    'fails for invalid FORECAST_RESULTS_TRIM_EVERY: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RESULTS_TRIM_EVERY: value }),
+      ).toThrow(
+        'FORECAST_RESULTS_TRIM_EVERY must be an integer between 1 and 10000',
       );
     },
   );

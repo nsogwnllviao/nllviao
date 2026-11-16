@@ -97,7 +97,7 @@ verify-db: check-env
 # Requires `make test-db-up` and `make migrate-test` first. The seed is
 # idempotent and mandatory because registration needs the `free` plan. This
 # target runs auth, api-keys, rate-limit, subscriptions, metering, jobs,
-# jobs-outbox, jobs-timeout, and results DB e2e tests against real
+# jobs-outbox, jobs-timeout, jobs-retry, and results DB e2e tests against real
 # Postgres/Redis. Secrets are sourced from infra/.env and never printed.
 test-api-auth: check-env seed-test
 	@set -eu; set -a; . "$(ENV_FILE)"; set +a; \

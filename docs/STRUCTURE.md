@@ -52,6 +52,9 @@
 | `apps/api` | NestJS؛ auth/JWT و refresh، API Key و guard ترکیبی JWT/API Key، rate limit سراسری، پلن‌ها و subscription، metering/quota، ساخت job و outbox، consumer نتیجه، sweeperهای publish و timeout |
 | `apps/api/src/modules/api-keys` | ساخت/فهرست/revoke کلید API؛ ذخیره فقط prefix و SHA-256 secret؛ احراز هویت با `X-API-Key` |
 | `apps/api/src/modules/rate-limit` | `ApiThrottlerGuard` سراسری، `RedisThrottlerStorage` با fail-open و سقف‌های login/register/forecast؛ tracker per-user برای احراز هویت‌شده و per-IP برای routeهای عمومی |
+| `apps/api/src/modules/jobs/retry-policy.ts` | تصمیم retry و محاسبه backoff نمایی با سقف؛ `attempt` صفر-based |
+| `apps/api/src/modules/jobs/stream-trim.ts` | trim ایمن `forecast:results` فقط بدون pending و بعد از ACK آخرین entry تحویل‌شده؛ مقایسه ID با BigInt |
+| `apps/api/scripts/requeue-dlq.ts` | replay اپراتوری DLQ با dry-run/apply و limit؛ فقط `job.v1` از jobs stream |
 | `apps/web` | Next.js App Router؛ صفحات ورود/ثبت‌نام، داشبورد/usage، فرم forecast، نتیجه و چارت، پلن‌ها؛ access token فقط در memory |
 | `contracts/v1` | تنها منبع قرارداد wire بین NestJS، Python worker و Next.js؛ schemaها، fixtureهای معتبر و نامعتبر |
 | `infra/` | Compose اصلی و E2E، Dockerfileهای api/web/worker، nginx/TLS و راه‌اندازی data plane |
@@ -63,11 +66,12 @@
 1. **ثبت‌نام/ورود**: `apps/web` → nginx → `apps/api` (`modules/auth`) → Postgres؛ access token کوتاه‌عمر در memory و refresh token در cookie با `HttpOnly`. از T60 `AuthGuard` ترکیبی به‌صورت global ثبت شده و به‌جای guard قبلی، JWT یا `X-API-Key` را می‌پذیرد.
 2. **ساخت job**: `POST /api/forecast` → `MeteringService.assertQuota` و insert job/ledger در یک transaction → commit → publish `JobMessage v1` در `forecast:jobs`؛ در صورت خرابی Redis، job با `published_at=NULL` می‌ماند و `JobPublisherSweeper` آن را دوباره publish می‌کند.
 3. **اجرای job**: worker با `XREADGROUP` از `forecast:jobs` می‌خواند → `RUNNING` را در `forecast:results` می‌نویسد → محاسبه pure در حافظه → `OK/ERROR` را می‌نویسد → `XACK` فقط بعد از نوشتن موفق نتیجه.
-4. **ثبت نتیجه**: consumer Nest با group جداگانه `forecast-api` از `forecast:results` می‌خواند → schema/version را validate می‌کند → `forecast_results` را upsert و job را `DONE/FAILED` می‌کند → بعد از commit موفق `XACK`؛ پیام خراب یا نسخه ناشناخته به `forecast:dlq` و سپس ACK می‌رود.
+4. **ثبت نتیجه**: consumer Nest با group جداگانه `forecast-api` از `forecast:results` می‌خواند → schema/version را validate می‌کند → `forecast_results` را upsert و job را `DONE/FAILED` می‌کند → بعد از commit موفق `XACK`؛ پیام خراب یا نسخه ناشناخته به `forecast:dlq` و سپس ACK می‌رود. خطای `retryable=true` در T62 همان job را با `attempt+1` و `nextAttemptAt` به `QUEUED` برمی‌گرداند؛ نتیجه attempt قدیمی ignore و ACK می‌شود.
 5. **نمایش نتیجه**: `apps/web` با polling روی `GET /api/forecast/:jobId` نتیجه JSON v1 را می‌گیرد و چارت را با dynamic import و `ssr:false` از `series` می‌سازد.
 6. **انقضا**: `JobsTimeoutSweeper` jobهای `QUEUED/RUNNING` قدیمی‌تر از `FORECAST_JOB_TIMEOUT_SECONDS` را `EXPIRED` می‌کند؛ نتیجه دیررس ignore و ACK می‌شود.
 7. **API Key**: `POST /api/api-keys` یک key با فرمت `sgk_<prefix>_<secret>` می‌سازد و secret را فقط یک‌بار برمی‌گرداند؛ `GET` و `DELETE` هم نیاز به auth دارند و با JWT یا `X-API-Key` کار می‌کنند؛ `DELETE` فقط key همان کاربر را revoke می‌کند. در دیتابیس فقط `prefix` و `secretHash` (SHA-256) ذخیره می‌شود. جدول `api_keys` با migration `apps/api/prisma/migrations/20261116105001_add_api_keys` ساخته می‌شود و `X-API-Key` روی routeهای محافظت‌شده همان `{ id, email }` را در `request.user` می‌گذارد.
 8. **Rate limit**: `ApiThrottlerGuard` بعد از `AuthGuard` اجرا می‌شود تا `request.user` آماده باشد؛ tracker برای درخواست احراز هویت‌شده `user:<id>` و برای routeهای عمومی `ip:<ip>` است. شمارنده‌ها با `RedisThrottlerStorage` روی کلاینت مشترک `RedisService` ذخیره می‌شوند و در قطعی Redis به‌صورت fail-open اجازهٔ عبور می‌دهند. `HealthController` با `@SkipThrottle()` خارج شده است.
+9. **Retry/DLQ/trim**: `JobPublisherSweeper` فقط retryهای due (`nextAttemptAt`) را publish می‌کند؛ `retry-policy.ts` سقف و backoff را تعیین می‌کند. `apps/api/scripts/requeue-dlq.ts` با dry-run/apply ورودی‌های معتبر `job.v1` را از DLQ به `forecast:jobs` برمی‌گرداند. `ResultsStreamTrimmer` بعد از ACK و فقط در نبود pending، `forecast:results` را با `XTRIM MINID` trim می‌کند؛ `forecast:jobs` از API trim نمی‌شود.
 
 مرز بیرونی فقط nginx روی 80/443 است؛ Postgres، Redis، API، Web و worker هیچ published port ندارند و worker با root filesystem خواندنی اجرا می‌شود. جزئیات و شاهدها در [`reports/SAAS_LAYER_REPORT_FA.md`](reports/SAAS_LAYER_REPORT_FA.md) است.
 

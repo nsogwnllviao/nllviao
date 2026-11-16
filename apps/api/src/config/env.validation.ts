@@ -24,6 +24,12 @@ const DEFAULT_FORECAST_RESULTS_CONSUMER_ENABLED = true;
 const DEFAULT_FORECAST_RESULTS_BLOCK_MS = 5000;
 const DEFAULT_FORECAST_RESULTS_CLAIM_IDLE_MS = 60000;
 const DEFAULT_FORECAST_MAX_RESULT_BYTES = 524288;
+const DEFAULT_FORECAST_RETRY_ENABLED = true;
+const DEFAULT_FORECAST_MAX_ATTEMPTS = 3;
+const DEFAULT_FORECAST_RETRY_BASE_SECONDS = 5;
+const DEFAULT_FORECAST_RETRY_MAX_SECONDS = 300;
+const DEFAULT_FORECAST_RESULTS_TRIM_ENABLED = true;
+const DEFAULT_FORECAST_RESULTS_TRIM_EVERY = 100;
 const DEFAULT_THROTTLE_ENABLED = true;
 
 const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
@@ -52,6 +58,12 @@ export interface EnvConfig {
   FORECAST_RESULTS_BLOCK_MS: number;
   FORECAST_RESULTS_CLAIM_IDLE_MS: number;
   FORECAST_MAX_RESULT_BYTES: number;
+  FORECAST_RETRY_ENABLED: boolean;
+  FORECAST_MAX_ATTEMPTS: number;
+  FORECAST_RETRY_BASE_SECONDS: number;
+  FORECAST_RETRY_MAX_SECONDS: number;
+  FORECAST_RESULTS_TRIM_ENABLED: boolean;
+  FORECAST_RESULTS_TRIM_EVERY: number;
   THROTTLE_ENABLED: boolean;
 }
 
@@ -437,6 +449,62 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const forecastRetryEnabled = readStrictBoolean(
+    config,
+    'FORECAST_RETRY_ENABLED',
+    DEFAULT_FORECAST_RETRY_ENABLED,
+    errors,
+  );
+
+  const forecastMaxAttempts = readBoundedInteger(
+    config,
+    'FORECAST_MAX_ATTEMPTS',
+    DEFAULT_FORECAST_MAX_ATTEMPTS,
+    1,
+    10,
+    errors,
+  );
+
+  const forecastRetryBaseSeconds = readBoundedInteger(
+    config,
+    'FORECAST_RETRY_BASE_SECONDS',
+    DEFAULT_FORECAST_RETRY_BASE_SECONDS,
+    1,
+    3600,
+    errors,
+  );
+
+  const forecastRetryMaxSeconds = readBoundedInteger(
+    config,
+    'FORECAST_RETRY_MAX_SECONDS',
+    DEFAULT_FORECAST_RETRY_MAX_SECONDS,
+    1,
+    86400,
+    errors,
+  );
+
+  if (forecastRetryMaxSeconds < forecastRetryBaseSeconds) {
+    errors.push(
+      'FORECAST_RETRY_MAX_SECONDS must be greater than or equal to FORECAST_RETRY_BASE_SECONDS',
+    );
+  }
+
+  const forecastResultsTrimEnabled = readStrictBoolean(
+    config,
+    'FORECAST_RESULTS_TRIM_ENABLED',
+    DEFAULT_FORECAST_RESULTS_TRIM_ENABLED,
+    errors,
+  );
+
+  const forecastResultsTrimEvery = readBoundedInteger(
+    config,
+    'FORECAST_RESULTS_TRIM_EVERY',
+    DEFAULT_FORECAST_RESULTS_TRIM_EVERY,
+    1,
+    10000,
+    errors,
+  );
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration: ${errors.join('; ')}`);
   }
@@ -464,6 +532,12 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     FORECAST_RESULTS_BLOCK_MS: forecastResultsBlockMs,
     FORECAST_RESULTS_CLAIM_IDLE_MS: forecastResultsClaimIdleMs,
     FORECAST_MAX_RESULT_BYTES: forecastMaxResultBytes,
+    FORECAST_RETRY_ENABLED: forecastRetryEnabled,
+    FORECAST_MAX_ATTEMPTS: forecastMaxAttempts,
+    FORECAST_RETRY_BASE_SECONDS: forecastRetryBaseSeconds,
+    FORECAST_RETRY_MAX_SECONDS: forecastRetryMaxSeconds,
+    FORECAST_RESULTS_TRIM_ENABLED: forecastResultsTrimEnabled,
+    FORECAST_RESULTS_TRIM_EVERY: forecastResultsTrimEvery,
     THROTTLE_ENABLED: throttleEnabled,
   };
 }

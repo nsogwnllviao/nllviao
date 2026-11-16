@@ -26,6 +26,7 @@ function buildJob(id: string): Job {
     errorRetryable: false,
     attempt: 0,
     publishedAt: null,
+    nextAttemptAt: null,
     createdAt: now,
     startedAt: null,
     finishedAt: null,
@@ -85,7 +86,7 @@ describe('JobPublisherSweeper', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
-  it('selects only old queued jobs that were never published', async () => {
+  it('selects only old queued jobs that are due for publishing', async () => {
     const sweeper = createSweeper();
     const now = new Date('2026-11-12T12:00:10Z');
 
@@ -96,6 +97,7 @@ describe('JobPublisherSweeper', () => {
         status: JobStatus.QUEUED,
         publishedAt: null,
         createdAt: { lte: new Date('2026-11-12T12:00:05Z') },
+        OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
       },
       orderBy: { createdAt: 'asc' },
       take: 50,

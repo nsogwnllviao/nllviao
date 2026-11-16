@@ -70,13 +70,19 @@ function buildOkEnvelope(jobId: string): Envelope {
   };
 }
 
-function buildErrorEnvelope(jobId: string): Envelope {
-  return {
+function buildErrorEnvelope(jobId: string, retryable = true): Envelope {
+  const envelope = {
     ...(readJson(
       resolve(CONTRACTS_DIR, 'fixtures/result-envelope.error.json'),
     ) as unknown as Envelope),
     jobId,
   };
+
+  if (envelope.error) {
+    envelope.error.retryable = retryable;
+  }
+
+  return envelope;
 }
 
 function loadDlqValidator(): ValidateFunction {
@@ -275,9 +281,9 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
     await expect(pendingCount()).resolves.toBe(0);
   });
 
-  it('applies ERROR as FAILED with the error details', async () => {
+  it('applies a non-retryable ERROR as FAILED with the error details', async () => {
     const errorJobId = await createJob();
-    const envelope = buildErrorEnvelope(errorJobId);
+    const envelope = buildErrorEnvelope(errorJobId, false);
 
     await publish(envelope);
     await expect(consumer.consumeOnce(1)).resolves.toBe(1);
@@ -289,7 +295,8 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
     expect(job.status).toBe(JobStatus.FAILED);
     expect(job.errorCode).toBe('DATA_UNAVAILABLE');
     expect(job.errorMessage).toBe('market data source unavailable');
-    expect(job.errorRetryable).toBe(true);
+    expect(job.errorRetryable).toBe(false);
+    expect(job.nextAttemptAt).toBeNull();
     expect(job.startedAt).toEqual(new Date(envelope.producedAt));
     expect(job.finishedAt).not.toBeNull();
     await expect(pendingCount()).resolves.toBe(0);

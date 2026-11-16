@@ -45,7 +45,7 @@ export class JobPublisherService {
 
     await this.prisma.job.updateMany({
       where: { id: job.id, publishedAt: null },
-      data: { publishedAt: new Date() },
+      data: { publishedAt: new Date(), nextAttemptAt: null },
     });
   }
 }
