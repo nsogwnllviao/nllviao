@@ -9,12 +9,12 @@ TEST_COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f $(COM
 E2E_COMPOSE_CMD = E2E_HTTP_PORT=$(E2E_HTTP_PORT) $(COMPOSE) -p $(E2E_PROJECT) \
 	--env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f infra/compose.e2e.yml
 
-# Full-stack build/up lives in T50; backup and generic integration tests are
-# added later (T63). Test-DB targets below cover T21-T27.
+# Full-stack build/up lives in T50. Postgres backup/restore was added in T63;
+# generic integration tests remain separate. Test-DB targets cover T21-T27.
 .PHONY: env check-env config build certs up migrate up-data down down-clean ps logs \
 	health-data test-python test-unit test-contract test-web test-all \
 	test-db-up test-db-down migrate-test reset-test-db seed-test verify-db \
-	test-api-auth e2e-install test-e2e
+	backup restore-test test-api-auth e2e-install test-e2e
 
 env:
 	./scripts/gen-env.sh
@@ -93,6 +93,19 @@ seed-test: check-env
 
 verify-db: check-env
 	@./scripts/verify-saas-db.sh
+
+# Logical Postgres backup (T63). Set BACKUP_DATABASE=signalo_test to dump the
+# disposable test database, or BACKUP_DIR=/secure/path to change the target.
+backup: check-env
+	./scripts/db-backup.sh
+
+# Restore a dump into a disposable database (T63). Example:
+#   make restore-test BACKUP_FILE=backups/signalo-20261116T120000Z.dump
+restore-test: check-env
+	@: "$${BACKUP_FILE:?set BACKUP_FILE=/path/to/file.dump}"
+	./scripts/db-restore.sh "$${BACKUP_FILE}" \
+	  --target-db "$${RESTORE_TEST_DB:-signalo_restore_test}" \
+	  --recreate --yes
 
 # Requires `make test-db-up` and `make migrate-test` first. The seed is
 # idempotent and mandatory because registration needs the `free` plan. This

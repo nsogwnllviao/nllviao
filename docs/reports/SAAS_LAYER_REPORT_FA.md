@@ -147,8 +147,8 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 - **single API instance:** schedulerها و کش پلن in-process هستند؛ scale افقی API و leader election به P2 موکول است.
 - **polling به‌جای SSE/WebSocket:** فرانت با backoff polling می‌کند؛ SSE در P2 (T71) است.
 - **paid display-only:** فقط پلن free فعال می‌شود و activation پلن پرداختی `501 PAYMENT_PROVIDER_NOT_CONFIGURED` می‌دهد.
-- **نبود API key/rate limit:** هر دو P1 (T60/T61) هستند.
-- **نبود backup/retention عملیاتی:** backup/restore (T63) و retention (T64) در P1 هستند؛ در P0 فقط data plane و migration/seed وجود دارد.
+- **API key و rate limit:** در T60/T61 اضافه شدند؛ جزئیات در [`SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) بخش‌های ۲۴ و ۲۵ است.
+- **backup/retention عملیاتی:** backup/restore منطقی Postgres در T63 اضافه و واقعاً تست شد (بخش ۱۲)؛ retention دیتابیس و حذف job/result قدیمی همچنان در T64 باز است.
 - **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry و GitHub Actions در P1 (T65/T66/T75) هستند.
 - **رفتار timeout worker:** sweeper job را `EXPIRED` می‌کند ولی process پایتون را kill نمی‌کند؛ نتیجه دیررس ignore می‌شود.
 - **مسیرهای legacy chart/file:** حذف سراسری `matplotlib`/`Pillow` و `data/outputs` تا T73 باقی است؛ worker image از مسیر pure و requirements سبک استفاده می‌کند.
@@ -165,7 +165,7 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 | داده شبکه کند/قطعی در حالت live | باز (خارج از fixture) | timeout منبع، `DATA_UNAVAILABLE`/`UPSTREAM_TIMEOUT`، fixture mode در تست |
 | timeout نتواند process را kill کند | باز | sweeper + ignore نتیجه دیررس؛ restart container در incident |
 | single API instance | باز تا P2 | مستندسازی محدودیت؛ scale افقی API در P0/P1 انجام نمی‌شود |
-| نبود backup/CI/rate limit/API key/observability | باز تا P1 | JSON log، healthcheck، migration جدا؛ تسک‌های T60–T67 |
+| نبود CI/observability و retention دیتابیس | باز تا P1/P2 | backup/restore در T63، rate limit در T61 و API key در T60 اضافه شدند؛ retention (T64)، CI (T66)، OpenAPI (T67) و observability سنگین (T75) بازند. |
 | حذف legacy chart/file | باز تا T73 | worker ایزوله با requirements سبک |
 | E2E فقط Chromium | باز تا نیاز واقعی | fixture mode، DB جدا، اجرای مکرر بدون flake مشاهده‌شده |
 | secret leak در log/image | کنترل‌شده اما بدون اسکن CI | env-only، redaction، non-root/read-only؛ dependency/secret scan در P1 |
@@ -228,7 +228,7 @@ make test-all
 1. **T60 — API Key:** جدول و create/list/revoke، نمایش یک‌باره secret.
 2. **T61 — Rate limit:** throttler با Redis برای login/register/forecast.
 3. **T62 — Retry/backoff + DLQ replay + retention:** جبران خطاهای گذرا و ابزار ops.
-4. **T63 — Backup/restore + operations guide:** `pg_dump`/`pg_restore` و runbook.
+4. **T63 — Backup/restore + operations guide:** `pg_dump`/`pg_restore` و runbook — انجام شد و نتیجه در بخش ۱۲ ثبت شده است.
 5. **T64 — Retention و نگهداری DB:** حذف نتیجه/job قدیمی با حفظ ledger.
 6. **T65 — Security review:** IDOR، CSRF/CORS، cookie، header، secret، dependency audit.
 7. **T66 — CI pipeline:** اجرای gateها روی PR و branch protection.
@@ -259,3 +259,38 @@ make test-all
 | `Makefile` | gateها، DB تست، migrate/seed و E2E |
 | `docs/guides/SAAS_LOCAL_DEV_FA.md` | راه‌اندازی و عملیات محلی |
 | `docs/plans/SAAS_LAYER_TASKS_FA.md` | دامنه، اولویت، تسک‌ها و معیار پذیرش |
+
+## ۱۲. به‌روزرسانی P1 — T63 (۲۰۲۶-۱۱-۱۶)
+
+این بخش وضعیت بعد از T63 را ثبت می‌کند و جدول فازهای سند پلن را تغییر نمی‌دهد؛ T63 تنها بخشی از P1 است و retention دیتابیس (T64) همچنان باز است.
+
+| مورد | نتیجه |
+|---|---|
+| `bash -n scripts/db-backup.sh` و `bash -n scripts/db-restore.sh` | PASS |
+| `make config` | PASS؛ secret چاپ نشد |
+| `BACKUP_DATABASE=signalo_test make backup` | PASS؛ `backups/signalo-signalo_test-20261116T164552Z.dump` با حجم ۲۲۰۵۰ بایت (24K)، مدت ۱s و mode `600`؛ پوشه `700` |
+| بررسی `pg_restore --list` روی dump | PASS؛ فرمت CUSTOM و TOC قابل خواندن |
+| `make restore-test BACKUP_FILE=...` | PASS؛ `signalo_restore_test` از صفر ساخته شد، `RESTORE_OK` در ۱s |
+| تأیید schema و FK بعد از restore | PASS؛ ۹ جدول، ۳ migration اعمال‌شده، صفر ردیف یتیم در `usage_ledger` و `forecast_results` |
+| تأیید داده‌ی fixture | PASS؛ UUIDهای user/job/ledger/result/api_key، `status=DONE`، `params_json.symbol=BTCUSDT`، `params_json.candles=500`، `usage_ledger.candles=500`، `cost_units=1`، `period_start=2026-11-01T00:00:00+00`، `schema_version=forecast.v1` و prefix کلید API دقیقاً با source یکسان بودند |
+| restore دوم با `--recreate` | PASS؛ idempotent و بدون خطا؛ countهای user/job/usage برابر ۱/۱/۱ |
+| `make backup` پیش‌فرض (دیتابیس `signalo`) | PASS؛ `backups/signalo-20261116T165208Z.dump` با حجم ۴۶۹۸۵ بایت (48K)، مدت ۰s |
+| restore dump پیش‌فرض | PASS؛ `RESTORE_OK` در ۱s و countهای user/job/result/ledger/API key دقیقاً برابر دیتابیس اصلی (۳/۲/۱/۲/۰) |
+| safety rail دیتابیس اصلی | PASS؛ بدون `RESTORE_PRIMARY=1` و همچنین در حالت api/worker روشن، restore رد شد و هیچ دیتابیسی تغییر نکرد |
+| dump نامعتبر | PASS؛ archive نامعتبر قبل از هر تغییر DB رد شد و target ساخته نشد |
+| cleanup | کاربر و ردیف‌های `t63-` از `signalo_test` حذف شدند؛ `signalo_restore_test` drop شد؛ dumpهای تست از `backups/` حذف شدند. دیتابیس `signalo` بدون ردیف `t63` و با countهای ۳ user، ۲ job، ۱ result و ۲ ledger بدون تغییر ماند. |
+| `make test-api-auth` | PASS؛ ۱۰ suite، ۷۴ test |
+| `make verify-db` | PASS؛ `DB_VERIFY_OK` |
+| `make test-web` | PASS؛ ۲۰ فایل، ۱۳۶ test؛ lint/typecheck/build standalone |
+| `make test-e2e` | PASS؛ ۴ test Playwright در ۲۲٫۱s |
+| `make test-all` | PASS؛ ۱۹۳ passed، ۱ skipped در ۱۳۳۶٫۳۳s؛ contract ۸۲ passed + ۲۶ بررسی validator؛ web ۲۰ فایل/۱۳۶ test |
+
+مستندات T63:
+
+- [`docs/guides/SAAS_OPERATIONS_FA.md`](../guides/SAAS_OPERATIONS_FA.md) — runbook deploy/rollback، backup/restore، migrate، صف/DLQ، retry/timeout، log، rotate secret، scale worker، incident checklist و cron.
+- [`docs/guides/SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) بخش ۲۷ — دستورهای کوتاه backup/restore.
+- `scripts/db-backup.sh` و `scripts/db-restore.sh` — backup custom-format، restore امن و safety rail دیتابیس اصلی.
+- `Makefile` — targetهای `backup` و `restore-test`.
+- `.gitignore` و `.dockerignore` — backupها از git و از build context ایمیج‌ها حذف می‌شوند.
+
+هیچ secret، URL کامل، محتوای dump یا فایل env در این گزارش یا commit نیست. dumpهای تست بعد از ثبت نتایج پاک شده‌اند و backupها هرگز commit نمی‌شوند.

@@ -100,7 +100,7 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. Docker stack و migrate/seed داخل Compose در T50، nginx/SSL/routing در T51 و E2E کامل با Playwright در T52 اضافه شدند (بخش‌های ۲۱ تا ۲۳). backup در T63 اضافه می‌شود.
+auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. Docker stack و migrate/seed داخل Compose در T50، nginx/SSL/routing در T51 و E2E کامل با Playwright در T52 اضافه شدند (بخش‌های ۲۱ تا ۲۳). backup/restore در T63 اضافه شد (بخش ۲۷) و runbook عملیاتی در [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) است.
 
 ## ۱۲. API (T20)
 
@@ -881,3 +881,30 @@ FORECAST_RESULTS_TRIM_EVERY=100
 - در `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدارهای تست صریح ست شده‌اند.
 
 > هشدار: T62 فقط retry/backoff، DLQ replay و stream trim است. retention دیتابیس و حذف دوره‌ای jobهای قدیمی در T64 است و backup/restore در T63.
+
+## ۲۷. Backup و restore (T63)
+
+backup منطقی Postgres با `pg_dump -Fc` و restore با `pg_restore` انجام می‌شود. Redis، `infra/.env` و cert جزو backup نیستند. dumpها در `backups/` (یا `BACKUP_DIR`) با mode `600` ذخیره می‌شوند و `/backups/` و `*.dump` در `.gitignore` هستند.
+
+```bash
+# backup دیتابیس اصلی
+make backup
+
+# backup دیتابیس تست (بدون دست‌زدن به داده‌ی اصلی)
+BACKUP_DATABASE=signalo_test make backup
+
+# restore روی دیتابیس disposable و از صفر
+make restore-test BACKUP_FILE=backups/<file>.dump
+
+# دیدن فایل‌ها و بررسی اعتبار dump
+ls -lh backups/
+docker compose --env-file infra/.env -f infra/compose.yml exec -T postgres \
+  pg_restore --list < backups/<file>.dump | head
+```
+
+- `make backup` نام فایل را `signalo-YYYYmmddTHHMMSSZ.dump` می‌گذارد؛ برای دیتابیس غیر از `signalo` نام دیتابیس هم در filename می‌آید.
+- `make restore-test` به‌صورت پیش‌فرض `signalo_restore_test` را با `--recreate --yes` می‌سازد و بعد از restore یک `SELECT 1` می‌زند. نام دیگر: `RESTORE_TEST_DB=signalo_restore_check make restore-test ...`.
+- restore دیتابیس اصلی با `RESTORE_PRIMARY=1` و فقط بعد از توقف `api` و `worker` انجام می‌شود: `RESTORE_PRIMARY=1 ./scripts/db-restore.sh <dump> --target-db signalo --recreate --yes`.
+- `scripts/db-backup.sh` و `scripts/db-restore.sh` هر دو `ENV_FILE` و `COMPOSE_FILE` را از env می‌پذیرند و secret را چاپ نمی‌کنند.
+
+هشدار: dump شامل email، password hash و API key hash است و باید محدود و ترجیحاً رمزنگاری‌شده نگهداری شود. برای deploy، rollback، queue/DLQ، retry/timeout، rotate secret، scale worker و incident checklist به [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) مراجعه کنید.

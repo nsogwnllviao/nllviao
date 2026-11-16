@@ -22,7 +22,7 @@ make env     # فقط بار اول؛ فایل infra/.env و secretهای محل
 make up      # cert، migrate/seed و کل stack را بالا می‌آورد
 ```
 
-سپس `https://localhost` را باز کنید (cert خودامضا است و مرورگر هشدار می‌دهد). اگر build در محیط شما به شبکه host نیاز دارد، طبق راهنما `DOCKER_BUILDKIT=0 make up` را اجرا کنید. جزئیات env، cert، fixture mode و خطاهای رایج در [`docs/guides/SAAS_LOCAL_DEV_FA.md`](docs/guides/SAAS_LOCAL_DEV_FA.md) است.
+سپس `https://localhost` را باز کنید (cert خودامضا است و مرورگر هشدار می‌دهد). اگر build در محیط شما به شبکه host نیاز دارد، طبق راهنما `DOCKER_BUILDKIT=0 make up` را اجرا کنید. جزئیات env، cert، fixture mode و خطاهای رایج در [`docs/guides/SAAS_LOCAL_DEV_FA.md`](docs/guides/SAAS_LOCAL_DEV_FA.md) است. برای deploy، migrate، backup/restore، صف/DLQ، retry/timeout، rotate secret و incident checklist از [`docs/guides/SAAS_OPERATIONS_FA.md`](docs/guides/SAAS_OPERATIONS_FA.md) استفاده کنید.
 
 ### تست
 

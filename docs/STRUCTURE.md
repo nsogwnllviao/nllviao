@@ -55,6 +55,8 @@
 | `apps/api/src/modules/jobs/retry-policy.ts` | تصمیم retry و محاسبه backoff نمایی با سقف؛ `attempt` صفر-based |
 | `apps/api/src/modules/jobs/stream-trim.ts` | trim ایمن `forecast:results` فقط بدون pending و بعد از ACK آخرین entry تحویل‌شده؛ مقایسه ID با BigInt |
 | `apps/api/scripts/requeue-dlq.ts` | replay اپراتوری DLQ با dry-run/apply و limit؛ فقط `job.v1` از jobs stream |
+| `scripts/db-backup.sh` | backup منطقی Postgres با `pg_dump -Fc`، نام‌گذاری timestamp، permission امن و بررسی TOC (T63) |
+| `scripts/db-restore.sh` | restore امن dump با `--target-db`، `--create`/`--recreate`، safety rail برای دیتابیس اصلی و تأیید اتصال (T63) |
 | `apps/web` | Next.js App Router؛ صفحات ورود/ثبت‌نام، داشبورد/usage، فرم forecast، نتیجه و چارت، پلن‌ها؛ access token فقط در memory |
 | `contracts/v1` | تنها منبع قرارداد wire بین NestJS، Python worker و Next.js؛ schemaها، fixtureهای معتبر و نامعتبر |
 | `infra/` | Compose اصلی و E2E، Dockerfileهای api/web/worker، nginx/TLS و راه‌اندازی data plane |
@@ -72,6 +74,7 @@
 7. **API Key**: `POST /api/api-keys` یک key با فرمت `sgk_<prefix>_<secret>` می‌سازد و secret را فقط یک‌بار برمی‌گرداند؛ `GET` و `DELETE` هم نیاز به auth دارند و با JWT یا `X-API-Key` کار می‌کنند؛ `DELETE` فقط key همان کاربر را revoke می‌کند. در دیتابیس فقط `prefix` و `secretHash` (SHA-256) ذخیره می‌شود. جدول `api_keys` با migration `apps/api/prisma/migrations/20261116105001_add_api_keys` ساخته می‌شود و `X-API-Key` روی routeهای محافظت‌شده همان `{ id, email }` را در `request.user` می‌گذارد.
 8. **Rate limit**: `ApiThrottlerGuard` بعد از `AuthGuard` اجرا می‌شود تا `request.user` آماده باشد؛ tracker برای درخواست احراز هویت‌شده `user:<id>` و برای routeهای عمومی `ip:<ip>` است. شمارنده‌ها با `RedisThrottlerStorage` روی کلاینت مشترک `RedisService` ذخیره می‌شوند و در قطعی Redis به‌صورت fail-open اجازهٔ عبور می‌دهند. `HealthController` با `@SkipThrottle()` خارج شده است.
 9. **Retry/DLQ/trim**: `JobPublisherSweeper` فقط retryهای due (`nextAttemptAt`) را publish می‌کند؛ `retry-policy.ts` سقف و backoff را تعیین می‌کند. `apps/api/scripts/requeue-dlq.ts` با dry-run/apply ورودی‌های معتبر `job.v1` را از DLQ به `forecast:jobs` برمی‌گرداند. `ResultsStreamTrimmer` بعد از ACK و فقط در نبود pending، `forecast:results` را با `XTRIM MINID` trim می‌کند؛ `forecast:jobs` از API trim نمی‌شود.
+10. **Backup/Restore**: `scripts/db-backup.sh` با `docker compose exec -T postgres pg_dump -Fc` فقط دیتابیس Postgres را در `backups/` (یا `BACKUP_DIR`) با mode `600` می‌نویسد و با `pg_restore --list` اعتبارسنجی می‌کند. `scripts/db-restore.sh` dump را از stdin به `pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error` می‌دهد، برای دیتابیس اصلی `RESTORE_PRIMARY=1` و توقف `api`/`worker` را الزام می‌کند و در پایان `SELECT 1` می‌زند. Redis، `.env` و cert جزو backup نیستند؛ retention دیتابیس T64 است.
 
 مرز بیرونی فقط nginx روی 80/443 است؛ Postgres، Redis، API، Web و worker هیچ published port ندارند و worker با root filesystem خواندنی اجرا می‌شود. جزئیات و شاهدها در [`reports/SAAS_LAYER_REPORT_FA.md`](reports/SAAS_LAYER_REPORT_FA.md) است.
 

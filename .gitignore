@@ -32,6 +32,10 @@ data/outputs/
 !data/samples/*.csv
 !data/leverage_dataset.csv
 
+# Database backups (T63) contain sensitive data; never commit them.
+/backups/
+*.dump
+
 # Logs / temp
 *.log
 /tmp/
