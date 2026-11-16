@@ -6,7 +6,41 @@
 > خروجی این پروژه تحلیل و کدنویسی است، نه توصیه مالی. بازارهای مالی (به‌ویژه کریپتو و معاملات
 > اهرمی) ریسک از دست رفتن سرمایه دارند. هیچ سفارش یا معامله‌ای توسط این کد ارسال نمی‌شود.
 
-## ساختار پروژه
+## SaaS MVP
+
+این مخزن دو مسیر مستقل دارد:
+
+- **Legacy (Python):** CLI، استراتژی‌ها، runners و APIهای FastAPI که در بخش‌های بعدی همین README توضیح داده شده‌اند.
+- **SaaS:** stack وب چندسرویسی شامل Next.js، NestJS، Python worker، Postgres، Redis، nginx و قرارداد wire v1.
+
+معماری کوتاه: `browser → nginx (80/443) → Next.js/NestJS → Redis Streams → Python worker`؛ نتیجه از worker به Redis و سپس consumer Nest و Postgres برمی‌گردد. فقط nginx پورت عمومی دارد؛ API/Web/Worker/Postgres/Redis از بیرون قابل دسترسی نیستند.
+
+### Quickstart
+
+```bash
+make env     # فقط بار اول؛ فایل infra/.env و secretهای محلی را می‌سازد
+make up      # cert، migrate/seed و کل stack را بالا می‌آورد
+```
+
+سپس `https://localhost` را باز کنید (cert خودامضا است و مرورگر هشدار می‌دهد). اگر build در محیط شما به شبکه host نیاز دارد، طبق راهنما `DOCKER_BUILDKIT=0 make up` را اجرا کنید. جزئیات env، cert، fixture mode و خطاهای رایج در [`docs/guides/SAAS_LOCAL_DEV_FA.md`](docs/guides/SAAS_LOCAL_DEV_FA.md) است.
+
+### تست
+
+```bash
+make test-all                 # Python (legacy + SaaS) + contract + web
+npm --prefix apps/api run lint
+npm --prefix apps/api run test
+npm --prefix apps/api run test:e2e
+npm --prefix apps/api run build
+make test-api-auth            # API e2e با Postgres/Redis واقعی
+make test-e2e                 # Playwright از nginx تا worker
+```
+
+`make test-all` شامل API و E2E نیست؛ این دو جداگانه اجرا می‌شوند. گزارش پذیرش MVP و نتایج gateها: [`docs/reports/SAAS_LAYER_REPORT_FA.md`](docs/reports/SAAS_LAYER_REPORT_FA.md). قرارداد wire: [`contracts/README.md`](contracts/README.md).
+
+بخش‌های بعدی همین README مسیر legacy را بدون تغییر حفظ می‌کنند.
+
+## ساختار پروژه (legacy)
 
 ```text
 signalo/

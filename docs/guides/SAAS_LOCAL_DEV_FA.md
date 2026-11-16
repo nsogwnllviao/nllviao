@@ -1,6 +1,6 @@
 # راه‌اندازی محلی لایه SaaS — Data Plane و Web
 
-این راهنما راه‌اندازی محلی data plane، API، دیتابیس، worker و وب را پوشش می‌دهد. Web scaffold در T40 اضافه شد؛ Docker stack در T50، nginx/SSL در T51 و E2E با Playwright در T52 اضافه شدند.
+این راهنما راه‌اندازی محلی data plane، API، دیتابیس، worker و وب را پوشش می‌دهد. Web scaffold در T40 اضافه شد؛ Docker stack در T50، nginx/SSL در T51 و E2E با Playwright در T52 اضافه شدند. گزارش پذیرش MVP: [`../reports/SAAS_LAYER_REPORT_FA.md`](../reports/SAAS_LAYER_REPORT_FA.md).
 
 ## ۱. پیش‌نیاز
 
@@ -142,7 +142,7 @@ Compose اصلی همچنان هیچ published port ندارد و داده‌ی 
 
 `make seed-test` پلن‌های `free` و `pro` را با `INSERT ... ON CONFLICT DO UPDATE` می‌نویسد؛ اجرای دوباره‌ی آن تعداد پلن‌ها را تغییر نمی‌دهد. `make verify-db` جدول‌ها، enumها، partial unique index یک subscription فعال برای هر کاربر، FKها، یکتایی `usage_ledger.job_id` و سهمیه‌های seed را روی دیتابیس تست بررسی می‌کند.
 
-migration و seed دیتابیس اصلی داخل Compose در T50 اضافه شدند (بخش ۲۱). `make test-db-down` کانتینرهای overlay را متوقف می‌کند ولی volumeها را حفظ می‌کند.
+migration و seed دیتابیس اصلی داخل Compose در T50 اضافه شدند (بخش ۲۱). `make test-db-down` تمام containerهای project `signalo` (شامل stack توسعه) را متوقف می‌کند ولی volumeها را حفظ می‌کند؛ برای ادامه `make up-data` یا `make up` را اجرا کنید.
 
 ## ۱۴. احراز هویت و تست API (T22–T27)
 
@@ -408,7 +408,7 @@ make up
 - `make up` ابتدا `make certs` و سپس `make migrate` را اجرا می‌کند و بعد `api`، `web`، `worker` و `nginx` را بالا می‌آورد و تا healthy شدن همه صبر می‌کند. اجرای دوباره‌ی `make migrate` یا `make up` امن است؛ certهای موجود دست‌نخورده می‌مانند، migrationها فقط یک بار اعمال می‌شوند و seed با `ON CONFLICT DO UPDATE` دوباره‌نویسی می‌شود، پس duplicate نمی‌سازد.
 - `make up-data` فقط `postgres` و `redis` را بالا می‌آورد و برای توسعه‌ی host-side (اجرای API/web با hot reload روی میزبان) یا تست‌های DB است. `make up` کل stack را بالا می‌آورد و برای دمو/بررسی end-to-end استفاده می‌شود.
 
-اگر Docker daemon روی میزبان اجازه‌ی egress از bridge پیش‌فرض build را نمی‌دهد (مثلاً firewall سخت‌گیرانه)، build را با `COMPOSE_BUILD_NETWORK=host` و `DOCKER_BUILDKIT=0` اجرا کنید. این override فقط برای build است و روی شبکه‌ی runtime سرویس‌ها اثری ندارد.
+اگر Docker daemon روی میزبان اجازه‌ی egress از bridge پیش‌فرض build را نمی‌دهد (مثلاً firewall سخت‌گیرانه)، build را با `COMPOSE_BUILD_NETWORK=host` و `DOCKER_BUILDKIT=0` اجرا کنید. این override فقط برای build است و روی شبکه‌ی runtime سرویس‌ها اثری ندارد. اگر `COMPOSE_BUILD_NETWORK=host` در `infra/.env` ثبت شده باشد، برای `make build`/`make migrate`/`make up` هم باید builder کلاسیک را صریح انتخاب کنید؛ مثلاً `DOCKER_BUILDKIT=0 make up`.
 
 وضعیت، لاگ و توقف:
 
@@ -652,4 +652,4 @@ make test-e2e E2E_HTTP_PORT=8081
 
 مقدار پیش‌فرض `E2E_HTTP_PORT` و `POSTGRES_E2E_DB` در `infra/.env.example` مستند شده است و مقدار حساسی نیست.
 
-مرحله‌ی بعد T53 است: اجرای همه‌ی gateهای P0، چک‌لیست پذیرش MVP و نوشتن گزارش نهایی.
+MVP در T53 پذیرفته شد؛ مرحله بعد P1 با T60 است. گزارش نهایی: [`../reports/SAAS_LAYER_REPORT_FA.md`](../reports/SAAS_LAYER_REPORT_FA.md).

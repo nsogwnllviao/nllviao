@@ -1,0 +1,261 @@
+# گزارش پذیرش MVP لایه SaaS سیگنالو
+
+- **تسک:** T53 — پذیرش MVP
+- **تاریخ پذیرش:** ۲۰۲۶-۱۱-۱۶
+- **مبنا:** [`docs/plans/SAAS_LAYER_TASKS_FA.md`](../plans/SAAS_LAYER_TASKS_FA.md)
+- **وضعیت:** **Accepted** — همه gateهای P0 سبز، چک‌لیست بخش ۱۰ کامل و هیچ FAIL یا PARTIAL باز بدون تصمیم ثبت‌شده وجود ندارد.
+
+## ۱. خلاصه اجرایی
+
+MVP لایه SaaS تحویل شد: کاربر از مرورگر ثبت‌نام/ورود می‌کند، سهمیه پلن رایگان را می‌بیند، یک forecast می‌سازد، job در Postgres ثبت و در Redis Streams publish می‌شود، worker پایتون آن را در حافظه محاسبه می‌کند و نتیجه JSON v1 از طریق consumer در Postgres ذخیره می‌شود؛ فرانت با polling نتیجه را می‌گیرد و چارت/کارت‌های قیمت، سیگنال، ریسک، سطوح و مدل‌ها را رندر می‌کند. مصرف روزانه بعد از job در داشبورد افزایش می‌یابد.
+
+مرز بیرونی فقط nginx روی 80/443 است. Postgres، Redis، API، Web و worker هیچ published port ندارند؛ worker با `read_only: true` و `tmpfs /tmp` اجرا می‌شود و هیچ فایل/PNG نمی‌نویسد.
+
+همه gateهای P0 در این تسک واقعاً اجرا شدند. E2E دو بار متوالی سبز شد و هیچ container/network/volume مربوط به project جداگانه `signalo-e2e` باقی نماند. تنها skip مشاهده‌شده، skip شرطی ماژول integration در نبود `TEST_REDIS_URL` است که در اجرای integration با Redis واقعی کامل اجرا و سبز شد.
+
+## ۲. دامنه و معماری
+
+```text
+browser
+  │ HTTPS
+  ▼
+nginx (تنها پورت‌های 80/443)
+  ├── /      → Next.js (web:3000)
+  └── /api   → NestJS (api:3001)
+                   │
+                   ├── Postgres (backend-net، بدون published port)
+                   └── Redis Streams (backend-net، بدون published port)
+                             │
+                             ▼
+                   Python worker (بدون port، read-only، مقیاس‌پذیر)
+```
+
+جریان job:
+
+1. `POST /api/forecast` در یک transaction سهمیه را بررسی می‌کند، job را `QUEUED` می‌سازد و `usage_ledger` را می‌نویسد.
+2. بعد از commit، `JobMessage v1` در `forecast:jobs` publish می‌شود. اگر Redis پایین باشد job در DB می‌ماند و sweeper بعداً publish می‌کند.
+3. worker با consumer group پیام را می‌خواند، `RUNNING` را در `forecast:results` می‌نویسد، محاسبه pure انجام می‌دهد و `OK/ERROR` را می‌نویسد؛ ACK فقط بعد از نوشتن موفق نتیجه انجام می‌شود.
+4. consumer Nest با group جداگانه `forecast-api` نتیجه را validate می‌کند، `forecast_results` را upsert و job را terminal می‌کند و بعد از commit موفق ACK می‌دهد؛ پیام خراب به DLQ می‌رود.
+5. فرانت با polling نتیجه را از `GET /api/forecast/:jobId` می‌گیرد و چارت را از `series` JSON v1 می‌سازد.
+
+نقشه کامل ماژول‌ها و مسیرهای بحرانی: [`docs/STRUCTURE.md`](../STRUCTURE.md). دیاگرام‌های معماری: [`docs/diagrams/`](../diagrams/).
+
+## ۳. تسک‌های تحویل‌شده
+
+فازهای P0 طبق سند پلن کامل شده‌اند. SHAها از خروجی `git log --oneline` همین repo گرفته شده‌اند و با همان دستور قابل بررسی‌اند.
+
+| فاز | تسک‌ها | commitهای کلیدی |
+|---|---|---|
+| ۰ — قرارداد و worker | T00–T05 | `3a4fffc`، `3cb377f`، `d45ef5e`، `0e3bd58`، `34c5e05`، `a24d443` |
+| ۱ — data plane | T10 | `60287bc` |
+| ۲ — NestJS | T20–T27 | `ad0631b`، `ebbf2ec`، `6cf6e1f`، `ec27ff1`، `87c2ecc`، `7057832`، `b524293`، `2479e54` |
+| ۳ — Next.js | T40–T46 | `8567fa9`، `c57f595`، `fe59004`، `9ce734f`، `c1e844e`، `27dc043`، `a0de0e6` |
+| ۴ — تحویل E2E | T50–T53 | `39c0d23`، `80afe6b`، `ea82b91` و commit همین گزارش |
+
+تعریف تسک‌ها، دامنه و تصمیم‌ها در [`docs/plans/SAAS_LAYER_TASKS_FA.md`](../plans/SAAS_LAYER_TASKS_FA.md) بدون تغییر باقی مانده است.
+
+## ۴. نتایج gateها
+
+همه دستورها از ریشه repo اجرا شدند. مدت‌ها از خروجی `time` همان اجرا هستند.
+
+| دستور | نتیجه | تعداد تست/بررسی | مدت و نکته |
+|---|---|---|---|
+| `pytest -q` | PASS | ۱۹۳ passed، ۱ skipped | ۸۵۱٫۵۷s؛ skip شرطی ماژول integration بدون `TEST_REDIS_URL` |
+| `pytest src/signalo/strategies -q` | PASS | ۲۱۶ passed | ۳۳٫۷۶s |
+| `pytest -q tests/saas` | PASS | ۱۷۰ passed، ۱ skipped | ۸۰٫۶۷s؛ همان skip شرطی integration |
+| `python3 scripts/validate_contracts.py` | PASS | ۶ schema، ۸ valid، ۱۸ invalid → ۲۶ بررسی | ۰٫۲۲s |
+| `pytest -q -o addopts="" -m integration tests/saas` | PASS | ۶ passed، ۱۷۰ deselected | ۶٫۲۳s؛ Redis واقعی روی loopback تست |
+| `npm --prefix apps/api run lint` | PASS | — | ۶٫۹۹s |
+| `npm --prefix apps/api run test` | PASS | ۱۵ suite، ۱۶۷ test | ۱۰٫۰۵۸s |
+| `npm --prefix apps/api run test:e2e` | PASS | ۱ suite، ۱۰ test | ۴٫۳۰۸s؛ mock |
+| `npm --prefix apps/api run build` | PASS | — | ۵٫۰۹s |
+| `make migrate-test` | PASS | بدون migration معوق | ۱٫۰۹s |
+| `make test-api-auth` | PASS | ۷ suite، ۵۰ test | ۸٫۳۹۸s؛ Postgres/Redis واقعی |
+| `make test-web` | PASS | ۲۰ فایل، ۱۳۶ test؛ build standalone | ۱۹٫۳۳s؛ شامل lint/typecheck/test/build |
+| `make test-contract` | PASS | ۸۲ passed + ۲۶ بررسی validator | ۱٫۰۸s |
+| `make test-e2e` (اجرای اول) | PASS | ۴ test | ۲۱٫۴s؛ Playwright Chromium |
+| `make test-e2e` (اجرای دوم) | PASS | ۴ test | ۲۶٫۳s؛ تکرارپذیری |
+| `make test-all` | PASS | ۱۹۳ passed، ۱ skipped؛ contract ۸۲ + validator ۲۶؛ web ۱۳۶ | ۱۱۵۱٫۲۳s کل؛ Python ۱۱۱۸٫۵۰s (بار سیستم بالاتر از اجرای مستقل) |
+
+اجرای E2E شامل `apps/web/e2e/auth.spec.ts` (redirect ناشناس و register→dashboard/usage) و `apps/web/e2e/forecast.spec.ts` (forecast→DONE→chart/summary و not-found) بود.
+
+شمارش collect‌شده:
+
+- `pytest --collect-only -q` → **۱۹۳** تست
+- `pytest src/signalo/strategies --collect-only -q` → **۲۱۶** تست
+- `pytest --collect-only -q tests/saas` → **۱۷۰** تست
+
+`make test-all` فقط `test-python` (شامل legacy و tests/saas)، `test-contract` و `test-web` را اجرا می‌کند؛ API، API-DB-E2E و E2E مرورگر جداگانه اجرا شدند. `pytest src/signalo/strategies` هم جداگانه اجرا شد.
+
+پس از هر دو اجرای E2E، این بررسی دستی انجام شد و هر سه خروجی خالی بود؛ هیچ container/network/volume مربوط به E2E باقی نماند:
+
+```bash
+docker ps -a --filter 'label=com.docker.compose.project=signalo-e2e' --format '{{.Names}}'
+docker volume ls --filter 'label=com.docker.compose.project=signalo-e2e' --format '{{.Name}}'
+docker network ls --filter 'label=com.docker.compose.project=signalo-e2e' --format '{{.Name}}'
+```
+
+project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDKIT=0 make up` دوباره بالا آمد. تنها volumeهای باقی‌مانده `signalo_pgdata` و `signalo_redisdata` هستند که volumeهای مشترک data plane توسعه‌اند و طبق طراحی `make test-db-down` حفظ می‌شوند؛ volume اختصاصی test/E2E وجود ندارد.
+
+## ۵. چک‌لیست پذیرش MVP
+
+| # | معیار | وضعیت | شاهد |
+|---|---|---|---|
+| ۱ | فقط nginx پورت 80/443 دارد؛ Postgres/Redis/API/worker پورت منتشرشده ندارند | PASS | `infra/compose.yml:125-132` فقط برای nginx `ports` دارد؛ `docker inspect` برای api/web/worker/postgres/redis مقدار `PortBindings={}` و برای nginx `80/443` را نشان داد. `docker compose port api 3001` در Compose v5 مقدار `:0` می‌دهد؛ معیار قطعی `HostConfig.PortBindings` است (در راهنما هم ثبت شده). در overlay موقت E2E فقط `nginx-e2e` روی 8080 منتشر می‌شود و پس از تست پاک می‌شود. |
+| ۲ | worker با filesystem read-only اجرا می‌شود و فایل/PNG نمی‌سازد | PASS | `infra/compose.yml:175-179`؛ `docker inspect signalo-worker-1` → `ReadonlyRootfs=true`، `Tmpfs={"/tmp":""}`، `no-new-privileges:true`، user=`app`. تست no-file: `tests/saas/unit/test_forecast_core.py:213`؛ تست worker: `tests/saas/integration/test_worker_redis.py:284`. نتیجه فقط در Redis نوشته می‌شود. |
+| ۳ | ثبت‌نام/ورود/refresh/logout کار می‌کند؛ token در localStorage نیست | PASS | API e2e: `apps/api/test/auth.e2e-spec.ts:131` (register)، `:204` (login)، `:281` (rotation)، `:342` (logout)؛ E2E ثبت‌نام و redirect: `apps/web/e2e/auth.spec.ts:6,19`؛ web unit برای refresh/logout: `apps/web/src/lib/auth-session.test.ts` و `apps/web/src/providers/auth-provider.test.tsx`. هیچ `localStorage`/`sessionStorage`/`document.cookie` برای token در `apps/web/src` یا `apps/web/e2e` پیدا نشد. |
+| ۴ | کاربر free به‌صورت خودکار subscription فعال دارد | PASS | `apps/api/test/subscriptions.e2e-spec.ts:140` (register/issue token)، `:159` (`GET /api/me` با دوره فعال free)، `:195` (دقیقاً یک ACTIVE). |
+| ۵ | `POST /api/forecast` سهمیه daily/monthly/concurrent/max_candles را enforce می‌کند | PASS | `apps/api/test/metering.e2e-spec.ts:224` (daily/monthly/concurrent و مصرف پس از FAILED)، `:253` (maxCandles و allowlist)، `:300` و `:334` (race با `Promise.all`). |
+| ۶ | job قبل از publish در DB ثبت می‌شود؛ Redis down باعث گم‌شدن job نمی‌شود | PASS | `apps/api/test/jobs.e2e-spec.ts:158` (job durable + ledger + publish)، `apps/api/test/jobs-outbox.e2e-spec.ts:75` (Redis down → `publishedAt=null` و job باقی می‌ماند)، `jobs.e2e-spec.ts:307` (sweeper دوباره publish می‌کند). |
+| ۷ | worker `RUNNING` و سپس `OK/ERROR` می‌نویسد؛ ACK درست است | PASS | `tests/saas/integration/test_worker_redis.py:136-164` → وضعیت‌های `["RUNNING","OK"]` و pending=0؛ `tests/saas/unit/test_worker.py:358,374,390` → خرابی نوشتن نتیجه/DLQ/RUNNING باعث ACK نمی‌شود؛ `apps/api/src/modules/jobs/result-consumer.service.ts:340-431` → transaction نتیجه + ACK بعد از commit. |
+| ۸ | نتیجه تکراری/دیررس داده را خراب نمی‌کند؛ job timeout می‌شود | PASS | `apps/api/test/results.e2e-spec.ts:253` (duplicate OK)، `:298` (late OK بعد از EXPIRED)؛ `apps/api/test/jobs-timeout.e2e-spec.ts:120` (EXPIRED + idempotent + دست‌نزدن به fresh/DONE)؛ `tests/saas/integration/test_worker_redis.py:248` (duplicate delivery). |
+| ۹ | کاربر دیگر به job دیگری 404 می‌گیرد | PASS | `apps/api/test/jobs.e2e-spec.ts:252`. |
+| ۱۰ | UI نتیجه، مدل‌ها، ریسک، سطوح و چارت را از JSON v1 نشان می‌دهد | PASS | `apps/web/e2e/forecast.spec.ts:44-62` → DONE، headingهای قیمت/سیگنال/ریسک/سطوح/مدل‌ها/هشدارها، هشدار news offline و چارت؛ component tests در `apps/web/src/components/forecast/*.test.tsx`. |
+| ۱۱ | چارت SSR نمی‌شود و resize/dispose درست است | PASS | `apps/web/src/components/forecast/forecast-result-view.tsx:13-19` → `dynamic(..., {ssr:false})`؛ `apps/web/src/components/charts/price-chart.tsx:72` → `autoSize:true` و `:137` → `chart.remove()` در cleanup؛ build standalone و E2E چارت سبز. تست canvas-level در jsdom ساخته نشد چون layout/ResizeObserver معتبر ندارد و طبق بخش ۶٫۴ پلن، internals کتابخانه chart تست نمی‌شود. |
+| ۱۲ | usage بعد از job افزایش می‌یابد و در داشبورد دیده می‌شود | PASS | `apps/web/e2e/forecast.spec.ts:75-79` → progressbar مصرف روزانه با `aria-valuenow` بزرگ‌تر از صفر بعد از job. |
+| ۱۳ | quota/plan limit پیام واضح می‌دهد | PASS | `apps/web/src/components/forecast/forecast-form.tsx:114-123` برای `QUOTA_EXCEEDED`، `CONCURRENCY_LIMIT` و `PLAN_LIMIT`؛ تست‌ها: `forecast-form.test.tsx:309-320`. |
+| ۱۴ | malformed job → DLQ + ACK؛ schema drift → DLQ | PASS | worker: `tests/saas/unit/test_worker.py:224,258` و `tests/saas/integration/test_worker_redis.py:215`؛ consumer: `apps/api/test/results.e2e-spec.ts:321` (malformed JSON) و `:340` (wrong version → DLQ + CONTRACT_ERROR). |
+| ۱۵ | worker restart → pending claim و ادامه کار | PASS | `tests/saas/integration/test_worker_redis.py:167` (claim پس از crash)؛ `apps/api/test/results.e2e-spec.ts:382` (claim نتیجه pending توسط consumer دیگر). |
+| ۱۶ | logها JSON، دارای jobId/requestId و بدون secret | PASS | worker: `src/signalo/saas/logging.py` + `tests/saas/unit/test_logging.py:25,53,70` (JSON، redaction و حذف فیلد حساس)؛ نمونه واقعی `docker logs signalo-worker-1` خطوط JSON با `message=job_running` و سپس `message=job_failed` همراه `jobId`، `errorCode` و `durationMs` داشت. API: `apps/api/src/common/interceptors/logging.interceptor.ts:53-71` فقط method/path/status/duration/requestId را log می‌کند و body را log نمی‌کند؛ نمونه واقعی `docker logs signalo-api-1` شامل `event=http_request` و `requestId` است. هیچ log خطی هر دو شناسه را با هم ندارد؛ همبستگی بین سرویس‌ها با `jobId` در پیام/DB است. |
+| ۱۷ | `pytest -q`، strategies، tests/saas، API/Web gateها و E2E سبزند | PASS | جدول بخش ۴. |
+| ۱۸ | docs/README/STRUCTURE/گزارش نهایی همگام‌اند | PASS | همین گزارش + `docs/README.md` + `docs/STRUCTURE.md` + `README.md` + جدول فازها + راهنمای محلی. |
+
+شاهد دستی log در T53 (خروجی خام ذخیره نشد؛ فرمان‌ها copy-pasteپذیرند):
+
+- `docker logs signalo-worker-1 --tail 50 | grep '<jobId>'` → خطوط JSON با `message":"job_running"` و سپس `message":"job_failed"`، همراه `jobId`، `errorCode":"COMPUTE_ERROR"` و `durationMs`.
+- `docker logs signalo-api-1 --tail 100 | grep 'event":"http_request'` → خط JSON با `event":"http_request"` و `requestId`؛ هیچ body/token در log نبود.
+
+## ۶. تصمیمات و انحراف‌ها
+
+تصمیمات دامنه مطابق بخش ۲ پلن بدون تغییر اجرا شدند: worker فقط JSON در حافظه در Redis می‌نویسد؛ حذف سراسری chart/PNG و `data/outputs` به T73 موکول شد؛ صف داخلی Nest با `@nestjs/schedule` است؛ Redis cache و API key و پلن پرداختی در P0 نیستند؛ قرارداد `allowed_analyses`/`allowed_methods` و بدون `futures`/`leverage` ورودی است؛ ستون‌های Postgres `snake_case` و wire `camelCase` است؛ MVP تک‌instance API و بدون SSE است.
+
+انحراف‌ها/تصمیم‌های اجرایی ثبت‌شده:
+
+| موضوع | تصمیم/مشاهده | دلیل و تأثیر |
+|---|---|---|
+| خروجی `docker compose port` | در Compose v5.6.1 برای portهای expose-only مقدار `:0` چاپ می‌شود. | رفتار compose است، نه publish شدن port. معیار قطعی `docker inspect` و خالی بودن `HostConfig.PortBindings` است؛ این نکته در راهنمای محلی ثبت شده است. |
+| پوشش auth در E2E | Playwright ثبت‌نام و redirect ناشناس را پوشش می‌دهد؛ login/refresh/logout با API e2e واقعی و unitهای web پوشش داده می‌شوند. | دامنه T52 فقط register، forecast و unauthorized redirect بود؛ برای جلوگیری از PARTIAL، شاهد API/unit به‌عنوان پوشش مکمل ثبت شد. |
+| شناسه لاگ بین سرویس‌ها | worker `jobId` و API `requestId` را log می‌کند؛ یک خط log واحد هر دو را ندارد. | هر سرویس شناسه متناسب خود را دارد و `jobId` در پیام/DB قابل ردیابی است؛ افزودن requestId به worker تغییر رفتار و خارج از T53 بود. |
+| `make test-db-down` | این target کل project Compose را پایین می‌آورد (نه فقط سرویس‌های overlay) و volumeها را حفظ می‌کند. | overlay و stack توسعه نام project یکسان دارند. بعد از آن `make up-data` یا `make up` لازم است؛ در بازتولید آمده است. |
+| build با `COMPOSE_BUILD_NETWORK=host` | `make up` در این محیط بدون `DOCKER_BUILDKIT=0` با خطای privilege-related متوقف می‌شود. | Compose v5.6.1 برای `build.network: host` به builder کلاسیک نیاز دارد؛ اجرای مستندشده `DOCKER_BUILDKIT=0 make up` سبز شد و در راهنما ثبت شده است. این مورد به رفتار runtime مربوط نیست. |
+| `make test-all` | فقط Python legacy + tests/saas، contract و web را اجرا می‌کند. | API، API-DB-E2E، strategies و E2E جداگانه gate شده‌اند؛ ادعای پوشش کامل بدون این تفکیک مطرح نمی‌شود. |
+| skip مشاهده‌شده | تنها skip، ماژول integration بدون `TEST_REDIS_URL` است. | با `-o addopts="" -m integration` و Redis واقعی، ۶ تست integration کامل اجرا و سبز شدند؛ skip پنهان یا تست معیوب نیست. |
+| E2E فقط Chromium | مطابق دامنه T52. | cross-browser matrix در P0 نبود و ادعای آن نمی‌شود. |
+
+## ۷. محدودیت‌ها و بدهی‌های شناخته‌شده
+
+- **single API instance:** schedulerها و کش پلن in-process هستند؛ scale افقی API و leader election به P2 موکول است.
+- **polling به‌جای SSE/WebSocket:** فرانت با backoff polling می‌کند؛ SSE در P2 (T71) است.
+- **paid display-only:** فقط پلن free فعال می‌شود و activation پلن پرداختی `501 PAYMENT_PROVIDER_NOT_CONFIGURED` می‌دهد.
+- **نبود API key/rate limit:** هر دو P1 (T60/T61) هستند.
+- **نبود backup/retention عملیاتی:** backup/restore (T63) و retention (T64) در P1 هستند؛ در P0 فقط data plane و migration/seed وجود دارد.
+- **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry و GitHub Actions در P1 (T65/T66/T75) هستند.
+- **رفتار timeout worker:** sweeper job را `EXPIRED` می‌کند ولی process پایتون را kill نمی‌کند؛ نتیجه دیررس ignore می‌شود.
+- **مسیرهای legacy chart/file:** حذف سراسری `matplotlib`/`Pillow` و `data/outputs` تا T73 باقی است؛ worker image از مسیر pure و requirements سبک استفاده می‌کند.
+- **E2E فقط Chromium:** Firefox/WebKit و visual regression در P0 نیستند.
+- **حالت live داده/خبر:** E2E با fixture و news=off اجرا می‌شود؛ کیفیت/تأخیر منابع live به شبکه و provider وابسته است.
+- **همبستگی لاگ:** requestId و jobId در یک خط واحد نیستند (بخش ۶).
+
+## ۸. ریسک‌های باقی‌مانده
+
+از بخش ۱۱ پلن، این موارد هنوز باز هستند:
+
+| ریسک | وضعیت باقی‌مانده | کاهش فعلی |
+|---|---|---|
+| داده شبکه کند/قطعی در حالت live | باز (خارج از fixture) | timeout منبع، `DATA_UNAVAILABLE`/`UPSTREAM_TIMEOUT`، fixture mode در تست |
+| timeout نتواند process را kill کند | باز | sweeper + ignore نتیجه دیررس؛ restart container در incident |
+| single API instance | باز تا P2 | مستندسازی محدودیت؛ scale افقی API در P0/P1 انجام نمی‌شود |
+| نبود backup/CI/rate limit/API key/observability | باز تا P1 | JSON log، healthcheck، migration جدا؛ تسک‌های T60–T67 |
+| حذف legacy chart/file | باز تا T73 | worker ایزوله با requirements سبک |
+| E2E فقط Chromium | باز تا نیاز واقعی | fixture mode، DB جدا، اجرای مکرر بدون flake مشاهده‌شده |
+| secret leak در log/image | کنترل‌شده اما بدون اسکن CI | env-only، redaction، non-root/read-only؛ dependency/secret scan در P1 |
+
+## ۹. بازتولید
+
+```bash
+# پیش‌نیاز
+make env          # فقط بار اول
+make config
+# اگر COMPOSE_BUILD_NETWORK=host در infra/.env است:
+# DOCKER_BUILDKIT=0 make up
+
+# Python legacy و SaaS
+pytest -q
+pytest src/signalo/strategies -q
+pytest -q tests/saas
+python3 scripts/validate_contracts.py
+
+# Python integration با Redis واقعی
+make test-db-up
+set -a; . infra/.env; set +a
+export TEST_REDIS_URL="redis://:${REDIS_PASSWORD}@127.0.0.1:${REDIS_TEST_PORT:-56379}/15"
+pytest -q -o addopts="" -m integration tests/saas
+make test-db-down
+# make test-db-down کل project را پایین می‌آورد؛ برای ادامه:
+make up-data   # یا make up برای stack کامل
+
+# API
+npm --prefix apps/api run lint
+npm --prefix apps/api run test
+npm --prefix apps/api run test:e2e
+npm --prefix apps/api run build
+
+make test-db-up
+make migrate-test
+make test-api-auth
+make test-db-down
+make up-data   # یا make up برای stack کامل
+
+# Web و قرارداد
+make test-web
+make test-contract
+# یا معادل web:
+npm --prefix apps/web run verify
+
+# E2E (نیازمند Chromium: make e2e-install)
+make test-e2e
+
+# Full gate
+make test-all
+```
+
+هیچ password، token، cert یا مقدار کامل env در این گزارش چاپ نشده است. برای جزئیات env به [`docs/guides/SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) مراجعه کنید.
+
+## ۱۰. گام‌های بعدی
+
+ترتیب پیشنهادی P1 (طبق بخش ۹ پلن):
+
+1. **T60 — API Key:** جدول و create/list/revoke، نمایش یک‌باره secret.
+2. **T61 — Rate limit:** throttler با Redis برای login/register/forecast.
+3. **T62 — Retry/backoff + DLQ replay + retention:** جبران خطاهای گذرا و ابزار ops.
+4. **T63 — Backup/restore + operations guide:** `pg_dump`/`pg_restore` و runbook.
+5. **T64 — Retention و نگهداری DB:** حذف نتیجه/job قدیمی با حفظ ledger.
+6. **T65 — Security review:** IDOR، CSRF/CORS، cookie، header، secret، dependency audit.
+7. **T66 — CI pipeline:** اجرای gateها روی PR و branch protection.
+8. **T67 — OpenAPI:** فقط با `ENABLE_SWAGGER=true` و هم‌خوان با contracts.
+
+شروع P2 (T70–T75) فقط با شاهد واقعی طبق بخش ۱۲ پلن مجاز است: ترافیک/صف، incident، نیاز درآمدی یا بدهی فنی مستند.
+
+## ۱۱. پیوست فایل‌های کلیدی
+
+| مسیر | توضیح |
+|---|---|
+| `apps/api/src/modules/auth/` | ثبت‌نام/ورود، JWT، refresh rotation و logout |
+| `apps/api/src/modules/metering/` | سهمیه daily/monthly/concurrent/max_candles و ledger |
+| `apps/api/src/modules/jobs/` | ساخت job، outbox، consumer نتیجه، sweeperهای publish و timeout |
+| `apps/api/prisma/` | schema، migration و seed پلن‌های free/pro |
+| `apps/web/src/app/` | صفحات App Router: auth، dashboard، forecast، result، plans |
+| `apps/web/src/components/charts/` | mapper داده چارت و کامپوننت lightweight-charts |
+| `apps/web/src/lib/auth-session.ts` | refresh single-flight و access token در memory |
+| `apps/web/e2e/` | سناریوهای Playwright ثبت‌نام، forecast تا DONE و not-found |
+| `contracts/v1/` | schemaها و fixtureهای wire v1 |
+| `src/signalo/forecast_core.py` | محاسبه pure و بدون I/O |
+| `src/signalo/saas/worker.py` | حلقه worker، RUNNING/OK/ERROR، ACK و DLQ |
+| `src/signalo/saas/streams.py` | Redis Streams، claim و heartbeat |
+| `tests/saas/` | unit/contract/integration worker و قرارداد |
+| `infra/compose.yml` | stack توسعه، شبکه‌ها، worker read-only و nginx |
+| `infra/compose.e2e.yml` | overlay ایزوله E2E با project جداگانه |
+| `infra/nginx/` | TLS، routing، headerها و body limit |
+| `Makefile` | gateها، DB تست، migrate/seed و E2E |
+| `docs/guides/SAAS_LOCAL_DEV_FA.md` | راه‌اندازی و عملیات محلی |
+| `docs/plans/SAAS_LAYER_TASKS_FA.md` | دامنه، اولویت، تسک‌ها و معیار پذیرش |

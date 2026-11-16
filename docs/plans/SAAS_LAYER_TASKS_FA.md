@@ -652,13 +652,15 @@ make test-all
 
 | فاز | تسک‌ها | وضعیت |
 |---|---|---|
-| ۰ — قرارداد و worker | T00–T05 | TODO |
-| ۱ — data plane | T10 | TODO |
-| ۲ — NestJS | T20–T27 | TODO |
-| ۳ — Next.js | T40–T46 | TODO |
-| ۴ — تحویل E2E | T50–T53 | TODO |
+| ۰ — قرارداد و worker | T00–T05 | DONE |
+| ۱ — data plane | T10 | DONE |
+| ۲ — NestJS | T20–T27 | DONE |
+| ۳ — Next.js | T40–T46 | DONE |
+| ۴ — تحویل E2E | T50–T53 | DONE |
 | ۵ — انتشار | T60–T67 | TODO |
 | ۶ — بعد از MVP | T70–T75 | TODO |
+
+تاریخ پذیرش MVP (T53): **۲۰۲۶-۱۱-۱۶**. شاهدها و محدودیت‌های باقی‌مانده در [`../reports/SAAS_LAYER_REPORT_FA.md`](../reports/SAAS_LAYER_REPORT_FA.md) ثبت شده‌اند.
 
 > وضعیت جزئی هر تسک در issue/PR tracker نگه داشته می‌شود؛ این جدول فقط نمای فاز است.
 

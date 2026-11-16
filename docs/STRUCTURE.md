@@ -45,18 +45,51 @@
 | `src/signalo/finance/` | موتور مدیریت مالی شخصی (+ دانش در `config/knowledge_base/`) |
 | `src/signalo/intelligence/` | بک‌تست، ریسک، مونت‌کارلو، واک‌فوروارد، رژیم، ... |
 
-## مسیرهای بحرانی
+## لایه SaaS
+
+| مسیر | مسئولیت |
+|---|---|
+| `apps/api` | NestJS؛ auth/JWT و refresh، پلن‌ها و subscription، metering/quota، ساخت job و outbox، consumer نتیجه، sweeperهای publish و timeout |
+| `apps/web` | Next.js App Router؛ صفحات ورود/ثبت‌نام، داشبورد/usage، فرم forecast، نتیجه و چارت، پلن‌ها؛ access token فقط در memory |
+| `contracts/v1` | تنها منبع قرارداد wire بین NestJS، Python worker و Next.js؛ schemaها، fixtureهای معتبر و نامعتبر |
+| `infra/` | Compose اصلی و E2E، Dockerfileهای api/web/worker، nginx/TLS و راه‌اندازی data plane |
+| `src/signalo/saas` | worker مصرف‌کننده Redis Streams، مدل‌های Pydantic قرارداد، result builder، logging JSON، settings و healthcheck |
+| `tests/saas` | تست‌های unit، contract و integration (Redis واقعی) برای worker و قرارداد |
+
+### مسیرهای بحرانی SaaS
+
+1. **ثبت‌نام/ورود**: `apps/web` → nginx → `apps/api` (`modules/auth`) → Postgres؛ access token کوتاه‌عمر در memory و refresh token در cookie با `HttpOnly`.
+2. **ساخت job**: `POST /api/forecast` → `MeteringService.assertQuota` و insert job/ledger در یک transaction → commit → publish `JobMessage v1` در `forecast:jobs`؛ در صورت خرابی Redis، job با `published_at=NULL` می‌ماند و `JobPublisherSweeper` آن را دوباره publish می‌کند.
+3. **اجرای job**: worker با `XREADGROUP` از `forecast:jobs` می‌خواند → `RUNNING` را در `forecast:results` می‌نویسد → محاسبه pure در حافظه → `OK/ERROR` را می‌نویسد → `XACK` فقط بعد از نوشتن موفق نتیجه.
+4. **ثبت نتیجه**: consumer Nest با group جداگانه `forecast-api` از `forecast:results` می‌خواند → schema/version را validate می‌کند → `forecast_results` را upsert و job را `DONE/FAILED` می‌کند → بعد از commit موفق `XACK`؛ پیام خراب یا نسخه ناشناخته به `forecast:dlq` و سپس ACK می‌رود.
+5. **نمایش نتیجه**: `apps/web` با polling روی `GET /api/forecast/:jobId` نتیجه JSON v1 را می‌گیرد و چارت را با dynamic import و `ssr:false` از `series` می‌سازد.
+6. **انقضا**: `JobsTimeoutSweeper` jobهای `QUEUED/RUNNING` قدیمی‌تر از `FORECAST_JOB_TIMEOUT_SECONDS` را `EXPIRED` می‌کند؛ نتیجه دیررس ignore و ACK می‌شود.
+
+مرز بیرونی فقط nginx روی 80/443 است؛ Postgres، Redis، API، Web و worker هیچ published port ندارند و worker با root filesystem خواندنی اجرا می‌شود. جزئیات و شاهدها در [`reports/SAAS_LAYER_REPORT_FA.md`](reports/SAAS_LAYER_REPORT_FA.md) است.
+
+## مسیرهای بحرانی legacy
 
 1. **پیش‌بینی تکی**: `cli.run_prediction` → `core.data_pipeline.CandleCrawler` → `core.models.ForecastEngine` + `core.indi` + `core.newsSentiments` → `core.leverage` → `core.reporting`
 2. **اسکن استراتژی**: `strategies/<name>.core.Service` → `core.data_pipeline` → detector/strategy → `core.chart_artifacts` (PNG) → `data/outputs/`
 3. **بک‌تست چنداستراتژی**: `runners.fasttest_final2` → `core.strategy_registry` + `intelligence.walk_forward/monte_carlo` + `core.cost_model/ranking/robustness` → `core.result_store`
 4. **مالی**: `api.fastapi_managment` → `finance.engine.analyze_finances` → `config/knowledge_base`
 
-## وضعیت تست‌ها (تأییدشده)
+## وضعیت تست‌ها (تأییدشده T53 — ۲۰۲۶-۱۱-۱۶)
 
-- `pytest` (یعنی `tests/`): سبز (۱۸ تست سریع + ۵ تست سرتاسری سنگین)
-- `pytest src/signalo/strategies`: سبز (۲۱۶ تست؛ شامل ۶۷ تست alirezastrategy)
-- قراردادهای اعمال‌شده در استراتژی alireza: بدون جهت HTF leg ساخته نمی‌شود،
-  فیبوناچی چارت فقط وقتی HTF با leg هم‌جهت باشد، گیت directionality اکیداً
-  غالب‌بودن مسیر را می‌خواهد (نسبت > آستانه)، و انتخاب پیش‌فرض جدیدترین leg
-  هم‌جهت HTF است.
+| suite | نتیجه تأییدشده |
+|---|---|
+| `pytest -q` | ۱۹۳ passed، ۱ skip شرطی (ماژول integration بدون `TEST_REDIS_URL`) در ۸۵۱٫۵۷ ثانیه |
+| `pytest src/signalo/strategies -q` | ۲۱۶ passed در ۳۳٫۷۶ ثانیه |
+| `pytest -q tests/saas` | ۱۷۰ passed، ۱ skip شرطی در ۸۰٫۶۷ ثانیه؛ integration با Redis واقعی: ۶ passed |
+| `python3 scripts/validate_contracts.py` | ۶ schema، ۸ fixture معتبر و ۱۸ fixture نامعتبر؛ ۲۶ بررسی سبز |
+| API | lint و build سبز؛ ۱۶۷ unit test، ۱۰ e2e mock و ۵۰ e2e با Postgres/Redis واقعی |
+| Web | ۱۳۶ test در ۲۰ فایل، lint/typecheck/build standalone سبز |
+| E2E | ۴ تست Playwright (Chromium)؛ دو اجرای متوالی سبز |
+| `make test-all` | PASS؛ Python ۱۹۳ passed + ۱ skip، contract ۸۲، web ۱۳۶ در ۱۱۵۱٫۲۳ ثانیه |
+
+شمارش تست‌های collect‌شده: `pytest --collect-only -q` → ۱۹۳، `pytest src/signalo/strategies --collect-only -q` → ۲۱۶، `pytest --collect-only -q tests/saas` → ۱۷۰. جزئیات دستورها و خروجی‌ها در [`reports/SAAS_LAYER_REPORT_FA.md`](reports/SAAS_LAYER_REPORT_FA.md) ثبت شده است.
+
+قراردادهای اعمال‌شده در استراتژی alireza: بدون جهت HTF leg ساخته نمی‌شود،
+فیبوناچی چارت فقط وقتی HTF با leg هم‌جهت باشد، گیت directionality اکیداً
+غالب‌بودن مسیر را می‌خواهد (نسبت > آستانه)، و انتخاب پیش‌فرض جدیدترین leg
+هم‌جهت HTF است.
