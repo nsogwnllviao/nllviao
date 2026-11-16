@@ -148,7 +148,7 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 - **polling به‌جای SSE/WebSocket:** فرانت با backoff polling می‌کند؛ SSE در P2 (T71) است.
 - **paid display-only:** فقط پلن free فعال می‌شود و activation پلن پرداختی `501 PAYMENT_PROVIDER_NOT_CONFIGURED` می‌دهد.
 - **API key و rate limit:** در T60/T61 اضافه شدند؛ جزئیات در [`SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) بخش‌های ۲۴ و ۲۵ است.
-- **backup/retention عملیاتی:** backup/restore منطقی Postgres در T63 اضافه و واقعاً تست شد (بخش ۱۲)؛ retention دیتابیس و حذف job/result قدیمی همچنان در T64 باز است.
+- **backup/retention عملیاتی:** backup/restore منطقی Postgres در T63 و retention دیتابیس در T64 اضافه و با داده‌ی واقعی تست شدند (بخش‌های ۱۲ و ۱۳)؛ حذف کاربر/usage ledger همچنان خارج از دامنه است.
 - **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry و GitHub Actions در P1 (T65/T66/T75) هستند.
 - **رفتار timeout worker:** sweeper job را `EXPIRED` می‌کند ولی process پایتون را kill نمی‌کند؛ نتیجه دیررس ignore می‌شود.
 - **مسیرهای legacy chart/file:** حذف سراسری `matplotlib`/`Pillow` و `data/outputs` تا T73 باقی است؛ worker image از مسیر pure و requirements سبک استفاده می‌کند.
@@ -165,7 +165,7 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 | داده شبکه کند/قطعی در حالت live | باز (خارج از fixture) | timeout منبع، `DATA_UNAVAILABLE`/`UPSTREAM_TIMEOUT`، fixture mode در تست |
 | timeout نتواند process را kill کند | باز | sweeper + ignore نتیجه دیررس؛ restart container در incident |
 | single API instance | باز تا P2 | مستندسازی محدودیت؛ scale افقی API در P0/P1 انجام نمی‌شود |
-| نبود CI/observability و retention دیتابیس | باز تا P1/P2 | backup/restore در T63، rate limit در T61 و API key در T60 اضافه شدند؛ retention (T64)، CI (T66)، OpenAPI (T67) و observability سنگین (T75) بازند. |
+| نبود CI/observability | باز تا P1/P2 | backup/restore در T63، retention دیتابیس در T64، rate limit در T61 و API key در T60 اضافه شدند؛ CI (T66)، OpenAPI (T67) و observability سنگین (T75) بازند. |
 | حذف legacy chart/file | باز تا T73 | worker ایزوله با requirements سبک |
 | E2E فقط Chromium | باز تا نیاز واقعی | fixture mode، DB جدا، اجرای مکرر بدون flake مشاهده‌شده |
 | secret leak در log/image | کنترل‌شده اما بدون اسکن CI | env-only، redaction، non-root/read-only؛ dependency/secret scan در P1 |
@@ -229,7 +229,7 @@ make test-all
 2. **T61 — Rate limit:** throttler با Redis برای login/register/forecast.
 3. **T62 — Retry/backoff + DLQ replay + retention:** جبران خطاهای گذرا و ابزار ops.
 4. **T63 — Backup/restore + operations guide:** `pg_dump`/`pg_restore` و runbook — انجام شد و نتیجه در بخش ۱۲ ثبت شده است.
-5. **T64 — Retention و نگهداری DB:** حذف نتیجه/job قدیمی با حفظ ledger.
+5. **T64 — Retention و نگهداری DB:** حذف نتیجه/job قدیمی با حفظ ledger — انجام شد و نتیجه در بخش ۱۳ ثبت شده است.
 6. **T65 — Security review:** IDOR، CSRF/CORS، cookie، header، secret، dependency audit.
 7. **T66 — CI pipeline:** اجرای gateها روی PR و branch protection.
 8. **T67 — OpenAPI:** فقط با `ENABLE_SWAGGER=true` و هم‌خوان با contracts.
@@ -262,7 +262,7 @@ make test-all
 
 ## ۱۲. به‌روزرسانی P1 — T63 (۲۰۲۶-۱۱-۱۶)
 
-این بخش وضعیت بعد از T63 را ثبت می‌کند و جدول فازهای سند پلن را تغییر نمی‌دهد؛ T63 تنها بخشی از P1 است و retention دیتابیس (T64) همچنان باز است.
+این بخش وضعیت بعد از T63 را ثبت می‌کند و جدول فازهای سند پلن را تغییر نمی‌دهد؛ T63 تنها بخشی از P1 است. retention دیتابیس بعداً در T64 اضافه شد (بخش ۱۳).
 
 | مورد | نتیجه |
 |---|---|
@@ -294,3 +294,49 @@ make test-all
 - `.gitignore` و `.dockerignore` — backupها از git و از build context ایمیج‌ها حذف می‌شوند.
 
 هیچ secret، URL کامل، محتوای dump یا فایل env در این گزارش یا commit نیست. dumpهای تست بعد از ثبت نتایج پاک شده‌اند و backupها هرگز commit نمی‌شوند.
+
+## ۱۳. به‌روزرسانی P1 — T64 (۲۰۲۶-۱۱-۱۶)
+
+این بخش retention دیتابیس را ثبت می‌کند. T64 فقط jobهای terminal قدیمی را حذف می‌کند؛ backup/restore همچنان در T63 است و حذف کاربر/usage ledger در دامنه نیست.
+
+| مورد | نتیجه |
+|---|---|
+| envهای جدید | `FORECAST_RETENTION_ENABLED`, `FORECAST_RETENTION_DAYS`, `FORECAST_RETENTION_BATCH_SIZE`, `FORECAST_RETENTION_MAX_BATCHES` با بازه‌های ۱–۳۶۵۰، ۱–۵۰۰۰ و ۱–۱۰۰۰ |
+| migration | `apps/api/prisma/migrations/20261116180000_add_jobs_retention_index` — index جزئی `jobs_retention_created_at_idx` روی `(created_at) WHERE status IN ('DONE','FAILED','EXPIRED')` |
+| migration از DB خالی | PASS؛ `make reset-test-db` هر ۴ migration را روی `signalo_test` اعمال کرد و `make migrate-test` بدون pending بود |
+| `npm --prefix apps/api run prisma:validate` | PASS |
+| `npm --prefix apps/api run lint` | PASS |
+| `npm --prefix apps/api run test` | PASS؛ ۲۳ suite، ۳۱۴ test |
+| `npm --prefix apps/api run test:e2e` | PASS؛ ۱۰ test mock |
+| `npm --prefix apps/api run build` | PASS |
+| `make test-api-auth` | PASS؛ ۱۱ suite، ۷۸ test؛ شامل `jobs-retention.e2e-spec.ts` |
+| `make test-web` | PASS؛ ۲۰ فایل، ۱۳۶ test |
+| `make test-e2e` | PASS؛ ۴ test Playwright در ۲۲٫۷s؛ retention در overlay با `FORECAST_RETENTION_ENABLED=false` خاموش است |
+| `make test-all` | PASS؛ ۱۹۳ passed، ۱ skipped در ۸۰۷٫۲۴s؛ contract ۸۲ passed + ۲۶ بررسی validator؛ web ۲۰ فایل/۱۳۶ test |
+
+### رفتار تأییدشده در E2E
+
+- کاربر `t64-` با ۶ job ساخته شد: سه terminal قدیمی (۴۰ روز)، یک terminal جدید (۵ روز)، یک `QUEUED` قدیمی و یک `RUNNING` قدیمی.
+- برای job قدیمی `DONE` یک `forecast_results` و یک `usage_ledger` با `candles=500`، `costUnits=3` و `periodStart` ثابت ساخته شد.
+- `sweepOnce(now)` دقیقاً ۳ job قدیمی terminal را حذف کرد؛ `forecast_results` آن با cascade پاک شد؛ `usage_ledger` باقی ماند و `job_id=NULL` شد؛ `candles`/`costUnits`/`periodStart` دست‌نخورده بودند.
+- terminal جدید و jobهای `QUEUED`/`RUNNING` قدیمی باقی ماندند.
+- اجرای دوباره `sweepOnce(now)` مقدار ۰ برگرداند و idempotent بود.
+- `GET /api/forecast` jobهای حذف‌شده را نشان نداد و `GET /api/forecast/:id` برای job حذف‌شده `404 NOT_FOUND` داد.
+- cleanup با حذف کاربر `t64-` انجام شد؛ jobها، resultها و ledgerهای باقی‌مانده با cascade پاک شدند.
+
+### EXPLAIN و index
+
+داده‌ی representative در `signalo_test`: ۲۰٬۰۰۰ job با statusهای ترکیبی و تاریخ‌های ۱ ساعت تا ۲۰٬۰۰۰ ساعت گذشته، سپس `ANALYZE jobs`.
+
+- retention قبل از migration: `Bitmap Index Scan` روی status، `Bitmap Heap Scan` و `Sort` با top-N heapsort؛ ۱۱٬۵۶۹ ردیف اسکن و `Execution Time: 13.356 ms`.
+- retention بعد از index جزئی: `Index Scan using jobs_retention_created_at_idx` با `Index Cond: (created_at < now() - interval '30 days')` و `Execution Time: 0.362 ms`.
+- dashboard: `Index Scan using jobs_user_id_created_at_idx` برای `WHERE user_id = ... ORDER BY created_at DESC LIMIT 20` با `Execution Time: 0.114 ms`.
+- `forecast_results` PK روی `job_id` و `usage_ledger.job_id` unique index برای cascade/set-null کافی‌اند.
+
+### لاگ و خطا
+
+- اجرای موفق: `retention_sweep deletedJobs=<n> batches=<n> durationMs=<n> cutoff=<ISO>`.
+- خطای interval: `retention_sweep_failed errorName=<name> durationMs=<n>`؛ app crash نمی‌کند.
+- هیچ user ID، payload، email یا secret در log نوشته نمی‌شود.
+
+هیچ secret، داده‌ی واقعی کاربر یا env کامل در این بخش نیست.

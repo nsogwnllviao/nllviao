@@ -158,7 +158,7 @@ make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `api-keys.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-`، `t27-` و `t60-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `api-keys.e2e-spec.ts`، `rate-limit.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts`، `jobs-retry.e2e-spec.ts`، `jobs-retention.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-`، `t27-`، `t60-` و `t64-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
 
 ## ۱۵. پلن‌ها و اشتراک (T23)
 
@@ -797,7 +797,7 @@ storage از همان کلاینت مشترک `RedisService` استفاده می
 
 - rate limit جای authorization را نمی‌گیرد.
 - این محدودیت جای quota پلن را نمی‌گیرد؛ سهمیهٔ روزانه/ماهانه و هم‌زمانی در T24 (`modules/metering`) است.
-- retry/backoff، DLQ replay و retention در T62/T64 هستند و به T61 مربوط نیستند.
+- retry/backoff و DLQ replay در T62 و retention دیتابیس در T64 اضافه شدند و به T61 مربوط نیستند.
 
 ## ۲۶. Retry، DLQ و trim (T62)
 
@@ -880,7 +880,7 @@ FORECAST_RESULTS_TRIM_EVERY=100
 - `FORECAST_RESULTS_TRIM_EVERY` بین ۱ تا ۱۰۰۰۰ است.
 - در `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدارهای تست صریح ست شده‌اند.
 
-> هشدار: T62 فقط retry/backoff، DLQ replay و stream trim است. retention دیتابیس و حذف دوره‌ای jobهای قدیمی در T64 است و backup/restore در T63.
+> هشدار: T62 فقط retry/backoff، DLQ replay و stream trim است. backup/restore در T63 (بخش ۲۷) و retention دیتابیس در T64 (بخش ۲۸) اضافه شدند.
 
 ## ۲۷. Backup و restore (T63)
 
@@ -908,3 +908,18 @@ docker compose --env-file infra/.env -f infra/compose.yml exec -T postgres \
 - `scripts/db-backup.sh` و `scripts/db-restore.sh` هر دو `ENV_FILE` و `COMPOSE_FILE` را از env می‌پذیرند و secret را چاپ نمی‌کنند.
 
 هشدار: dump شامل email، password hash و API key hash است و باید محدود و ترجیحاً رمزنگاری‌شده نگهداری شود. برای deploy، rollback، queue/DLQ، retry/timeout، rotate secret، scale worker و incident checklist به [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) مراجعه کنید.
+
+## ۲۸. Retention دیتابیس (T64)
+
+`JobsRetentionSweeper` روزانه UTC 03:00 فقط jobهای `DONE`/`FAILED`/`EXPIRED` قدیمی‌تر از `FORECAST_RETENTION_DAYS` را در batch حذف می‌کند. `forecast_results` با cascade پاک می‌شود، اما `usage_ledger` می‌ماند و `job_id` آن `NULL` می‌شود. jobهای `QUEUED`/`RUNNING` حذف نمی‌شوند.
+
+```text
+FORECAST_RETENTION_ENABLED=true
+FORECAST_RETENTION_DAYS=30
+FORECAST_RETENTION_BATCH_SIZE=500
+FORECAST_RETENTION_MAX_BATCHES=20
+```
+
+- در `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدار `FORECAST_RETENTION_ENABLED=false` است تا cron در تست‌های موجود اجرا نشود.
+- هیچ endpoint عمومی برای retention وجود ندارد. سناریوی e2e `apps/api/test/jobs-retention.e2e-spec.ts` مستقیماً `sweepOnce(now)` را صدا می‌زند و حذف/cascade/`SET NULL` را با Postgres واقعی بررسی می‌کند.
+- migration `20261116180000_add_jobs_retention_index` یک index جزئی `jobs_retention_created_at_idx` برای scan مرتب retention اضافه می‌کند. جزئیات env، EXPLAIN و queryهای بررسی در [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) بخش ۱۵ است.

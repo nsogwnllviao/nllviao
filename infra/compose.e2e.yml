@@ -34,6 +34,9 @@ services:
       # E2E specs outside rate-limit.e2e-spec.ts perform several registrations;
       # leave throttling off here so those flows are not rate limited.
       THROTTLE_ENABLED: "false"
+      # Retention is exercised by jobs-retention.e2e-spec.ts directly; the
+      # scheduled job must not race the disposable E2E data.
+      FORECAST_RETENTION_ENABLED: "false"
     # No host port: browser traffic reaches the API through nginx-e2e.
 
   migrate:

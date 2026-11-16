@@ -2,7 +2,7 @@
 
 این runbook برای اپراتور stack سیگنالو است: deploy، migrate، backup/restore، بررسی صف، DLQ، retry/timeout، log، rotate secret، scale worker و چک‌لیست incident. همه دستورها از ریشه‌ی repo و روی همان hostی اجرا می‌شوند که Compose بالا است.
 
-> این سند فقط عملیات single-instance فعلی را پوشش می‌دهد. HA، autoscaling API، PITR/WAL و backup Redis خارج از دامنه‌اند (بخش ۱۵).
+> این سند فقط عملیات single-instance فعلی را پوشش می‌دهد. HA، autoscaling API، PITR/WAL و backup Redis خارج از دامنه‌اند (بخش ۱۶).
 
 ## ۱. دامنه و پیش‌فرض‌ها
 
@@ -141,7 +141,7 @@ docker compose --env-file infra/.env -f infra/compose.yml exec -T postgres \
   ```
 
   روش دقیق بستگی به ابزار و policy سازمان دارد؛ password/passphrase را در command line یا cron ننویسید.
-- retention پیشنهادی (مسئولیت host، نه این script): ۷ نسخه‌ی روزانه، ۴ نسخه‌ی هفتگی و ۱۲ نسخه‌ی ماهانه. حداقل یک نسخه باید off-host باشد. اسکریپت backupها را حذف نمی‌کند؛ retention دیتابیس (حذف job/result قدیمی) موضوع T64 است و با retention فایل backup فرق دارد.
+- retention پیشنهادی (مسئولیت host، نه این script): ۷ نسخه‌ی روزانه، ۴ نسخه‌ی هفتگی و ۱۲ نسخه‌ی ماهانه. حداقل یک نسخه باید off-host باشد. اسکریپت backupها را حذف نمی‌کند؛ retention فایل backup با retention دیتابیس (بخش ۱۵) فرق دارد.
 - فایل backup را در git نگذارید. `/backups/` و `*.dump` در `.gitignore` هستند.
 
 ## ۵. Restore
@@ -515,7 +515,86 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
   اگر از `--delete` استفاده می‌کنید، مطمئن شوید retention محلی باعث حذف نسخه‌های off-host نمی‌شود. passphrase/کلید رمزنگاری را در cron یا repo نگذارید.
 - بررسی موفقیت: exit code صفر، وجود فایل جدید و `pg_restore --list` سبز. یک restore-test دوره‌ای (مثلاً ماهانه) روی دیتابیس disposable انجام دهید.
 
-## ۱۵. خارج از scope
+## ۱۵. Retention دیتابیس (T64)
+
+`JobsRetentionSweeper` روزانه در **03:00 UTC** اجرا می‌شود و فقط jobهای terminal قدیمی را حذف می‌کند. این کار قابل undo نیست؛ قبل از تغییر env یا اجرای دستی روی داده‌ی مهم، طبق T63 backup بگیرید.
+
+### envها
+
+```text
+FORECAST_RETENTION_ENABLED=true
+FORECAST_RETENTION_DAYS=30
+FORECAST_RETENTION_BATCH_SIZE=500
+FORECAST_RETENTION_MAX_BATCHES=20
+```
+
+| کلید | پیش‌فرض | بازه |
+|---|---|---|
+| `FORECAST_RETENTION_ENABLED` | `true` | `true`/`false` |
+| `FORECAST_RETENTION_DAYS` | `30` | ۱ تا ۳۶۵۰ |
+| `FORECAST_RETENTION_BATCH_SIZE` | `500` | ۱ تا ۵۰۰۰ |
+| `FORECAST_RETENTION_MAX_BATCHES` | `20` | ۱ تا ۱۰۰۰ |
+
+### دقیقاً چه چیزی حذف/حفظ می‌شود؟
+
+- فقط jobهایی حذف می‌شوند که `status` آن‌ها `DONE`، `FAILED` یا `EXPIRED` باشد و `created_at` آن‌ها قدیمی‌تر از `now - FORECAST_RETENTION_DAYS` باشد.
+- هر اجرا حداکثر `MAX_BATCHES × BATCH_SIZE` job را در batchهای کنترل‌شده حذف می‌کند؛ batch بعدی فقط بعد از موفقیت batch قبلی انتخاب می‌شود.
+- `forecast_results` مربوط به job با FK `ON DELETE CASCADE` پاک می‌شود.
+- `usage_ledger` حذف نمی‌شود؛ `job_id` آن با `ON DELETE SET NULL` مقدار `NULL` می‌گیرد و `candles`، `cost_units` و `period_start` برای billing حفظ می‌شوند.
+- `users`، `subscriptions`، `refresh_tokens` و `api_keys` هرگز توسط این sweeper حذف نمی‌شوند.
+- jobهای `QUEUED` و `RUNNING` حتی اگر خیلی قدیمی باشند حذف نمی‌شوند؛ `JobsTimeoutSweeper` مستقل آن‌ها را `EXPIRED` می‌کند و در اجرای بعدی retention eligible می‌شوند.
+- اگر هنگام حذف، jobی به‌دلیل تغییر هم‌زمان وضعیت از شرط خارج شود، `deleteMany` آن را حذف نمی‌کند و sweep برای جلوگیری از loop متوقف می‌شود.
+
+### بررسی وضعیت
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yml exec -T postgres sh -c '
+  PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d signalo -c "
+    SELECT status, count(*) FROM jobs GROUP BY status ORDER BY status;
+    SELECT count(*) AS forecast_results FROM forecast_results;
+    SELECT count(*) AS orphan_ledger FROM usage_ledger WHERE job_id IS NULL;
+  "
+'
+```
+
+### Indexها و EXPLAIN
+
+- dashboard/list: `jobs_user_id_created_at_idx` روی `(user_id, created_at DESC)`؛ query `WHERE user_id = ... ORDER BY created_at DESC LIMIT 20` با Index Scan اجرا می‌شود.
+- retention: index ترکیبی `jobs_status_created_at_idx` روی `(status, created_at)` برای فیلتر status وجود دارد، اما برای `status IN (...) ORDER BY created_at LIMIT 500` planner ابتدا status را bitmap می‌کند و سپس sort می‌زند. migration T64 یک index جزئی `jobs_retention_created_at_idx` روی `(created_at) WHERE status IN ('DONE','FAILED','EXPIRED')` اضافه می‌کند تا scan مرتب و محدود شود.
+- `forecast_results` با PK روی `job_id` و `usage_ledger.job_id` با unique index برای cascade/set-null کافی‌اند.
+
+> در اولین deploy این migration روی یک جدول بزرگ، ساخت index جزئی می‌تواند زمان‌بر و قفل‌کننده باشد؛ آن را طبق T63 با backup قبلی و در پنجره‌ی maintenance اجرا کنید.
+
+نمونه EXPLAIN روی دیتابیس تست با ۲۰٬۰۰۰ job (داده‌ی representative، نه production):
+
+```text
+-- retention قبل از index جزئی: Bitmap Index Scan + Sort
+Limit ... rows=500 actual time=13.011..13.104
+  -> Sort ... Sort Method: top-N heapsort Memory: 95kB
+       -> Bitmap Heap Scan on jobs ... rows=11569
+            -> Bitmap Index Scan on jobs_status_next_attempt_at_idx
+
+-- retention بعد از index جزئی
+Limit ... rows=500 actual time=0.062..0.294
+  -> Index Scan using jobs_retention_created_at_idx on jobs
+       Index Cond: (created_at < (now() - '30 days'::interval))
+       Execution Time: 0.362 ms
+
+-- dashboard
+Limit ... rows=20 actual time=0.058..0.073
+  -> Index Scan using jobs_user_id_created_at_idx on jobs
+       Index Cond: (user_id = '...'::uuid)
+       Execution Time: 0.114 ms
+```
+
+### خطا و log
+
+- `sweepOnce` خطای DB را برای تست/فراخوانی مستقیم propagate می‌کند.
+- `handleInterval` خطا را catch می‌کند و app را crash نمی‌کند؛ فقط یک log امن می‌نویسد: `retention_sweep_failed errorName=<name> durationMs=<n>`.
+- اجرای موفق log زیر را می‌نویسد: `retention_sweep deletedJobs=<n> batches=<n> durationMs=<n> cutoff=<ISO>`.
+- هیچ user ID، payload، email یا secret در این logها نوشته نمی‌شود.
+
+## ۱۶. خارج از scope
 
 - HA، replica، failover و multi-region
 - autoscaling و scale افقی API (تا P2 ممنوع)
@@ -524,5 +603,4 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 - backup رمزنگاری‌شده‌ی خودکار یا upload به object storage به‌عنوان بخشی از این repo
 - certbot/renewal خودکار
 - Prometheus/Grafana/ELK/Sentry و alerting سنگین
-- retention دیتابیس و حذف job/result قدیمی (T64)
 - CI pipeline (T66) و OpenAPI (T67)

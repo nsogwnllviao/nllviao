@@ -30,6 +30,10 @@ const DEFAULT_FORECAST_RETRY_BASE_SECONDS = 5;
 const DEFAULT_FORECAST_RETRY_MAX_SECONDS = 300;
 const DEFAULT_FORECAST_RESULTS_TRIM_ENABLED = true;
 const DEFAULT_FORECAST_RESULTS_TRIM_EVERY = 100;
+const DEFAULT_FORECAST_RETENTION_ENABLED = true;
+const DEFAULT_FORECAST_RETENTION_DAYS = 30;
+const DEFAULT_FORECAST_RETENTION_BATCH_SIZE = 500;
+const DEFAULT_FORECAST_RETENTION_MAX_BATCHES = 20;
 const DEFAULT_THROTTLE_ENABLED = true;
 
 const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
@@ -64,6 +68,10 @@ export interface EnvConfig {
   FORECAST_RETRY_MAX_SECONDS: number;
   FORECAST_RESULTS_TRIM_ENABLED: boolean;
   FORECAST_RESULTS_TRIM_EVERY: number;
+  FORECAST_RETENTION_ENABLED: boolean;
+  FORECAST_RETENTION_DAYS: number;
+  FORECAST_RETENTION_BATCH_SIZE: number;
+  FORECAST_RETENTION_MAX_BATCHES: number;
   THROTTLE_ENABLED: boolean;
 }
 
@@ -505,6 +513,40 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const forecastRetentionEnabled = readStrictBoolean(
+    config,
+    'FORECAST_RETENTION_ENABLED',
+    DEFAULT_FORECAST_RETENTION_ENABLED,
+    errors,
+  );
+
+  const forecastRetentionDays = readBoundedInteger(
+    config,
+    'FORECAST_RETENTION_DAYS',
+    DEFAULT_FORECAST_RETENTION_DAYS,
+    1,
+    3650,
+    errors,
+  );
+
+  const forecastRetentionBatchSize = readBoundedInteger(
+    config,
+    'FORECAST_RETENTION_BATCH_SIZE',
+    DEFAULT_FORECAST_RETENTION_BATCH_SIZE,
+    1,
+    5000,
+    errors,
+  );
+
+  const forecastRetentionMaxBatches = readBoundedInteger(
+    config,
+    'FORECAST_RETENTION_MAX_BATCHES',
+    DEFAULT_FORECAST_RETENTION_MAX_BATCHES,
+    1,
+    1000,
+    errors,
+  );
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration: ${errors.join('; ')}`);
   }
@@ -538,6 +580,10 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     FORECAST_RETRY_MAX_SECONDS: forecastRetryMaxSeconds,
     FORECAST_RESULTS_TRIM_ENABLED: forecastResultsTrimEnabled,
     FORECAST_RESULTS_TRIM_EVERY: forecastResultsTrimEvery,
+    FORECAST_RETENTION_ENABLED: forecastRetentionEnabled,
+    FORECAST_RETENTION_DAYS: forecastRetentionDays,
+    FORECAST_RETENTION_BATCH_SIZE: forecastRetentionBatchSize,
+    FORECAST_RETENTION_MAX_BATCHES: forecastRetentionMaxBatches,
     THROTTLE_ENABLED: throttleEnabled,
   };
 }

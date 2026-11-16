@@ -41,6 +41,10 @@ describe('validateEnv', () => {
       FORECAST_RETRY_MAX_SECONDS: 300,
       FORECAST_RESULTS_TRIM_ENABLED: true,
       FORECAST_RESULTS_TRIM_EVERY: 100,
+      FORECAST_RETENTION_ENABLED: true,
+      FORECAST_RETENTION_DAYS: 30,
+      FORECAST_RETENTION_BATCH_SIZE: 500,
+      FORECAST_RETENTION_MAX_BATCHES: 20,
       THROTTLE_ENABLED: true,
     });
   });
@@ -99,6 +103,10 @@ describe('validateEnv', () => {
       FORECAST_RETRY_MAX_SECONDS: 300,
       FORECAST_RESULTS_TRIM_ENABLED: true,
       FORECAST_RESULTS_TRIM_EVERY: 100,
+      FORECAST_RETENTION_ENABLED: true,
+      FORECAST_RETENTION_DAYS: 30,
+      FORECAST_RETENTION_BATCH_SIZE: 500,
+      FORECAST_RETENTION_MAX_BATCHES: 20,
       THROTTLE_ENABLED: true,
     });
   });
@@ -486,6 +494,72 @@ describe('validateEnv', () => {
         validateEnv({ ...VALID_ENV, FORECAST_RESULTS_TRIM_EVERY: value }),
       ).toThrow(
         'FORECAST_RESULTS_TRIM_EVERY must be an integer between 1 and 10000',
+      );
+    },
+  );
+
+  it('defaults retention settings and accepts explicit values', () => {
+    expect(validateEnv({ ...VALID_ENV })).toMatchObject({
+      FORECAST_RETENTION_ENABLED: true,
+      FORECAST_RETENTION_DAYS: 30,
+      FORECAST_RETENTION_BATCH_SIZE: 500,
+      FORECAST_RETENTION_MAX_BATCHES: 20,
+    });
+
+    expect(
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_RETENTION_ENABLED: 'false',
+        FORECAST_RETENTION_DAYS: '3650',
+        FORECAST_RETENTION_BATCH_SIZE: '1',
+        FORECAST_RETENTION_MAX_BATCHES: '1000',
+      }),
+    ).toMatchObject({
+      FORECAST_RETENTION_ENABLED: false,
+      FORECAST_RETENTION_DAYS: 3650,
+      FORECAST_RETENTION_BATCH_SIZE: 1,
+      FORECAST_RETENTION_MAX_BATCHES: 1000,
+    });
+  });
+
+  it.each(['yes', '1', 'TRUE', 'enabled'])(
+    'fails for invalid FORECAST_RETENTION_ENABLED: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RETENTION_ENABLED: value }),
+      ).toThrow('FORECAST_RETENTION_ENABLED must be true or false');
+    },
+  );
+
+  it.each(['0', '3651', 'abc', '2.5'])(
+    'fails for invalid FORECAST_RETENTION_DAYS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RETENTION_DAYS: value }),
+      ).toThrow(
+        'FORECAST_RETENTION_DAYS must be an integer between 1 and 3650',
+      );
+    },
+  );
+
+  it.each(['0', '5001', 'abc', '2.5'])(
+    'fails for invalid FORECAST_RETENTION_BATCH_SIZE: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RETENTION_BATCH_SIZE: value }),
+      ).toThrow(
+        'FORECAST_RETENTION_BATCH_SIZE must be an integer between 1 and 5000',
+      );
+    },
+  );
+
+  it.each(['0', '1001', 'abc', '2.5'])(
+    'fails for invalid FORECAST_RETENTION_MAX_BATCHES: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_RETENTION_MAX_BATCHES: value }),
+      ).toThrow(
+        'FORECAST_RETENTION_MAX_BATCHES must be an integer between 1 and 1000',
       );
     },
   );
