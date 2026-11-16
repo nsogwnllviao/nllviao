@@ -1,6 +1,6 @@
 # راه‌اندازی محلی لایه SaaS — Data Plane و Web
 
-این راهنما راه‌اندازی محلی data plane، API، دیتابیس، worker و وب را پوشش می‌دهد. Web scaffold در T40 اضافه شد؛ Docker stack در T50 و nginx/SSL در T51 اضافه شدند.
+این راهنما راه‌اندازی محلی data plane، API، دیتابیس، worker و وب را پوشش می‌دهد. Web scaffold در T40 اضافه شد؛ Docker stack در T50، nginx/SSL در T51 و E2E با Playwright در T52 اضافه شدند.
 
 ## ۱. پیش‌نیاز
 
@@ -75,7 +75,7 @@ make down-clean
 
 ## ۸. دسترسی و عدم expose
 
-Postgres، Redis، API، Web و Worker هیچ published port ندارند و از بیرون قابل دسترسی نیستند. تنها ورودی بیرونی، nginx روی پورت‌های 80/443 است (بخش ۲۲). برای اجرای دستور داخل سرویس‌ها از Compose استفاده کنید:
+Postgres، Redis، API، Web و Worker هیچ published port ندارند و از بیرون قابل دسترسی نیستند. تنها ورودی بیرونی، nginx روی پورت‌های 80/443 است (بخش ۲۲). استثنای موقت، stack جداگانه‌ی E2E است که فقط `nginx-e2e` را روی 8080 بالا می‌آورد (بخش ۲۳). برای اجرای دستور داخل سرویس‌ها از Compose استفاده کنید:
 
 ```bash
 docker compose --env-file infra/.env -f infra/compose.yml exec -T postgres sh
@@ -100,7 +100,7 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. Docker stack و migrate/seed داخل Compose در T50 و nginx/SSL/routing در T51 اضافه شدند (بخش‌های ۲۱ و ۲۲). backup در T63 اضافه می‌شود.
+auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. Docker stack و migrate/seed داخل Compose در T50، nginx/SSL/routing در T51 و E2E کامل با Playwright در T52 اضافه شدند (بخش‌های ۲۱ تا ۲۳). backup در T63 اضافه می‌شود.
 
 ## ۱۲. API (T20)
 
@@ -564,3 +564,92 @@ docker compose --env-file infra/.env -f infra/compose.yml restart nginx
 ```
 
 certbot، renewal خودکار و OCSP stapling بخشی از T51 نیستند. cert واقعی و کلید آن هرگز نباید commit شوند.
+
+## ۲۳. E2E با Playwright (T52)
+
+T52 یک سناریوی واقعی مرورگر تا worker را روی یک stack موقت و disposable اجرا می‌کند: ثبت‌نام از UI، ساخت پیش‌بینی، polling تا وضعیت `انجام شد`، نمایش چارت و کارت‌های نتیجه، و بازگشت به داشبورد برای بررسی مصرف روزانه. تست‌ها فقط Chromium را پوشش می‌دهند.
+
+### پیش‌نیاز
+
+- Docker و Docker Compose v2 یا جدیدتر.
+- Node.js 22 یا جدیدتر.
+- نصب Chromium مربوط به Playwright (یک بار برای هر ماشین):
+
+```bash
+make e2e-install
+```
+
+این target فقط `npx playwright install chromium` را در `apps/web` اجرا می‌کند. browserها در cache خود Playwright خارج از repo ذخیره می‌شوند و commit نمی‌شوند. در CI/Linux ممکن است به `npx playwright install --with-deps chromium` نیاز باشد تا کتابخانه‌های سیستمی هم نصب شوند؛ این کار در T66 داخل CI انجام می‌شود.
+
+### اجرا از clean state
+
+```bash
+make test-e2e
+```
+
+`make test-e2e` این مراحل را انجام می‌دهد:
+
+1. `check-env` را اجرا می‌کند و وجود `infra/.env` را بررسی می‌کند.
+2. اجرای قبلی همان project را با `down -v --remove-orphans` پاک می‌کند.
+3. imageهای `api`، `web` و `worker` را build می‌کند.
+4. migration و seed را در سرویس یک‌بارمصرف `migrate` روی دیتابیس disposable اجرا می‌کند.
+5. فقط `postgres`، `redis`، `api`، `web`، `worker` و `nginx-e2e` را بالا می‌آورد و تا healthy شدن همه صبر می‌کند.
+6. Playwright را با `E2E_BASE_URL=http://127.0.0.1:8080` اجرا می‌کند.
+7. با `trap` روی `EXIT INT TERM` همه‌ی containerها، شبکه‌ها و volumeهای project را پاک می‌کند؛ این پاک‌سازی حتی وقتی Playwright شکست بخورد انجام می‌شود و exit code شکست mask نمی‌شود.
+
+### جداسازی از محیط توسعه
+
+- overlay در `infra/compose.e2e.yml` است و با project جداگانه‌ی `signalo-e2e` اجرا می‌شود.
+- دیتابیس `signalo_e2e` است (`POSTGRES_E2E_DB`) و volumeهای `pgdata`/`redisdata` با prefix همان project ساخته می‌شوند. بنابراین داده و volumeهای stack توسعه‌ی `signalo` هرگز mount یا حذف نمی‌شوند.
+- `signalo-e2e` بعد از پایان اجرا هیچ container، network یا volume باقی نمی‌گذارد.
+- overlay هیچ پورت مستقیمی برای API/Web/Worker/Postgres/Redis باز نمی‌کند. تنها `nginx-e2e` پورت `8080` را منتشر می‌کند.
+- سرویس `nginx` اصلی که TLS را روی 80/443 پایان می‌دهد در E2E بالا نمی‌آید. server block مربوط به E2E در `infra/nginx/conf.d/e2e.conf` فقط HTTP است و به cert یا secret نیاز ندارد.
+
+### fixture mode و عدم شبکه‌ی خارجی
+
+worker در این overlay با این تنظیمات اجرا می‌شود:
+
+```text
+FORECAST_DATA_MODE=fixture
+FORECAST_NEWS_MODE=off
+FORECAST_FIXTURE_CSV=/app/data/samples/crypto_data.csv
+FORECAST_LOG_LEVEL=INFO
+```
+
+`data/samples` به‌صورت read-only داخل worker mount می‌شود و job از فایل `crypto_data.csv` ساخته می‌شود؛ درخواست خبری هم انجام نمی‌شود. به این ترتیب runtime به شبکه‌ی خارجی وابسته نیست. `read_only: true`، `tmpfs: /tmp` و `no-new-privileges` worker هم مانند T50 حفظ شده‌اند.
+
+### تست‌ها
+
+- `apps/web/e2e/auth.spec.ts`: redirect کاربر ناشناس به `/login` و ثبت‌نام تا داشبورد/مصرف.
+- `apps/web/e2e/forecast.spec.ts`: ثبت‌نام، ساخت پیش‌بینی با مقادیر پیش‌فرض، انتظار برای `انجام شد`، بررسی headingهای قیمت/سیگنال/ریسک/سطوح/مدل‌ها/هشدارها، چارت با `role="img"`، `<details>` داده خام JSON، و progressbar مصرف روزانه؛ و بررسی حالت not found برای UUID ناشناس.
+- assertionها از role/label/text و `messages` استفاده می‌کنند؛ برای انتظار نتیجه هیچ `waitForTimeout` ثابتی وجود ندارد و خود UI polling را انجام می‌دهد. هر تست context جدا و ایمیل یکتا با timestamp/random دارد.
+
+### اجرای یک تست خاص
+
+stack را با `make test-e2e` یا دستی بالا بیاورید و بعد:
+
+```bash
+cd apps/web
+E2E_BASE_URL=http://127.0.0.1:8080 npx playwright test e2e/auth.spec.ts --headed
+```
+
+برای اجرای فقط Chromium و بدون headed، `--project=chromium` را هم می‌توانید اضافه کنید. `playwright.config.ts` در ریشه‌ی `apps/web` است و `testDir` آن `./e2e` است؛ Vitest فقط `src/**/*.test.{ts,tsx}` را اجرا می‌کند، پس specهای E2E وارد `make test-web` نمی‌شوند.
+
+### artifactها و retry
+
+- گزارش HTML: `apps/web/playwright-report`.
+- trace/video/screenshot و خروجی خام: `apps/web/test-results`.
+- `trace`، `screenshot` و `video` فقط در شکست نگه داشته می‌شوند (`retain-on-failure`/`only-on-failure`).
+- `retries=1` فقط وقتی `CI` ست باشد فعال است؛ اجرای محلی بدون retry است تا flake پنهان نشود.
+
+### تغییر پورت
+
+اگر 8080 روی میزبان اشغال است:
+
+```bash
+make test-e2e E2E_HTTP_PORT=8081
+```
+
+مقدار پیش‌فرض `E2E_HTTP_PORT` و `POSTGRES_E2E_DB` در `infra/.env.example` مستند شده است و مقدار حساسی نیست.
+
+مرحله‌ی بعد T53 است: اجرای همه‌ی gateهای P0، چک‌لیست پذیرش MVP و نوشتن گزارش نهایی.

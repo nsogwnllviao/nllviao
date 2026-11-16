@@ -2,15 +2,19 @@ COMPOSE ?= docker compose
 ENV_FILE ?= infra/.env
 COMPOSE_FILE ?= infra/compose.yml
 COMPOSE_TEST_FILE ?= infra/compose.test.yml
+E2E_PROJECT ?= signalo-e2e
+E2E_HTTP_PORT ?= 8080
 COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE)
 TEST_COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f $(COMPOSE_TEST_FILE)
+E2E_COMPOSE_CMD = E2E_HTTP_PORT=$(E2E_HTTP_PORT) $(COMPOSE) -p $(E2E_PROJECT) \
+	--env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f infra/compose.e2e.yml
 
 # Full-stack build/up lives in T50; backup and generic integration tests are
 # added later (T63). Test-DB targets below cover T21-T27.
 .PHONY: env check-env config build certs up migrate up-data down down-clean ps logs \
 	health-data test-python test-unit test-contract test-web test-all \
 	test-db-up test-db-down migrate-test reset-test-db seed-test verify-db \
-	test-api-auth
+	test-api-auth e2e-install test-e2e
 
 env:
 	./scripts/gen-env.sh
@@ -116,3 +120,33 @@ test-web:
 	test -f apps/web/.next/standalone/server.js
 
 test-all: test-python test-contract test-web
+
+# Install the Chromium build used by Playwright. Browsers live outside the repo
+# (in the Playwright cache), so they are never committed.
+e2e-install:
+	cd apps/web && npx playwright install chromium
+
+# Full UI-to-worker E2E on a disposable Compose project (T52). The project name
+# isolates Postgres/Redis volumes from the `signalo` development stack, and the
+# service list deliberately excludes the base TLS nginx on 80/443.
+#
+# The classic builder is required only when the build uses the documented
+# host-network escape hatch: Compose v5.6/buildx 0.37+ rejects
+# `build.network: host` without a `--allow=network.host` flag that Compose does
+# not expose. Normal environments keep the default BuildKit builder.
+test-e2e: check-env
+	@set -eu; \
+	cleanup() { $(E2E_COMPOSE_CMD) down -v --remove-orphans >/dev/null 2>&1 || true; }; \
+	trap cleanup EXIT INT TERM; \
+	echo "e2e: cleaning previous $(E2E_PROJECT) project"; \
+	cleanup; \
+	echo "e2e: building api, web and worker images"; \
+	buildkit=1; \
+	if [ "$${COMPOSE_BUILD_NETWORK:-}" = "host" ] || grep -q '^COMPOSE_BUILD_NETWORK=host' "$(ENV_FILE)"; then buildkit=0; fi; \
+	DOCKER_BUILDKIT=$$buildkit $(E2E_COMPOSE_CMD) build api web worker; \
+	echo "e2e: applying migrations and seed to the disposable database"; \
+	$(E2E_COMPOSE_CMD) --profile tools run --rm migrate; \
+	echo "e2e: starting postgres, redis, api, web, worker and nginx-e2e"; \
+	$(E2E_COMPOSE_CMD) up -d --wait postgres redis api web worker nginx-e2e; \
+	echo "e2e: running Playwright against http://127.0.0.1:$(E2E_HTTP_PORT)"; \
+	E2E_BASE_URL="http://127.0.0.1:$(E2E_HTTP_PORT)" npm --prefix apps/web run test:e2e
