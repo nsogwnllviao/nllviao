@@ -7,7 +7,7 @@ TEST_COMPOSE_CMD = $(COMPOSE) --env-file $(ENV_FILE) -f $(COMPOSE_FILE) -f $(COM
 
 # Full-stack build/up lives in T50; backup and generic integration tests are
 # added later (T63). Test-DB targets below cover T21-T27.
-.PHONY: env check-env config build up migrate up-data down down-clean ps logs \
+.PHONY: env check-env config build certs up migrate up-data down down-clean ps logs \
 	health-data test-python test-unit test-contract test-web test-all \
 	test-db-up test-db-down migrate-test reset-test-db seed-test verify-db \
 	test-api-auth
@@ -27,14 +27,20 @@ config: check-env
 build: check-env
 	$(COMPOSE_CMD) build
 
+# Generate a local self-signed certificate for nginx. Idempotent: existing
+# certificates are kept unless FORCE=1 is set.
+certs:
+	./scripts/dev-certs.sh
+
 # Build the API image first so the tools-profile migrate service always has
 # signalo-api:local available. The seed is idempotent, so re-running is safe.
 migrate: check-env
 	$(COMPOSE_CMD) build api
 	$(COMPOSE_CMD) --profile tools run --rm migrate
 
-# Migrate/seed first, then start the full stack and wait for every healthcheck.
-up: check-env migrate
+# Create certs, migrate/seed, then start the full stack and wait for every
+# healthcheck. `make up` works from a fresh checkout without certificates.
+up: check-env certs migrate
 	$(COMPOSE_CMD) up -d --wait
 
 # Data-plane only: useful for host-side API/web development and DB tests.

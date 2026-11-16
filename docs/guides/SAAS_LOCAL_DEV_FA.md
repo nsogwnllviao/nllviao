@@ -1,6 +1,6 @@
 # راه‌اندازی محلی لایه SaaS — Data Plane و Web
 
-این راهنما راه‌اندازی محلی data plane، API، دیتابیس، worker و وب را پوشش می‌دهد. Web scaffold در T40 اضافه شد؛ Docker stack در T50 و nginx/SSL در T51 اضافه می‌شوند.
+این راهنما راه‌اندازی محلی data plane، API، دیتابیس، worker و وب را پوشش می‌دهد. Web scaffold در T40 اضافه شد؛ Docker stack در T50 و nginx/SSL در T51 اضافه شدند.
 
 ## ۱. پیش‌نیاز
 
@@ -75,14 +75,14 @@ make down-clean
 
 ## ۸. دسترسی و عدم expose
 
-Postgres و Redis هیچ published port ندارند و از بیرون قابل دسترسی نیستند. برای اجرای دستور داخل سرویس‌ها از Compose استفاده کنید:
+Postgres، Redis، API، Web و Worker هیچ published port ندارند و از بیرون قابل دسترسی نیستند. تنها ورودی بیرونی، nginx روی پورت‌های 80/443 است (بخش ۲۲). برای اجرای دستور داخل سرویس‌ها از Compose استفاده کنید:
 
 ```bash
 docker compose --env-file infra/.env -f infra/compose.yml exec -T postgres sh
 docker compose --env-file infra/.env -f infra/compose.yml exec -T redis sh
 ```
 
-در T20/T21 برای تست‌های میزبان یک overlay جداگانه با bind محدود به `127.0.0.1` اضافه می‌شود؛ compose فعلی عمداً هیچ portی باز نمی‌کند.
+در T20/T21 برای تست‌های میزبان یک overlay جداگانه با bind محدود به `127.0.0.1` اضافه می‌شود؛ compose اصلی فقط پورت‌های 80/443 مربوط به nginx را باز می‌کند.
 
 ## ۹. دیتابیس تست
 
@@ -100,7 +100,7 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. Docker stack و migrate/seed داخل Compose در T50 اضافه شدند (بخش ۲۱). backup در T63 اضافه می‌شود.
+auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. Docker stack و migrate/seed داخل Compose در T50 و nginx/SSL/routing در T51 اضافه شدند (بخش‌های ۲۱ و ۲۲). backup در T63 اضافه می‌شود.
 
 ## ۱۲. API (T20)
 
@@ -366,7 +366,7 @@ make test-web
 
 `verify` همان `lint`، `typecheck`، `test` و `build` را به‌صورت fail-fast و با همان تنظیمات سخت‌گیرانه اجرا می‌کند. `make test-web` علاوه بر `verify`، وجود خروجی standalone در `apps/web/.next/standalone/server.js` را هم بررسی می‌کند؛ اگر build استاندارد ساخته نشده باشد، target شکست می‌خورد. `make test-all` هم شامل `test-web` است.
 
-`next build` با `output: "standalone"` اجرا می‌شود. در production هیچ rewrite فعال نیست؛ nginx در T51 مسیر `/` را به web و `/api` را به API هدایت می‌کند. Docker در T50 اضافه شد؛ nginx در T51 اضافه می‌شود.
+`next build` با `output: "standalone"` اجرا می‌شود. در production هیچ rewrite فعال نیست؛ nginx مسیر `/` را به web و `/api` را به API هدایت می‌کند. Docker در T50 و nginx/SSL در T51 اضافه شدند (بخش ۲۲).
 
 تست `apps/web/src/lib/contract-fixture.test.ts` fixture واقعی `contracts/v1/fixtures/forecast-result.valid.json` را با typeهای `ForecastResult` هم‌راستا نگه می‌دارد. این تست از `satisfies` روی شکل widened‌شده JSON استفاده می‌کند تا تغییر نام یا حذف فیلد required در `ForecastResult` باعث شکست `typecheck` شود؛ علاوه بر آن enumهای کلیدی fixture را در runtime بررسی می‌کند.
 
@@ -389,7 +389,7 @@ make test-web
 
 صفحه `/plans` در T45 پیاده شده است. این صفحه هنگام mount سه endpoint `GET /api/plans`، `GET /api/me` و `GET /api/me/usage` را موازی با `apiFetch` می‌خواند، پلن فعلی را با badge «پلن فعال» و دوره اشتراک نشان می‌دهد و مصرف فعلی را با همان `UsageMeter` داشبورد نمایش می‌دهد. فقط پلن `free` از این صفحه فعال می‌شود: `POST /api/subscriptions` با `{ "planId": "free" }` ارسال می‌شود، پاسخ subscription جایگزین وضعیت فعلی می‌شود و `/api/me/usage` دوباره خوانده می‌شود. اگر refresh مصرف خطا بدهد، پیام موفقیت حفظ می‌شود و فقط یک خطای غیرمسدودکننده نمایش داده می‌شود. پلن‌های پرداختی فقط نمایشی هستند: دکمه آن‌ها با «به‌زودی» غیرفعال است، توضیح «پرداخت در نسخه بعدی فعال می‌شود» را نشان می‌دهند و هیچ درخواست فعال‌سازی برای آن‌ها ارسال نمی‌شود.
 
-پس از T45 هیچ صفحه placeholder در MVP وب باقی نمانده است. T46 gate کیفیت فرانت را تکمیل کرد. T50 کل stack Docker را اضافه کرد. مرحله بعد T51 (nginx/SSL) و سپس T52 (E2E) است.
+پس از T45 هیچ صفحه placeholder در MVP وب باقی نمانده است. T46 gate کیفیت فرانت را تکمیل کرد. T50 کل stack Docker را اضافه کرد. T51 ورودی بیرونی nginx/SSL و routing را اضافه کرد (بخش ۲۲). مرحله بعد T52 (E2E) است.
 
 ## ۲۱. Docker و Compose (T50)
 
@@ -405,7 +405,7 @@ make up
 
 - `make build` هر سه image را می‌سازد: `signalo-api:local`، `signalo-web:local` و `signalo-worker:local`.
 - `make migrate` اول image مربوط به API را build می‌کند (چون سرویس `migrate` از همان image استفاده می‌کند) و بعد `prisma migrate deploy` و `prisma db execute --file prisma/seed.sql` را در سرویس `migrate` اجرا می‌کند.
-- `make up` ابتدا همان `make migrate` را اجرا می‌کند و سپس `api`، `web` و `worker` را بالا می‌آورد و تا healthy شدن همه صبر می‌کند. اجرای دوباره‌ی `make migrate` یا `make up` امن است؛ migrationها فقط یک بار اعمال می‌شوند و seed با `ON CONFLICT DO UPDATE` دوباره‌نویسی می‌شود، پس duplicate نمی‌سازد.
+- `make up` ابتدا `make certs` و سپس `make migrate` را اجرا می‌کند و بعد `api`، `web`، `worker` و `nginx` را بالا می‌آورد و تا healthy شدن همه صبر می‌کند. اجرای دوباره‌ی `make migrate` یا `make up` امن است؛ certهای موجود دست‌نخورده می‌مانند، migrationها فقط یک بار اعمال می‌شوند و seed با `ON CONFLICT DO UPDATE` دوباره‌نویسی می‌شود، پس duplicate نمی‌سازد.
 - `make up-data` فقط `postgres` و `redis` را بالا می‌آورد و برای توسعه‌ی host-side (اجرای API/web با hot reload روی میزبان) یا تست‌های DB است. `make up` کل stack را بالا می‌آورد و برای دمو/بررسی end-to-end استفاده می‌شود.
 
 اگر Docker daemon روی میزبان اجازه‌ی egress از bridge پیش‌فرض build را نمی‌دهد (مثلاً firewall سخت‌گیرانه)، build را با `COMPOSE_BUILD_NETWORK=host` و `DOCKER_BUILDKIT=0` اجرا کنید. این override فقط برای build است و روی شبکه‌ی runtime سرویس‌ها اثری ندارد.
@@ -425,10 +425,10 @@ make down-clean   # هشدار: volumeهای Postgres/Redis را پاک می‌�
 
 ### دسترسی شبکه و portها
 
-هیچ‌کدام از `api`، `web`، `worker`، `postgres` و `redis` هیچ published port ندارند؛ `docker compose port <service> <port>` باید خروجی خالی بدهد. دسترسی بیرونی در T51 فقط از طریق nginx اضافه می‌شود. شبکه‌ها:
+هیچ‌کدام از `api`، `web`، `worker`، `postgres` و `redis` هیچ published port ندارند؛ `docker compose port <service> <port>` باید خروجی خالی بدهد. تنها nginx پورت‌های 80/443 را منتشر می‌کند (بخش ۲۲). شبکه‌ها:
 
 - `backend-net`: `postgres`، `redis`، `worker`، `migrate` و `api`.
-- `frontend-net`: `web` و `api` (برای اینکه در T51 nginx بتواند به هر دو برسد).
+- `frontend-net`: `web`، `api` و `nginx`. nginx عمداً فقط روی این شبکه است تا به backend-net دسترسی نداشته باشد.
 - `worker` فقط روی `backend-net` است و هیچ وابستگی یا استفاده‌ای از Postgres ندارد؛ قرارداد آن با API فقط Redis Streams است.
 
 برای بررسی از داخل شبکه (بدون باز کردن port روی میزبان):
@@ -467,3 +467,100 @@ services:
 ### محیط و secretها
 
 `api`، `worker` و `migrate` env خود را از `infra/.env` می‌گیرند؛ هیچ secret به‌صورت build arg یا `ENV` داخل Dockerfile نوشته نشده است. `CONTRACTS_DIR=/app/contracts/v1` فقط در Compose برای API ست می‌شود تا مسیر schemaهای `contracts/v1` به `process.cwd()` وابسته نباشد. `make config` با `config --quiet` فقط صحت فایل را بررسی می‌کند و مقادیر secret را چاپ نمی‌کند. image API شامل `prisma/migrations`، `prisma/seed.sql` و `contracts/v1` است؛ image Web از خروجی standalone ساخته می‌شود و هیچ build-time dependency به API ندارد.
+
+## ۲۲. nginx، TLS و routing (T51)
+
+از T51 تنها ورودی بیرونی stack سرویس `nginx` روی پورت‌های `80` و `443` است. API، Web، Worker، Postgres و Redis هیچ published port ندارند و فقط از داخل شبکه‌های Compose در دسترس‌اند. nginx فقط روی `frontend-net` است و به `backend-net` وصل نیست؛ بنابراین به Postgres/Redis/Worker دسترسی شبکه‌ای ندارد.
+
+### ساخت cert محلی
+
+```bash
+make certs
+```
+
+- یک cert خودامضا با RSA 2048، اعتبار ۳۶۵ روز، `CN=localhost` و SAN شامل `DNS:localhost` و `IP:127.0.0.1` در `infra/certs/fullchain.pem` و `infra/certs/privkey.pem` می‌سازد.
+- `privkey.pem` با mode `600` و `fullchain.pem` با mode `644` ذخیره می‌شود؛ هیچ کلید یا secret چاپ نمی‌شود.
+- اگر هر دو فایل از قبل وجود داشته باشند، اسکریپت آن‌ها را overwrite نمی‌کند و با پیام امن خارج می‌شود. برای بازسازی آگاهانه از `FORCE=1 make certs` استفاده کنید.
+- `infra/certs/` در `.gitignore` است و cert هرگز commit نمی‌شود.
+- `make up` خودش `make certs` را قبل از migrate اجرا می‌کند، پس روی checkout تازه نیازی به اجرای دستی آن نیست.
+
+### بالا آوردن و آدرس‌ها
+
+```bash
+make up
+make ps
+```
+
+- `https://localhost` و `https://127.0.0.1` هر دو به Web می‌رسند (صفحه لاگین).
+- `https://localhost/healthz` پاسخ سبک nginx با متن `ok` می‌دهد و به هیچ upstream وابسته نیست.
+- `https://localhost/api/health` و `https://localhost/api/health/ready` به API می‌رسند؛ prefix `/api` حفظ می‌شود.
+- `http://localhost/...` با `301` به همان مسیر روی `https://` redirect می‌شود؛ روی HTTP هیچ upstream یا محتوای واقعی سرو نمی‌شود.
+- مرورگر برای cert خودامضا هشدار می‌دهد. برای عبور از هشدار در محیط محلی، cert را در مرورگر/سیستم trust کنید یا در صفحه هشدار «Advanced → Proceed» را بزنید. این cert فقط برای توسعه محلی است.
+
+### headerها، limit و timeout
+
+nginx روی پاسخ‌های HTTPS این headerها را با `always` اضافه می‌کند: HSTS (`max-age=31536000; includeSubDomains`)، `X-Content-Type-Options: nosniff`، `X-Frame-Options: DENY`، `Referrer-Policy: strict-origin-when-cross-origin` و `Permissions-Policy` محدود به غیرفعال‌کردن camera/microphone/geolocation. این headerها روی `/`، `/api/` و `/healthz` اعمال می‌شوند.
+
+- `client_max_body_size 64k` است؛ بدنه بزرگ‌تر از 64KB با `413` رد می‌شود.
+- timeoutهای proxy: connect ۵ ثانیه، send ۳۰ ثانیه و read ۳۰ ثانیه برای API؛ read برای Web یک ساعت است تا اتصال‌های طولانی و HMR قطع نشوند.
+- `Upgrade`/`Connection` برای WebSocket و HMR به upstream منتقل می‌شوند.
+- `server_tokens off` است و هدر `Server` نسخه nginx را افشا نمی‌کند.
+
+### بررسی‌های سریع
+
+```bash
+curl -I http://localhost/
+curl -k -I https://localhost/
+curl -k https://localhost/healthz
+curl -k https://localhost/api/health
+curl -k https://localhost/api/health/ready
+```
+
+`curl -I http://localhost/` باید `301` با `Location: https://...` بدهد. برای بررسی headerهای امنیتی روی همه مسیرها:
+
+```bash
+for path in / /api/health /healthz; do
+  echo "== $path"
+  curl -k -sSI "https://localhost$path" | grep -Ei 'strict-transport-security|x-content-type-options|x-frame-options|referrer-policy|permissions-policy'
+done
+```
+
+بررسی body limit و عدم expose:
+
+```bash
+head -c 65537 /dev/zero | curl -k -s -o /dev/null -w '%{http_code}\n' -X POST --data-binary @- https://localhost/api/health
+docker compose --env-file infra/.env -f infra/compose.yml port api 3001
+docker compose --env-file infra/.env -f infra/compose.yml port web 3000
+```
+
+انتظار: کد `413` برای بدنه بزرگ، و خروجی خالی برای port API/Web. در Compose v5 ممکن است برای portهای expose-only مقدار `:0` چاپ شود؛ معیار قطعی، خالی بودن `docker port <container>` و نبود `HostConfig.PortBindings` است. فقط nginx باید published port داشته باشد:
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yml ps --format 'table {{.Service}}\t{{.Ports}}'
+```
+
+### تغییر portها
+
+اگر 80/443 روی میزبان اشغال است، در `infra/.env` مقدارها را عوض کنید:
+
+```text
+HTTP_PORT=8080
+HTTPS_PORT=8443
+```
+
+سپس `make up` را دوباره اجرا کنید. آدرس مستقیم HTTPS با port جدید است (مثلاً `https://localhost:8443`)؛ nginx داخل کانتینر همیشه روی 80/443 گوش می‌دهد و فقط mapping میزبان عوض می‌شود. redirect HTTP طبق config به `https://$host$request_uri` (بدون port سفارشی) می‌رود؛ در این حالت مستقیماً آدرس HTTPS با port جدید را باز کنید.
+
+### cert واقعی برای production
+
+`make certs` فقط برای توسعه محلی است. برای production، cert معتبر (از CA سازمان یا ACME خارج از این stack) را با نام‌های زیر در `infra/certs` قرار دهید:
+
+- `fullchain.pem` — زنجیره کامل cert شامل leaf و intermediate
+- `privkey.pem` — کلید خصوصی متناظر با mode `600`
+
+`infra/certs` به‌صورت read-only در `/etc/nginx/certs` مانت می‌شود. بعد از جایگزینی فایل‌ها nginx را restart کنید:
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yml restart nginx
+```
+
+certbot، renewal خودکار و OCSP stapling بخشی از T51 نیستند. cert واقعی و کلید آن هرگز نباید commit شوند.
