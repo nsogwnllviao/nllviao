@@ -14,6 +14,7 @@ import pytest
 import requests
 from redis.exceptions import RedisError
 
+from signalo.paths import SAMPLE_CRYPTO_CSV
 from signalo.saas import worker as worker_module
 from signalo.saas.contracts import ContractError, parse_dlq, parse_result, to_payload
 from signalo.saas.settings import Settings
@@ -81,10 +82,7 @@ def _settings(**overrides: Any) -> Settings:
     values: dict[str, Any] = {
         "redis_url": "redis://localhost:6379/0",
         "data_mode": "fixture",
-        "fixture_csv": Path(
-            "/home/mohammad/Downloads/Telegram Desktop/signalo/"
-            "data/samples/crypto_data.csv"
-        ),
+        "fixture_csv": SAMPLE_CRYPTO_CSV,
         "news_mode": "off",
         "heartbeat_interval_seconds": 10,
     }
