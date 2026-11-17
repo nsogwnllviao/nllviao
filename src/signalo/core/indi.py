@@ -8,7 +8,11 @@ from sklearn.pipeline import make_pipeline
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 def indicators(raw):
-    df=pd.read_csv(raw) if isinstance(raw,str) else raw.copy(); c=df.close.astype(float); h=df.high.astype(float); l=df.low.astype(float); o=df.open.astype(float); v=df.volume.astype(float)
+    df=pd.read_csv(raw) if isinstance(raw,str) else raw.copy()
+    # DataFrame.attrs may contain non-scalar objects (e.g. raw_unfiltered).
+    # pandas' concat finalizer compares attrs and raises unless they are clear.
+    df.attrs={}
+    c=df.close.astype(float); h=df.high.astype(float); l=df.low.astype(float); o=df.open.astype(float); v=df.volume.astype(float)
     r=c.pct_change().fillna(0); delta=c.diff(); gain=delta.clip(lower=0).rolling(14).mean(); loss=(-delta.clip(upper=0)).rolling(14).mean(); rs=gain/(loss+1e-12)
     df["ema12"]=c.ewm(span=12,adjust=False).mean(); df["ema26"]=c.ewm(span=26,adjust=False).mean(); df["macd"]=df.ema12-df.ema26; df["macd_signal"]=df.macd.ewm(span=9,adjust=False).mean(); df["rsi14"]=100-(100/(1+rs))
     mid=c.rolling(20).mean(); sd=c.rolling(20).std(); df["bb_mid"]=mid; df["bb_upper"]=mid+2*sd; df["bb_lower"]=mid-2*sd; df["bb_width"]=(4*sd)/(mid.abs()+1e-12)

@@ -109,6 +109,18 @@ def test_load_candles_rejects_raw_and_fixture_together() -> None:
         )
 
 
+def test_indicators_tolerates_dataframe_attrs_payload() -> None:
+    from signalo.core.indi import indicators
+
+    df = _fixture_df(100)
+    df.attrs["raw_unfiltered"] = df.copy()
+
+    result = indicators(df)
+
+    assert "ema12" in result.columns
+    assert len(result) == len(df)
+
+
 def test_compute_forecast_has_legacy_keys_and_is_deterministic() -> None:
     params = ForecastParams(
         candles=300,
