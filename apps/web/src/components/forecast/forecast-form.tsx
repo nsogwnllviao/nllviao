@@ -12,6 +12,11 @@ import {
 import { useRouter } from "next/navigation";
 import { FormField } from "@/components/auth/form-field";
 import { Loading } from "@/components/ui/loading";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  LayersIcon,
+} from "@/components/ui/icons";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import type {
   CreateForecastRequest,
@@ -91,10 +96,10 @@ function getDefaultCandles(maxCandles: number): number {
 
 function getSelectClasses(hasError: boolean): string {
   const borderClasses = hasError
-    ? "border-red-500 focus-visible:border-red-600 focus-visible:ring-red-200"
-    : "border-slate-300 focus-visible:border-slate-500 focus-visible:ring-slate-200";
+    ? "border-red-400 hover:border-red-400 focus-visible:border-red-500 focus-visible:ring-red-500/15"
+    : "border-line-strong hover:border-ink/25 focus-visible:border-mint-500 focus-visible:ring-mint-500/15";
 
-  return `w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition-colors focus-visible:ring-2 ${borderClasses}`;
+  return `w-full cursor-pointer rounded-xl border bg-white/80 px-3.5 py-2.5 text-sm text-ink shadow-sm outline-none transition-colors duration-200 focus-visible:ring-4 ${borderClasses}`;
 }
 
 function getCreateForecastErrorMessage(error: unknown): string {
@@ -359,9 +364,15 @@ export function ForecastForm() {
     return (
       <div
         role="alert"
-        className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
+        className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
       >
-        <p>{usageError}</p>
+        <p className="flex items-start gap-2.5 font-medium">
+          <span
+            aria-hidden="true"
+            className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
+          />
+          {usageError}
+        </p>
         <button
           type="button"
           onClick={() => {
@@ -369,7 +380,7 @@ export function ForecastForm() {
             setUsageError(null);
             void fetchUsage();
           }}
-          className="self-start rounded-md bg-red-700 px-4 py-2 font-semibold text-white transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 sm:self-auto"
+          className="self-start rounded-xl bg-red-700 px-4 py-2 font-semibold text-white transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 sm:self-auto"
         >
           {messages.forecastUsageRetry}
         </button>
@@ -385,121 +396,159 @@ export function ForecastForm() {
     <form
       noValidate
       onSubmit={handleSubmit}
-      className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+      className="space-y-8 rounded-[2rem] border border-line bg-paper p-6 shadow-card sm:p-8"
     >
       {formError ? (
         <p
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm font-medium text-red-800"
         >
+          <span
+            aria-hidden="true"
+            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
+          />
           {formError}
         </p>
       ) : null}
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label
-            htmlFor={marketId}
-            className="block text-sm font-medium text-slate-700"
-          >
-            {messages.forecastMarket}
-          </label>
-          <select
-            id={marketId}
-            name="market"
-            value={market}
-            onChange={handleMarketChange}
-            aria-invalid={errors.market ? true : undefined}
-            aria-describedby={errors.market ? marketErrorId : undefined}
-            className={getSelectClasses(Boolean(errors.market))}
-          >
-            {MARKETS.map((value) => (
-              <option key={value} value={value}>
-                {MARKET_LABELS[value]}
-              </option>
-            ))}
-          </select>
-          {errors.market ? (
-            <p id={marketErrorId} className="text-sm text-red-700">
-              {errors.market}
-            </p>
-          ) : null}
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line pb-5">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-100 text-mint-800">
+            <LayersIcon className="h-4 w-4" />
+          </span>
+          <p className="text-sm font-bold text-ink">
+            {messages.forecastConfigTitle}
+          </p>
+          <span className="ms-auto inline-flex items-center gap-1.5 rounded-full border border-mint-200 bg-mint-50 px-3 py-1 text-[10px] font-bold text-mint-800">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-mint-500"
+            />
+            {messages.plan}: {planLabel}
+          </span>
         </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor={timeframeId}
-            className="block text-sm font-medium text-slate-700"
-          >
-            {messages.forecastTimeframe}
-          </label>
-          <select
-            id={timeframeId}
-            name="timeframe"
-            value={timeframe}
-            onChange={handleTimeframeChange}
-            aria-invalid={errors.timeframe ? true : undefined}
-            aria-describedby={errors.timeframe ? timeframeErrorId : undefined}
-            className={getSelectClasses(Boolean(errors.timeframe))}
-          >
-            {TIMEFRAMES.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-          {errors.timeframe ? (
-            <p id={timeframeErrorId} className="text-sm text-red-700">
-              {errors.timeframe}
-            </p>
-          ) : null}
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label htmlFor={marketId} className="field-label">
+              {messages.forecastMarket}
+            </label>
+            <select
+              id={marketId}
+              name="market"
+              value={market}
+              onChange={handleMarketChange}
+              aria-invalid={errors.market ? true : undefined}
+              aria-describedby={errors.market ? marketErrorId : undefined}
+              className={getSelectClasses(Boolean(errors.market))}
+            >
+              {MARKETS.map((value) => (
+                <option key={value} value={value}>
+                  {MARKET_LABELS[value]}
+                </option>
+              ))}
+            </select>
+            {errors.market ? (
+              <p
+                id={marketErrorId}
+                className="text-sm font-medium text-red-700"
+              >
+                {errors.market}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor={timeframeId} className="field-label">
+              {messages.forecastTimeframe}
+            </label>
+            <select
+              id={timeframeId}
+              name="timeframe"
+              value={timeframe}
+              onChange={handleTimeframeChange}
+              aria-invalid={errors.timeframe ? true : undefined}
+              aria-describedby={errors.timeframe ? timeframeErrorId : undefined}
+              className={getSelectClasses(Boolean(errors.timeframe))}
+            >
+              {TIMEFRAMES.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+            {errors.timeframe ? (
+              <p
+                id={timeframeErrorId}
+                className="text-sm font-medium text-red-700"
+              >
+                {errors.timeframe}
+              </p>
+            ) : null}
+          </div>
         </div>
+
+        <FormField
+          label={messages.forecastSymbol}
+          name="symbol"
+          type="text"
+          dir="ltr"
+          autoComplete="off"
+          spellCheck={false}
+          required
+          value={symbol}
+          onChange={handleSymbolChange}
+          error={errors.symbol}
+        />
       </div>
 
-      <FormField
-        label={messages.forecastSymbol}
-        name="symbol"
-        type="text"
-        dir="ltr"
-        autoComplete="off"
-        spellCheck={false}
-        required
-        value={symbol}
-        onChange={handleSymbolChange}
-        error={errors.symbol}
-      />
-
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid gap-8 border-t border-line pt-7 sm:grid-cols-2">
         <fieldset
           aria-describedby={errors.analysis ? analysisErrorId : undefined}
           aria-invalid={errors.analysis ? true : undefined}
-          className="space-y-2"
+          className="space-y-3"
         >
-          <legend className="text-sm font-medium text-slate-700">
-            {messages.forecastAnalysis}
-          </legend>
-          <div className="grid gap-2">
-            {ANALYSIS_OPTIONS.map((option) => (
-              <label
-                key={option.value}
-                className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-50 focus-within:ring-2 focus-within:ring-slate-300"
-              >
-                <input
-                  type="checkbox"
-                  name="analysis"
-                  value={option.value}
-                  checked={analysis.includes(option.value)}
-                  onChange={() => {
-                    toggleAnalysis(option.value);
-                  }}
-                  className="h-4 w-4 rounded border-slate-300 accent-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2"
-                />
-                <span>{option.label}</span>
-              </label>
-            ))}
+          <legend className="field-label">{messages.forecastAnalysis}</legend>
+          <div className="grid gap-2.5">
+            {ANALYSIS_OPTIONS.map((option) => {
+              const isSelected = analysis.includes(option.value);
+
+              return (
+                <label
+                  key={option.value}
+                  className={`relative flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition-colors duration-200 focus-within:ring-4 focus-within:ring-mint-500/15 ${
+                    isSelected
+                      ? "border-ink bg-mint-50/80 font-semibold text-ink"
+                      : "border-line bg-white/60 text-ink-soft hover:border-line-strong hover:bg-canvas/60"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    name="analysis"
+                    value={option.value}
+                    checked={isSelected}
+                    onChange={() => {
+                      toggleAnalysis(option.value);
+                    }}
+                    className="absolute start-3.5 top-1/2 z-10 h-5 w-5 -translate-y-1/2 cursor-pointer opacity-0"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors ${
+                      isSelected
+                        ? "border-ink bg-ink text-mint-300"
+                        : "border-line-strong bg-paper text-transparent"
+                    }`}
+                  >
+                    <CheckIcon className="h-3.5 w-3.5" />
+                  </span>
+                  <span>{option.label}</span>
+                </label>
+              );
+            })}
           </div>
           {errors.analysis ? (
-            <p id={analysisErrorId} className="text-sm text-red-700">
+            <p id={analysisErrorId} className="text-sm font-medium text-red-700">
               {errors.analysis}
             </p>
           ) : null}
@@ -508,63 +557,82 @@ export function ForecastForm() {
         <fieldset
           aria-describedby={errors.method ? methodErrorId : undefined}
           aria-invalid={errors.method ? true : undefined}
-          className="space-y-2"
+          className="space-y-3"
         >
-          <legend className="text-sm font-medium text-slate-700">
-            {messages.forecastMethod}
-          </legend>
-          <div className="grid gap-2">
-            {METHOD_OPTIONS.map((option) => (
-              <label
-                key={option.value}
-                className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-50 focus-within:ring-2 focus-within:ring-slate-300"
-              >
-                <input
-                  type="checkbox"
-                  name="method"
-                  value={option.value}
-                  checked={method.includes(option.value)}
-                  onChange={() => {
-                    toggleMethod(option.value);
-                  }}
-                  className="h-4 w-4 rounded border-slate-300 accent-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2"
-                />
-                <span>{option.label}</span>
-              </label>
-            ))}
+          <legend className="field-label">{messages.forecastMethod}</legend>
+          <div className="grid gap-2.5">
+            {METHOD_OPTIONS.map((option) => {
+              const isSelected = method.includes(option.value);
+
+              return (
+                <label
+                  key={option.value}
+                  className={`relative flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition-colors duration-200 focus-within:ring-4 focus-within:ring-mint-500/15 ${
+                    isSelected
+                      ? "border-ink bg-mint-50/80 font-semibold text-ink"
+                      : "border-line bg-white/60 text-ink-soft hover:border-line-strong hover:bg-canvas/60"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    name="method"
+                    value={option.value}
+                    checked={isSelected}
+                    onChange={() => {
+                      toggleMethod(option.value);
+                    }}
+                    className="absolute start-3.5 top-1/2 z-10 h-5 w-5 -translate-y-1/2 cursor-pointer opacity-0"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors ${
+                      isSelected
+                        ? "border-ink bg-ink text-mint-300"
+                        : "border-line-strong bg-paper text-transparent"
+                    }`}
+                  >
+                    <CheckIcon className="h-3.5 w-3.5" />
+                  </span>
+                  <span>{option.label}</span>
+                </label>
+              );
+            })}
           </div>
           {errors.method ? (
-            <p id={methodErrorId} className="text-sm text-red-700">
+            <p id={methodErrorId} className="text-sm font-medium text-red-700">
               {errors.method}
             </p>
           ) : null}
         </fieldset>
       </div>
 
-      <FormField
-        label={messages.forecastCandles}
-        name="candles"
-        type="number"
-        dir="ltr"
-        inputMode="numeric"
-        min={MIN_CANDLES}
-        max={usage.maxCandles}
-        step={1}
-        required
-        value={candles}
-        onChange={handleCandlesChange}
-        hint={messages.forecastPlanHint(usage.maxCandles, planLabel)}
-        error={errors.candles}
-      />
+      <div className="grid items-end gap-5 border-t border-line pt-7 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <FormField
+          label={messages.forecastCandles}
+          name="candles"
+          type="number"
+          dir="ltr"
+          inputMode="numeric"
+          min={MIN_CANDLES}
+          max={usage.maxCandles}
+          step={1}
+          required
+          value={candles}
+          onChange={handleCandlesChange}
+          hint={messages.forecastPlanHint(usage.maxCandles, planLabel)}
+          error={errors.candles}
+        />
 
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        aria-busy={isSubmitting}
-        className="w-full rounded-md bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-      >
-        {isSubmitting ? messages.forecastSubmitting : messages.forecastSubmit}
-      </button>
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          aria-busy={isSubmitting}
+          className="btn-primary w-full py-3 sm:w-auto sm:px-8"
+        >
+          {isSubmitting ? messages.forecastSubmitting : messages.forecastSubmit}
+          <ArrowLeftIcon className="h-4 w-4" />
+        </button>
+      </div>
     </form>
   );
 }

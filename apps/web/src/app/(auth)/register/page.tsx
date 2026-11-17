@@ -9,19 +9,24 @@ export const metadata: Metadata = {
 
 export default function RegisterPage() {
   return (
-    <section aria-labelledby="register-title" className="space-y-5">
-      <h1 id="register-title" className="text-2xl font-bold text-slate-900">
-        {messages.register}
-      </h1>
+    <section aria-labelledby="register-title" className="space-y-6">
+      <div className="space-y-2">
+        <h1
+          id="register-title"
+          className="text-2xl font-black tracking-tight text-ink sm:text-3xl"
+        >
+          {messages.register}
+        </h1>
+        <p className="text-sm leading-7 text-muted">
+          {messages.registerSubtitle}
+        </p>
+      </div>
 
       <RegisterForm />
 
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         {messages.haveAccount}{" "}
-        <Link
-          href="/login"
-          className="font-semibold text-blue-700 underline underline-offset-4 hover:text-blue-800"
-        >
+        <Link href="/login" className="link-quiet">
           {messages.login}
         </Link>
       </p>

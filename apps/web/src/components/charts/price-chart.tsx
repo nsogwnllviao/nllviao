@@ -13,15 +13,15 @@ import type { ForecastResult } from "@/lib/contracts";
 import { mapPriceChartData } from "./chart-data";
 
 const COLORS = {
-  up: "#16a34a",
-  down: "#dc2626",
-  ema12: "#2563eb",
-  ema26: "#d97706",
-  bbUpper: "#7c3aed",
-  bbLower: "#db2777",
-  entry: "#0f766e",
+  up: "#109c5f",
+  down: "#e05252",
+  ema12: "#0d7c4c",
+  ema26: "#d9a441",
+  bbUpper: "#4b5563",
+  bbLower: "#94a3b8",
+  entry: "#0d7c4c",
   stopLoss: "#dc2626",
-  takeProfits: ["#0891b2", "#9333ea", "#db2777"],
+  takeProfits: ["#0e7490", "#a16207", "#be123c"],
 } as const;
 
 function isFinitePrice(value: number): boolean {
@@ -71,17 +71,19 @@ export function PriceChart({ result }: { result: ForecastResult }) {
     const chart = createChart(container, {
       autoSize: true,
       layout: {
-        background: { color: "#ffffff" },
-        textColor: "#475569",
+        background: { color: "#fcfbf7" },
+        textColor: "#69726a",
+        fontFamily:
+          '"Vazirmatn Variable", Vazirmatn, Tahoma, system-ui, sans-serif',
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: "#e2e8f0" },
-        horzLines: { color: "#e2e8f0" },
+        vertLines: { color: "#e8e7dd" },
+        horzLines: { color: "#e8e7dd" },
       },
-      rightPriceScale: { borderColor: "#cbd5e1" },
+      rightPriceScale: { borderColor: "#d7d6cb" },
       timeScale: {
-        borderColor: "#cbd5e1",
+        borderColor: "#d7d6cb",
         timeVisible: true,
         secondsVisible: false,
       },
@@ -133,13 +135,15 @@ export function PriceChart({ result }: { result: ForecastResult }) {
       });
     }
 
+    chart.timeScale().fitContent();
+
     return () => {
       chart.remove();
     };
   }, [data, hasCandles, priceLines]);
 
   if (!hasCandles) {
-    return <p className="text-sm text-slate-600">{messages.forecastChartEmpty}</p>;
+    return <p className="text-sm text-muted">{messages.forecastChartEmpty}</p>;
   }
 
   const legend = [
@@ -164,27 +168,32 @@ export function PriceChart({ result }: { result: ForecastResult }) {
 
   return (
     <div className="space-y-3">
-      <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600">
+      <ul className="flex flex-wrap gap-2 text-[11px] text-muted">
         {legend
           .filter((item) => item.visible)
           .map((item) => (
-            <li key={`${item.label}-${item.color}`} className="flex items-center gap-1.5">
+            <li
+              key={`${item.label}-${item.color}`}
+              className="flex items-center gap-1.5 rounded-full border border-line bg-paper px-2.5 py-1"
+            >
               <span
                 aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-full"
+                className="h-2 w-2 rounded-full"
                 style={{ backgroundColor: item.color }}
               />
               <span>{item.label}</span>
             </li>
           ))}
       </ul>
-      <div
-        ref={containerRef}
-        dir="ltr"
-        role="img"
-        aria-label={messages.forecastChartAriaLabel}
-        className="h-72 w-full sm:h-96"
-      />
+      <div className="overflow-hidden rounded-2xl border border-line bg-paper p-1.5">
+        <div
+          ref={containerRef}
+          dir="ltr"
+          role="img"
+          aria-label={messages.forecastChartAriaLabel}
+          className="h-72 w-full sm:h-96"
+        />
+      </div>
     </div>
   );
 }

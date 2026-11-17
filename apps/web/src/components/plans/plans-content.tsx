@@ -288,19 +288,52 @@ export function PlansContent({
   }
 
   return (
-    <section aria-labelledby="plans-title" className="space-y-6">
-      <h1 id="plans-title" className="text-2xl font-bold text-slate-900">
-        {messages.plans}
-      </h1>
+    <section aria-labelledby="plans-title" className="space-y-8">
+      <div className="relative overflow-hidden rounded-[2rem] border border-line bg-paper p-6 shadow-card sm:p-8">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 hidden w-1/3 sm:block"
+        >
+          <div className="absolute -left-12 top-1/2 h-48 w-48 -translate-y-1/2 rounded-full bg-mint-200/70" />
+          <div className="absolute left-14 top-1/2 h-32 w-32 -translate-y-1/2 rounded-full border border-ink/10" />
+          <div className="absolute left-8 top-8 h-16 w-px bg-mint-500/60" />
+          <span className="absolute left-5 top-1/2 -translate-y-1/2 text-7xl font-black italic text-ink/10">
+            S
+          </span>
+        </div>
+
+        <div className="relative max-w-2xl space-y-3">
+          <p className="eyebrow">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-mint-500"
+            />
+            {messages.plansEyebrow}
+          </p>
+          <h1
+            id="plans-title"
+            className="text-3xl font-black tracking-tight text-ink sm:text-4xl"
+          >
+            {messages.plans}
+          </h1>
+          <p className="text-sm leading-8 text-muted">{messages.plansLead}</p>
+        </div>
+      </div>
 
       {isLoading ? <Loading /> : null}
 
       {!isLoading && loadError ? (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
         >
-          <p>{loadError}</p>
+          <p className="flex items-start gap-2.5 font-medium">
+            <span
+              aria-hidden="true"
+              className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
+            />
+            {loadError}
+          </p>
           <button
             type="button"
             onClick={() => {
@@ -308,7 +341,7 @@ export function PlansContent({
             }}
             disabled={isRetrying}
             aria-busy={isRetrying}
-            className="self-start rounded-md bg-red-700 px-4 py-2 font-semibold text-white transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:self-auto"
+            className="self-start rounded-xl bg-red-700 px-4 py-2 font-semibold text-white transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:self-auto"
           >
             {messages.retry}
           </button>
@@ -320,8 +353,12 @@ export function PlansContent({
           {successMessage ? (
             <p
               role="status"
-              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+              className="flex items-start gap-2.5 rounded-2xl border border-mint-200 bg-mint-50 px-4 py-3.5 text-sm font-medium text-mint-900"
             >
+              <span
+                aria-hidden="true"
+                className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-500"
+              />
               {successMessage}
             </p>
           ) : null}
@@ -329,53 +366,70 @@ export function PlansContent({
           {activationError ? (
             <p
               role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3.5 text-sm font-medium text-red-800"
             >
+              <span
+                aria-hidden="true"
+                className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
+              />
               {activationError}
             </p>
           ) : null}
 
-          <section
-            aria-labelledby="plans-usage-title"
-            className="space-y-3"
-          >
-            <h2
-              id="plans-usage-title"
-              className="text-lg font-semibold text-slate-900"
-            >
-              {messages.plansUsageTitle}
-            </h2>
+          <section aria-labelledby="plans-usage-title" className="space-y-4">
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="h-6 w-1 rounded-full bg-mint-500"
+              />
+              <h2 id="plans-usage-title" className="section-heading">
+                {messages.plansUsageTitle}
+              </h2>
+            </div>
             {usage ? (
               <UsageMeter usage={usage} />
             ) : (
-              <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+              <p className="rounded-2xl border border-line bg-paper px-4 py-3.5 text-sm text-muted">
                 {messages.plansUsageUnavailable}
               </p>
             )}
             {usageRefreshError ? (
-              <p role="alert" className="text-sm text-amber-700">
+              <p
+                role="alert"
+                className="flex items-center gap-2 text-sm font-medium text-amber-700"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                />
                 {usageRefreshError}
               </p>
             ) : null}
           </section>
 
-          <section
-            aria-labelledby="plans-list-title"
-            className="space-y-3"
-          >
-            <h2
-              id="plans-list-title"
-              className="text-lg font-semibold text-slate-900"
-            >
-              {messages.plansListTitle}
-            </h2>
+          <section aria-labelledby="plans-list-title" className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="h-6 w-1 rounded-full bg-mint-500"
+              />
+              <h2 id="plans-list-title" className="section-heading">
+                {messages.plansListTitle}
+              </h2>
+              <span
+                aria-hidden="true"
+                className="ms-auto text-2xl font-black italic text-line-strong"
+              >
+                02
+              </span>
+            </div>
 
             {plans.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-                <p className="text-sm text-slate-600">{messages.plansEmpty}</p>
+              <div className="rounded-3xl border border-dashed border-line-strong bg-paper p-10 text-center shadow-card">
+                <p className="text-sm text-muted">{messages.plansEmpty}</p>
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid items-stretch gap-4 md:grid-cols-2">
                 {plans.map((plan) => {
                   const isCurrent = subscription?.plan.id === plan.id;
 

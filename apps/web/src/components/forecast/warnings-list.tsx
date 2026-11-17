@@ -17,37 +17,51 @@ export function WarningsList({ warnings }: { warnings: ForecastWarning[] }) {
   return (
     <section
       aria-labelledby="warnings-list-title"
-      className="rounded-2xl border border-amber-200 bg-amber-50 p-5"
+      className="relative overflow-hidden rounded-3xl border border-amber-200/80 bg-amber-50/70 p-5 sm:p-6"
     >
-      <h2
-        id="warnings-list-title"
-        className="text-lg font-semibold text-amber-900"
-      >
-        {messages.forecastWarningsTitle}
-      </h2>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -end-12 -top-14 h-36 w-36 rounded-full border border-amber-200/70"
+      />
+      <div className="relative">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="grid h-8 w-8 place-items-center rounded-xl bg-amber-100 text-sm font-black text-amber-800"
+          >
+            !
+          </span>
+          <h2
+            id="warnings-list-title"
+            className="text-lg font-bold tracking-tight text-amber-950"
+          >
+            {messages.forecastWarningsTitle}
+          </h2>
+        </div>
 
-      {warnings.length > 0 ? (
-        <ul className="mt-3 space-y-2">
-          {warnings.map((warning, index) => (
-            <li
-              key={`${warning.code}-${index}`}
-              className="rounded-lg border border-amber-200 bg-white/70 px-3 py-2 text-sm text-amber-900"
-            >
-              <p>{getWarningMessage(warning.code)}</p>
-              <code
-                dir="ltr"
-                className="mt-1 block text-right text-xs text-amber-700"
+        {warnings.length > 0 ? (
+          <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
+            {warnings.map((warning, index) => (
+              <li
+                key={`${warning.code}-${index}`}
+                className="rounded-2xl border border-amber-200/80 bg-paper/80 px-3.5 py-3 text-sm text-amber-900"
               >
-                {warning.code}
-              </code>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-3 text-sm text-amber-900">
-          {messages.forecastWarningsEmpty}
-        </p>
-      )}
+                <p>{getWarningMessage(warning.code)}</p>
+                <code
+                  dir="ltr"
+                  className="mt-1 block text-right text-[10px] font-bold tracking-wide text-amber-700/80"
+                >
+                  {warning.code}
+                </code>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-sm text-amber-900">
+            {messages.forecastWarningsEmpty}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

@@ -7,6 +7,7 @@ import { PriceCard } from "@/components/forecast/price-card";
 import { RiskCard } from "@/components/forecast/risk-card";
 import { SignalCard } from "@/components/forecast/signal-card";
 import { WarningsList } from "@/components/forecast/warnings-list";
+import { ChartIcon } from "@/components/ui/icons";
 import { messages } from "@/lib/messages";
 import type { ForecastResult } from "@/lib/contracts";
 
@@ -18,7 +19,7 @@ const PriceChart = dynamic(
   {
     ssr: false,
     loading: () => (
-      <p role="status" className="text-sm text-slate-600">
+      <p role="status" className="text-sm text-muted">
         {messages.forecastChartLoading}
       </p>
     ),
@@ -39,21 +40,24 @@ export function ForecastResultView({ result }: { result: ForecastResult }) {
 
       <section
         aria-labelledby="price-chart-title"
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+        className="relative overflow-hidden rounded-3xl border border-line bg-paper p-5 shadow-card sm:p-6"
       >
-        <h2
-          id="price-chart-title"
-          className="text-lg font-semibold text-slate-900"
-        >
-          {messages.forecastChartTitle}
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id="price-chart-title"
+            className="text-lg font-bold tracking-tight text-ink"
+          >
+            {messages.forecastChartTitle}
+          </h2>
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-50 text-mint-700">
+            <ChartIcon className="h-4 w-4" />
+          </span>
+        </div>
         <div className="mt-4">
           {hasCandles ? (
             <PriceChart result={result} />
           ) : (
-            <p className="text-sm text-slate-600">
-              {messages.forecastChartEmpty}
-            </p>
+            <p className="text-sm text-muted">{messages.forecastChartEmpty}</p>
           )}
         </div>
       </section>
