@@ -50,6 +50,9 @@
 | مسیر | مسئولیت |
 |---|---|
 | `apps/api` | NestJS؛ auth/JWT و refresh، API Key و guard ترکیبی JWT/API Key، rate limit سراسری، پلن‌ها و subscription، metering/quota، ساخت job و outbox، consumer نتیجه، sweeperهای publish و timeout |
+| `apps/api/src/swagger.ts` | setup اختیاری OpenAPI با `ENABLE_SWAGGER=true`؛ `/api/docs`، `/api/docs-json` و schemeهای bearer/api-key/refresh-cookie (T67) |
+| `apps/api/src/common/swagger/` | decoratorهای مشترک `ApiAuth`، `ApiJwtAuth` و `ApiStandardErrors` برای security و envelope خطا در spec |
+| `apps/api/test/openapi.e2e-spec.ts` | تست تولید spec، security routeها، نمونه‌ها، نبود secret/internal route و drift با `contracts/v1/forecast-request.schema.json` |
 | `apps/api/src/modules/api-keys` | ساخت/فهرست/revoke کلید API؛ ذخیره فقط prefix و SHA-256 secret؛ احراز هویت با `X-API-Key` |
 | `apps/api/src/modules/rate-limit` | `ApiThrottlerGuard` سراسری، `RedisThrottlerStorage` با fail-open و سقف‌های login/register/forecast؛ tracker per-user برای احراز هویت‌شده و per-IP برای routeهای عمومی |
 | `apps/api/src/modules/auth/guards/auth.guard.ts` + `decorators/jwt-only.decorator.ts` | guard ترکیبی JWT/API Key؛ routeهای `@JwtOnly()` مثل مدیریت API key فقط با Bearer JWT قابل استفاده‌اند و `X-API-Key` در آن‌ها `403` می‌گیرد |
@@ -79,6 +82,7 @@
 9. **Retry/DLQ/trim**: `JobPublisherSweeper` فقط retryهای due (`nextAttemptAt`) را publish می‌کند؛ `retry-policy.ts` سقف و backoff را تعیین می‌کند. `apps/api/scripts/requeue-dlq.ts` با dry-run/apply ورودی‌های معتبر `job.v1` را از DLQ به `forecast:jobs` برمی‌گرداند. `ResultsStreamTrimmer` بعد از ACK و فقط در نبود pending، `forecast:results` را با `XTRIM MINID` trim می‌کند؛ `forecast:jobs` از API trim نمی‌شود.
 10. **Backup/Restore**: `scripts/db-backup.sh` با `docker compose exec -T postgres pg_dump -Fc` فقط دیتابیس Postgres را در `backups/` (یا `BACKUP_DIR`) با mode `600` می‌نویسد و با `pg_restore --list` اعتبارسنجی می‌کند. `scripts/db-restore.sh` dump را از stdin به `pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error` می‌دهد، برای دیتابیس اصلی `RESTORE_PRIMARY=1` و توقف `api`/`worker` را الزام می‌کند و در پایان `SELECT 1` می‌زند. Redis، `.env` و cert جزو backup نیستند؛ retention دیتابیس در T64 اضافه شد.
 11. **Retention دیتابیس**: `JobsRetentionSweeper` روزانه UTC 03:00 و با `FORECAST_RETENTION_ENABLED=true` اجرا می‌شود. فقط jobهای `DONE`/`FAILED`/`EXPIRED` قدیمی‌تر از `FORECAST_RETENTION_DAYS` در batchهای `FORECAST_RETENTION_BATCH_SIZE` و حداکثر `FORECAST_RETENTION_MAX_BATCHES` حذف می‌شوند. `forecast_results` با FK cascade پاک می‌شود، اما `usage_ledger` می‌ماند و `job_id=NULL` می‌شود. jobهای `QUEUED`/`RUNNING` هرگز حذف نمی‌شوند؛ index جزئی `jobs_retention_created_at_idx` برای scan مرتب retention اضافه شده است.
+12. **OpenAPI**: `main.ts` فقط وقتی `ENABLE_SWAGGER=true` است `setupSwagger(app)` را صدا می‌زند؛ `createDocument` از DTO/controllerها ساخته می‌شود و `/api/docs` و `/api/docs-json` را ثبت می‌کند. این routeها خارج از guardهای Nest و در حالت فعال عمومی‌اند؛ پیش‌فرض false است.
 
 مرز بیرونی فقط nginx روی 80/443 است؛ Postgres، Redis، API، Web و worker هیچ published port ندارند و worker با root filesystem خواندنی اجرا می‌شود. جزئیات و شاهدها در [`reports/SAAS_LAYER_REPORT_FA.md`](reports/SAAS_LAYER_REPORT_FA.md) و گزارش امنیتی T65 در [`reports/SAAS_SECURITY_REVIEW_FA.md`](reports/SAAS_SECURITY_REVIEW_FA.md) است.
 
@@ -89,7 +93,7 @@
 3. **بک‌تست چنداستراتژی**: `runners.fasttest_final2` → `core.strategy_registry` + `intelligence.walk_forward/monte_carlo` + `core.cost_model/ranking/robustness` → `core.result_store`
 4. **مالی**: `api.fastapi_managment` → `finance.engine.analyze_finances` → `config/knowledge_base`
 
-## وضعیت تست‌ها (آخرین تأیید: T65 — ۲۰۲۶-۱۱-۱۷)
+## وضعیت تست‌ها (آخرین تأیید: T67 — ۲۰۲۶-۱۱-۱۷)
 
 | suite | نتیجه تأییدشده |
 |---|---|
@@ -97,7 +101,7 @@
 | `pytest src/signalo/strategies -q` | ۲۱۶ passed (T53؛ در T65 تغییری در Python نداشتیم) |
 | `pytest -q tests/saas` | ۱۷۰ passed، ۱ skip شرطی؛ integration با Redis واقعی: ۶ passed (T53) |
 | `python3 scripts/validate_contracts.py` | ۶ schema، ۸ fixture معتبر و ۱۸ fixture نامعتبر؛ ۲۶ بررسی سبز |
-| API | lint و build سبز؛ ۳۱۵ unit test، ۱۰ e2e mock و ۸۴ e2e با Postgres/Redis واقعی (T65) |
+| API | lint و build سبز؛ ۳۲۱ unit test و ۲۵ e2e mock (۱۱ app + ۱۴ openapi) در T67؛ ۸۴ e2e با Postgres/Redis واقعی (T67، بدون تغییر نسبت به T65) |
 | Web | ۱۳۶ test در ۲۰ فایل، lint/typecheck/build standalone سبز |
 | E2E | ۴ تست Playwright (Chromium) در ۲۱.۵ ثانیه؛ cleanup کامل |
 | `make test-all` | PASS (exit 0)؛ Python ۱۹۳ passed + ۱ skip، contract ۸۲ + ۲۶ validator، web ۱۳۶ |

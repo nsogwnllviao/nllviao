@@ -149,7 +149,8 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 - **paid display-only:** فقط پلن free فعال می‌شود و activation پلن پرداختی `501 PAYMENT_PROVIDER_NOT_CONFIGURED` می‌دهد.
 - **API key و rate limit:** در T60/T61 اضافه شدند؛ جزئیات در [`SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) بخش‌های ۲۴ و ۲۵ است.
 - **backup/retention عملیاتی:** backup/restore منطقی Postgres در T63 و retention دیتابیس در T64 اضافه و با داده‌ی واقعی تست شدند (بخش‌های ۱۲ و ۱۳)؛ حذف کاربر/usage ledger همچنان خارج از دامنه است.
-- **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry و GitHub Actions در P1/P2 (T66/T75) هستند؛ security review در T65 انجام شد.
+- **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry (T75) باز است. workflow CI در T66 آماده شده اما اجرای GitHub و branch protection بدون remote تأیید نشده است. OpenAPI در T67 اضافه شد و پیش‌فرض خاموش است.
+- **OpenAPI اختیاری:** docs فقط با `ENABLE_SWAGGER=true` روی `/api/docs` و `/api/docs-json` سرو می‌شود و در حالت فعال عمومی است (بدون guard)؛ راهنما: [`SAAS_API_FA.md`](../guides/SAAS_API_FA.md).
 - **رفتار timeout worker:** sweeper job را `EXPIRED` می‌کند ولی process پایتون را kill نمی‌کند؛ نتیجه دیررس ignore می‌شود.
 - **مسیرهای legacy chart/file:** حذف سراسری `matplotlib`/`Pillow` و `data/outputs` تا T73 باقی است؛ worker image از مسیر pure و requirements سبک استفاده می‌کند.
 - **E2E فقط Chromium:** Firefox/WebKit و visual regression در P0 نیستند.
@@ -165,7 +166,7 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 | داده شبکه کند/قطعی در حالت live | باز (خارج از fixture) | timeout منبع، `DATA_UNAVAILABLE`/`UPSTREAM_TIMEOUT`، fixture mode در تست |
 | timeout نتواند process را kill کند | باز | sweeper + ignore نتیجه دیررس؛ restart container در incident |
 | single API instance | باز تا P2 | مستندسازی محدودیت؛ scale افقی API در P0/P1 انجام نمی‌شود |
-| نبود CI/observability | CI آماده، observability باز تا P2 | backup/restore در T63، retention دیتابیس در T64، rate limit در T61 و API key در T60 اضافه شدند؛ T65 (security review) انجام شد و صفر High/Critical باز دارد؛ T66 workflow را آماده کرد اما اجرای GitHub و branch protection بدون remote تأیید نشده است (بخش ۱۵)؛ OpenAPI (T67) و observability سنگین (T75) بازند. |
+| نبود CI/observability | CI آماده، observability باز تا P2 | backup/restore در T63، retention دیتابیس در T64، rate limit در T61، API key در T60 و OpenAPI در T67 اضافه شدند؛ T65 (security review) انجام شد و صفر High/Critical باز دارد؛ T66 workflow را آماده کرد اما اجرای GitHub و branch protection بدون remote تأیید نشده است (بخش ۱۵)؛ observability سنگین (T75) باز است. |
 | حذف legacy chart/file | باز تا T73 | worker ایزوله با requirements سبک |
 | E2E فقط Chromium | باز تا نیاز واقعی | fixture mode، DB جدا، اجرای مکرر بدون flake مشاهده‌شده |
 | secret leak در log/image | کنترل‌شده؛ T65 تأیید کرد | env-only، redaction، non-root/read-only، اسکن history/image و log؛ secret scan خودکار در workflow T66 آماده شده است (اجرای GitHub تأیید نشده). |
@@ -232,7 +233,7 @@ make test-all
 5. **T64 — Retention و نگهداری DB:** حذف نتیجه/job قدیمی با حفظ ledger — انجام شد و نتیجه در بخش ۱۳ ثبت شده است.
 6. **T65 — Security review:** IDOR، CSRF/CORS، cookie، header، secret، dependency audit — انجام شد؛ گزارش: [`SAAS_SECURITY_REVIEW_FA.md`](SAAS_SECURITY_REVIEW_FA.md).
 7. **T66 — CI pipeline:** workflow و gateها **آماده** شدند؛ اجرای واقعی PR و branch protection بدون remote تأیید نشده است (Prepared / External verification blocked؛ بخش ۱۵).
-8. **T67 — OpenAPI:** فقط با `ENABLE_SWAGGER=true` و هم‌خوان با contracts.
+8. **T67 — OpenAPI:** انجام شد؛ docs فقط با `ENABLE_SWAGGER=true` فعال می‌شود و drift با contracts در تست e2e پوشش داده شده است (بخش ۱۶).
 
 شروع P2 (T70–T75) فقط با شاهد واقعی طبق بخش ۱۲ پلن مجاز است: ترافیک/صف، incident، نیاز درآمدی یا بدهی فنی مستند.
 
@@ -243,6 +244,8 @@ make test-all
 | `apps/api/src/modules/auth/` | ثبت‌نام/ورود، JWT، refresh rotation و logout |
 | `apps/api/src/modules/metering/` | سهمیه daily/monthly/concurrent/max_candles و ledger |
 | `apps/api/src/modules/jobs/` | ساخت job، outbox، consumer نتیجه، sweeperهای publish و timeout |
+| `apps/api/src/swagger.ts` + `src/common/swagger/` | setup اختیاری OpenAPI، decoratorهای auth/error و schemeهای T67 |
+| `apps/api/test/openapi.e2e-spec.ts` | تست spec، security routeها و drift با `contracts/v1` |
 | `apps/api/prisma/` | schema، migration و seed پلن‌های free/pro |
 | `apps/web/src/app/` | صفحات App Router: auth، dashboard، forecast، result، plans |
 | `apps/web/src/components/charts/` | mapper داده چارت و کامپوننت lightweight-charts |
@@ -260,6 +263,7 @@ make test-all
 | `docs/guides/SAAS_CI_FA.md` | راهنمای CI، cache/artifact، secret scan، branch protection و محدودیت remote |
 | `Makefile` | gateها، DB تست، migrate/seed و E2E |
 | `docs/guides/SAAS_LOCAL_DEV_FA.md` | راه‌اندازی و عملیات محلی |
+| `docs/guides/SAAS_API_FA.md` | راهنمای مصرف‌کننده API، OpenAPI و auth schemeها |
 | `docs/plans/SAAS_LAYER_TASKS_FA.md` | دامنه، اولویت، تسک‌ها و معیار پذیرش |
 
 ## ۱۲. به‌روزرسانی P1 — T63 (۲۰۲۶-۱۱-۱۶)
@@ -345,7 +349,7 @@ make test-all
 
 ## ۱۴. به‌روزرسانی P1 — T65 (۲۰۲۶-۱۱-۱۷)
 
-T65 (Security review) انجام شد و گزارش کامل با شواهد در [`SAAS_SECURITY_REVIEW_FA.md`](SAAS_SECURITY_REVIEW_FA.md) است. نتیجه‌ی پذیرش: **هیچ یافته‌ی Critical/High باز وجود ندارد**؛ دو High، یک Medium و یک Low اصلاح شدند و ریسک‌های Medium/Low باقی‌مانده با owner/target ثبت شده‌اند. T66 (CI) و T67 (OpenAPI) همچنان باز هستند، بنابراین P1 کامل نشده است.
+T65 (Security review) انجام شد و گزارش کامل با شواهد در [`SAAS_SECURITY_REVIEW_FA.md`](SAAS_SECURITY_REVIEW_FA.md) است. نتیجه‌ی پذیرش: **هیچ یافته‌ی Critical/High باز وجود ندارد**؛ دو High، یک Medium و یک Low اصلاح شدند و ریسک‌های Medium/Low باقی‌مانده با owner/target ثبت شده‌اند. در زمان T65، T66 (CI) و T67 (OpenAPI) باز بودند. T67 بعداً انجام شد (بخش ۱۶)، اما T66 همچنان در حالت Prepared / External verification blocked است؛ بنابراین P1 هنوز کامل نیست.
 
 | مورد | نتیجه |
 |---|---|
@@ -481,3 +485,78 @@ cacheها: pip بر اساس دو فایل requirements، npm بر اساس lock
 - Playwright فقط Chromium را پوشش می‌دهد.
 - `pip-audit` به‌دلیل نبود lock/pin در requirements، gate نیست و اجرا نشد (P2).
 - exact toolchain runner (Python 3.12/Node 22) در محیط محلی اجرا نشد؛ فقط pin شدن آن در workflow تأیید شد.
+
+## ۱۶. به‌روزرسانی P1 — T67 (۲۰۲۶-۱۱-۱۷)
+
+**وضعیت: Done (محلی).** OpenAPI/Swagger به‌صورت opt-in اضافه شد و هیچ رفتار API، contract v1، auth، rate limit یا صفحه‌ی Web تغییر نکرد.
+
+### چه چیزی اضافه شد
+
+- dependency دقیق `@nestjs/swagger@11.4.6` در `apps/api/package.json` و `package-lock.json`؛ `swagger-ui-dist@5.32.8` به‌صورت transitive آمد و جداگانه نصب نشد. چون نسخه‌ی 11.4.6 وابسته به `js-yaml@5.2.1` آسیب‌پذیر است، override محدود `@nestjs/swagger -> js-yaml@5.4.1` اضافه شد؛ `npm audit --omit=dev --audit-level=high` بعد از آن ۰ vulnerability داد.
+- `apps/api/src/swagger.ts`: `DocumentBuilder` با title/version/server و سه scheme: `bearer`، `api-key` (`X-API-Key`) و `refresh-cookie` (cookie `signalo_refresh`).
+- `ENABLE_SWAGGER` در `EnvConfig`/`validateEnv` با strict boolean و پیش‌فرض `false`؛ فقط `true` فعال می‌کند. `infra/.env.example` و `setup-env.ts`/`setup-auth-env.ts` صریحاً false دارند.
+- `main.ts` بعد از `configureApp(app)` فقط در صورت true بودن flag، `setupSwagger(app)` را صدا می‌زند.
+- `apps/api/src/common/swagger/`: `ApiAuth` (bearer + api-key)، `ApiJwtAuth` (فقط bearer) و `ApiStandardErrors`/`ApiErrorResponse` با نمونه‌های envelope.
+- `@ApiProperty`/`@ApiPropertyOptional` روی DTOهای auth، forecast/list، subscription و API key؛ enum/min/max/pattern/default/exampleها با contract هم‌خوان‌اند.
+- `@ApiTags`/`@ApiOperation`/`@ApiBody`/`@ApiParam`/`@ApiQuery` و response exampleها در auth، me، plans، subscriptions، usage، forecast، api-keys و health.
+- `apps/api/test/openapi.e2e-spec.ts` با ۱۴ تست هدفمند: تولید spec، HTML UI، security schemeها، مسیرها، security هر route، مثال‌ها، نبود secret/config و drift با contract.
+- `apps/api/test/app.e2e-spec.ts` تست 404 بودن `/api/docs` و `/api/docs-json` در حالت خاموش؛ `jest-e2e.json` هر دو فایل را اجرا می‌کند.
+- مستندات: [`SAAS_API_FA.md`](../guides/SAAS_API_FA.md)، بخش OpenAPI در [`SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) و [`SAAS_OPERATIONS_FA.md`](../guides/SAAS_OPERATIONS_FA.md)، لینک در [`docs/README.md`](../README.md) و `README.md`، و به‌روزرسانی [`STRUCTURE.md`](../STRUCTURE.md).
+
+### رفتار و امنیت
+
+| مورد | نتیجه |
+|---|---|
+| `ENABLE_SWAGGER=false` | هیچ route docs ثبت نمی‌شود؛ `/api/docs` و `/api/docs-json` هر دو `404` با envelope `NOT_FOUND` |
+| `ENABLE_SWAGGER=true` | `/api/docs` → `200 text/html` و `/api/docs-json` → `200 application/json` با title `Signalo API` و version `1.0.0` |
+| auth schemeها | `bearer` (http/bearer/JWT)، `api-key` (header `X-API-Key`) و `refresh-cookie` (cookie `signalo_refresh`) |
+| routeهای کاربر | `/api/me`، `/api/me/usage`، `/api/subscriptions` و `/api/forecast` هر دو bearer و api-key را نشان می‌دهند |
+| API key management | `/api/api-keys` و `/api/api-keys/{id}` فقط `bearer` دارند و `api-key` در spec آن‌ها نیست |
+| routeهای عمومی | `auth/register`، `auth/login`، `plans` و `health` هیچ security requirement ندارند |
+| refresh/logout | فقط scheme `refresh-cookie` دارند، بدون bearer |
+| route داخلی/test-only | هیچ‌کدام در spec نیستند؛ تست مسیرهای `test-only` و `/docs` را رد می‌کند |
+| secret/config | spec شامل `JWT_ACCESS_SECRET`، `DATABASE_URL`، `REDIS_URL` یا کلید کامل `sgk_...` نیست؛ مثال API key فقط placeholder دارد |
+
+هشدار: `SwaggerModule` خارج از guardهای Nest سرو می‌شود؛ در حالت فعال، docs عمومی است. این محدودیت در راهنمای API و operations ثبت شده است.
+
+### drift با contract
+
+`apps/api/test/openapi.e2e-spec.ts` فایل `contracts/v1/forecast-request.schema.json` را می‌خواند و component واقعی forecast request را (بدون وابستگی به نام ثابت) پیدا می‌کند. این موارد مقایسه می‌شوند:
+
+- `required`های سطح بالا (بدون `session`)؛
+- enumهای `market`، `timeframe`، `analysis`، `method` و `session`؛
+- `minItems`/`maxItems`/`uniqueItems` آرایه‌های analysis و method؛
+- `minLength`/`maxLength`/`pattern` نماد؛
+- `type=integer`، `minimum=100` و `maximum=5000` برای `candles`؛
+- `default=utc` و optional بودن session.
+
+نتیجه: **PASS**؛ هیچ drift بین DTO/OpenAPI و contract v1 وجود ندارد. این تست بخشی از `npm --prefix apps/api run test:e2e` است و در CI (T66) هم از همین مسیر اجرا می‌شود.
+
+### gateهای اجراشده
+
+| دستور | نتیجه | جزئیات |
+|---|---|---|
+| `DATABASE_URL=... npm --prefix apps/api run prisma:validate` | PASS | schema معتبر؛ مقدار DATABASE_URL ساختگی بود |
+| `npm --prefix apps/api run lint` | PASS | بدون warning |
+| `npm --prefix apps/api run test` | PASS | ۲۳ suite، ۳۲۱ test |
+| `npm --prefix apps/api run test:e2e` | PASS | ۲ suite، ۲۵ test (۱۱ app + ۱۴ openapi) |
+| `npm --prefix apps/api run build` | PASS | Nest build |
+| `make test-db-up && make reset-test-db && make migrate-test && make test-api-auth` | PASS | ۴ migration، seed idempotent، ۱۲ suite و ۸۴ test با Postgres/Redis واقعی |
+| `make test-db-down` | PASS | container/network تست پاک شد |
+| `make test-web` | PASS | lint/typecheck/test/build standalone |
+| `make test-contract` | PASS | ۶ schema، ۸ valid، ۱۸ invalid، ۲۶ بررسی |
+| `npm --prefix apps/api audit --omit=dev --audit-level=high` | PASS | ۰ vulnerability؛ `js-yaml` آسیب‌پذیر با override محدود به 5.4.1 پین شد |
+
+### وضعیت P1
+
+T67 تکمیل شد، اما **P1 هنوز کامل نیست**: T66 فقط در وضعیت Prepared / External verification blocked است و اجرای واقعی GitHub Actions و branch protection بدون remote تأیید نشده است. بنابراین علامت P1 تا بسته شدن T66 «کامل» نیست.
+
+### محدودیت‌های باقی‌مانده T67
+
+- docs در حالت فعال عمومی است و guard ندارد؛ محدودسازی شبکه/nginx مسئولیت اپراتور است.
+- Swagger UI سفارشی سنگین، theme، CSP جداگانه و SDK/codegen خارج از دامنه‌اند.
+- spec از DTOها تولید می‌شود؛ propertyهای جدید باید decorator صریح داشته باشند (plugin خودکار استفاده نشد).
+- drift test فقط forecast request را با contract مقایسه می‌کند؛ schemaهای response نتیجه از طریق contract validator جداگانه پوشش داده می‌شوند.
+- هیچ snapshot کامل spec نگه‌داری نمی‌شود تا تغییرات آینده به‌صورت هدفمند بررسی شوند.
+
+هیچ token، API key، cookie، password یا مقدار کامل env در این گزارش، spec، مثال‌ها یا commit نیست.

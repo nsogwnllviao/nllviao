@@ -46,6 +46,7 @@ describe('validateEnv', () => {
       FORECAST_RETENTION_BATCH_SIZE: 500,
       FORECAST_RETENTION_MAX_BATCHES: 20,
       THROTTLE_ENABLED: true,
+      ENABLE_SWAGGER: false,
     });
   });
 
@@ -72,6 +73,7 @@ describe('validateEnv', () => {
       FORECAST_RESULTS_BLOCK_MS: '250',
       FORECAST_RESULTS_CLAIM_IDLE_MS: '0',
       FORECAST_MAX_RESULT_BYTES: '2048',
+      ENABLE_SWAGGER: 'true',
     });
 
     expect(result).toEqual({
@@ -108,6 +110,7 @@ describe('validateEnv', () => {
       FORECAST_RETENTION_BATCH_SIZE: 500,
       FORECAST_RETENTION_MAX_BATCHES: 20,
       THROTTLE_ENABLED: true,
+      ENABLE_SWAGGER: true,
     });
   });
 
@@ -577,6 +580,25 @@ describe('validateEnv', () => {
       expect(() =>
         validateEnv({ ...VALID_ENV, THROTTLE_ENABLED: value }),
       ).toThrow('THROTTLE_ENABLED must be true or false');
+    },
+  );
+
+  it('defaults ENABLE_SWAGGER to false and accepts explicit true', () => {
+    expect(validateEnv({ ...VALID_ENV }).ENABLE_SWAGGER).toBe(false);
+    expect(
+      validateEnv({ ...VALID_ENV, ENABLE_SWAGGER: 'true' }).ENABLE_SWAGGER,
+    ).toBe(true);
+    expect(
+      validateEnv({ ...VALID_ENV, ENABLE_SWAGGER: 'false' }).ENABLE_SWAGGER,
+    ).toBe(false);
+  });
+
+  it.each(['yes', '1', 'TRUE', 'enabled', 'on'])(
+    'fails for invalid ENABLE_SWAGGER: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, ENABLE_SWAGGER: value }),
+      ).toThrow('ENABLE_SWAGGER must be true or false');
     },
   );
 

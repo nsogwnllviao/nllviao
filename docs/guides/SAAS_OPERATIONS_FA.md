@@ -2,7 +2,7 @@
 
 این runbook برای اپراتور stack سیگنالو است: deploy، migrate، backup/restore، بررسی صف، DLQ، retry/timeout، log، rotate secret، scale worker و چک‌لیست incident. همه دستورها از ریشه‌ی repo و روی همان hostی اجرا می‌شوند که Compose بالا است.
 
-> این سند فقط عملیات single-instance فعلی را پوشش می‌دهد. HA، autoscaling API، PITR/WAL و backup Redis خارج از دامنه‌اند (بخش ۱۸).
+> این سند فقط عملیات single-instance فعلی را پوشش می‌دهد. HA، autoscaling API، PITR/WAL و backup Redis خارج از دامنه‌اند (بخش ۱۹).
 
 ## ۱. دامنه و پیش‌فرض‌ها
 
@@ -680,7 +680,32 @@ npm --prefix apps/api audit --omit=dev --audit-level=high
 npm --prefix apps/web audit --omit=dev --audit-level=high
 ```
 
-## ۱۸. خارج از scope
+## ۱۸. OpenAPI/Swagger (T67)
+
+OpenAPI در production پیش‌فرض **خاموش** است (`ENABLE_SWAGGER=false` در `infra/.env.example`). برای فعال‌سازی فقط در محیط قابل‌اعتماد یا برای onboarding مصرف‌کننده:
+
+```bash
+# در infra/.env
+ENABLE_SWAGGER=true
+
+docker compose --env-file infra/.env -f infra/compose.yml up -d --force-recreate api
+curl -k -fsS https://localhost/api/docs-json > /dev/null
+curl -k -fsS https://localhost/api/docs > /dev/null
+```
+
+برای غیرفعال کردن، مقدار را `false` کنید و دوباره API را recreate کنید؛ سپس هر دو مسیر باید `404` بدهند:
+
+```bash
+curl -k -o /dev/null -s -w '%{http_code}\n' https://localhost/api/docs
+curl -k -o /dev/null -s -w '%{http_code}\n' https://localhost/api/docs-json
+```
+
+- **هشدار:** routeهای docs با `SwaggerModule` خارج از guardهای Nest سرو می‌شوند. در حالت فعال، UI و JSON **عمومی** هستند و به JWT/API Key نیاز ندارند. این را در production فقط با تصمیم صریح فعال کنید و در صورت امکان دسترسی را در nginx یا شبکه محدود کنید.
+- OpenAPI از DTOها/controllerها تولید می‌شود و `contracts/v1` منبع حقیقت است؛ تست drift در `npm --prefix apps/api run test:e2e` اجرا می‌شود.
+- هیچ secret، token یا endpoint داخلی در spec نیست؛ با این حال JSON تولیدشده را قبل از انتشار عمومی بررسی کنید.
+- راهنمای مصرف‌کننده و مثال‌ها: [`SAAS_API_FA.md`](SAAS_API_FA.md).
+
+## ۱۹. خارج از scope
 
 - HA، replica، failover و multi-region
 - autoscaling و scale افقی API (تا P2 ممنوع)
@@ -689,4 +714,4 @@ npm --prefix apps/web audit --omit=dev --audit-level=high
 - backup رمزنگاری‌شده‌ی خودکار یا upload به object storage به‌عنوان بخشی از این repo
 - certbot/renewal خودکار
 - Prometheus/Grafana/ELK/Sentry و alerting سنگین
-- OpenAPI (T67)
+- Swagger UI سفارشی سنگین، theme یا CSP جداگانه

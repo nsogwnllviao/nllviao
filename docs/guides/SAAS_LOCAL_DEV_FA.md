@@ -100,7 +100,7 @@ make test-contract
 
 ## ۱۱. مراحل بعدی
 
-auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. Docker stack و migrate/seed داخل Compose در T50، nginx/SSL/routing در T51 و E2E کامل با Playwright در T52 اضافه شدند (بخش‌های ۲۱ تا ۲۳). backup/restore در T63 اضافه شد (بخش ۲۷) و runbook عملیاتی در [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) است.
+auth در T22 و planها/subscriptionها در T23 اضافه شدند. Web scaffold در T40 اضافه شد. Docker stack و migrate/seed داخل Compose در T50، nginx/SSL/routing در T51 و E2E کامل با Playwright در T52 اضافه شدند (بخش‌های ۲۱ تا ۲۳). backup/restore در T63 اضافه شد (بخش ۲۷)، OpenAPI اختیاری در T67 (بخش ۲۹) و runbook عملیاتی در [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) است.
 
 ## ۱۲. API (T20)
 
@@ -923,3 +923,33 @@ FORECAST_RETENTION_MAX_BATCHES=20
 - در `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدار `FORECAST_RETENTION_ENABLED=false` است تا cron در تست‌های موجود اجرا نشود.
 - هیچ endpoint عمومی برای retention وجود ندارد. سناریوی e2e `apps/api/test/jobs-retention.e2e-spec.ts` مستقیماً `sweepOnce(now)` را صدا می‌زند و حذف/cascade/`SET NULL` را با Postgres واقعی بررسی می‌کند.
 - migration `20261116180000_add_jobs_retention_index` یک index جزئی `jobs_retention_created_at_idx` برای scan مرتب retention اضافه می‌کند. جزئیات env، EXPLAIN و queryهای بررسی در [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) بخش ۱۵ است.
+
+## ۲۹. OpenAPI و Swagger (T67)
+
+OpenAPI پیش‌فرض خاموش است. برای دیدن آن در stack محلی:
+
+```text
+ENABLE_SWAGGER=true
+```
+
+را در `infra/.env` بگذارید و API را recreate کنید:
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yml up -d --force-recreate api
+```
+
+سپس:
+
+```text
+https://localhost/api/docs
+https://localhost/api/docs-json
+```
+
+اگر API را مستقیم روی میزبان اجرا می‌کنید، همان مسیرها روی `http://127.0.0.1:3001` در دسترس‌اند. بعد از بررسی، مقدار را به `ENABLE_SWAGGER=false` برگردانید و `infra/.env` را commit نکنید.
+
+- فقط `true` فعال می‌کند؛ `ENABLE_SWAGGER` در `validateEnv` با همان قواعد strict boolean بررسی می‌شود.
+- در حالت false هیچ route docs ثبت نمی‌شود و هر دو مسیر `404` می‌دهند.
+- `npm --prefix apps/api run test:e2e` حالا `app.e2e-spec.ts` و `openapi.e2e-spec.ts` را با mock اجرا می‌کند؛ تست دوم schema درخواست forecast را با `contracts/v1/forecast-request.schema.json` مقایسه می‌کند.
+- **هشدار:** در حالت فعال، UI و JSON عمومی‌اند و guard ندارند. این حالت برای توسعه/onboarding مصرف‌کننده است، نه پیش‌فرض production.
+
+راهنمای کامل مسیرها، auth schemeها، مثال curl و envelope خطا: [`SAAS_API_FA.md`](SAAS_API_FA.md).

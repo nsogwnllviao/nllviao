@@ -35,6 +35,7 @@ const DEFAULT_FORECAST_RETENTION_DAYS = 30;
 const DEFAULT_FORECAST_RETENTION_BATCH_SIZE = 500;
 const DEFAULT_FORECAST_RETENTION_MAX_BATCHES = 20;
 const DEFAULT_THROTTLE_ENABLED = true;
+const DEFAULT_ENABLE_SWAGGER = false;
 
 const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
 const FORECAST_STREAM_MAX_LENGTH = 128;
@@ -73,6 +74,7 @@ export interface EnvConfig {
   FORECAST_RETENTION_BATCH_SIZE: number;
   FORECAST_RETENTION_MAX_BATCHES: number;
   THROTTLE_ENABLED: boolean;
+  ENABLE_SWAGGER: boolean;
 }
 
 function isOneOf<T extends string>(
@@ -457,6 +459,13 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const enableSwagger = readStrictBoolean(
+    config,
+    'ENABLE_SWAGGER',
+    DEFAULT_ENABLE_SWAGGER,
+    errors,
+  );
+
   const forecastRetryEnabled = readStrictBoolean(
     config,
     'FORECAST_RETRY_ENABLED',
@@ -585,5 +594,6 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     FORECAST_RETENTION_BATCH_SIZE: forecastRetentionBatchSize,
     FORECAST_RETENTION_MAX_BATCHES: forecastRetentionMaxBatches,
     THROTTLE_ENABLED: throttleEnabled,
+    ENABLE_SWAGGER: enableSwagger,
   };
 }

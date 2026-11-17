@@ -8,8 +8,18 @@ import {
   Res,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  ApiBody,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
+import { ApiErrorResponse } from '../../common/swagger/api-errors.decorator';
 import {
   RATE_LIMIT_BLOCK_DURATION_MS,
   RATE_LIMIT_WINDOW_MS,
@@ -36,6 +46,18 @@ interface RefreshResponse {
   accessToken: string;
 }
 
+const AUTH_SESSION_EXAMPLE = {
+  user: {
+    id: '3f1c2a9e-8b7d-4c1e-9a2f-0d5e6b7c8a91',
+    email: 'user@example.com',
+    createdAt: '2026-11-17T10:00:00.000Z',
+  },
+  accessToken: '<access-token>',
+};
+
+const ACCESS_TOKEN_EXAMPLE = { accessToken: '<access-token>' };
+
+@ApiTags('auth')
 @Controller('auth')
 @Public()
 export class AuthController {
@@ -52,6 +74,35 @@ export class AuthController {
       blockDuration: RATE_LIMIT_BLOCK_DURATION_MS,
     },
   })
+  @ApiOperation({
+    summary: 'Register a user',
+    description:
+      'Creates the account and its free subscription, returns a short-lived access token and sets the HttpOnly refresh cookie.',
+  })
+  @ApiBody({ type: RegisterDto })
+  @ApiCreatedResponse({
+    description: 'Account created and session started.',
+    schema: { example: AUTH_SESSION_EXAMPLE },
+  })
+  @ApiErrorResponse(
+    400,
+    'INVALID_REQUEST',
+    'validation failed',
+    'Invalid registration payload.',
+    { validation: ['email must be an email'] },
+  )
+  @ApiErrorResponse(
+    409,
+    'CONFLICT',
+    'email already registered',
+    'An account with this email already exists.',
+  )
+  @ApiErrorResponse(
+    429,
+    'RATE_LIMITED',
+    'too many requests',
+    'Registration rate limit exceeded.',
+  )
   async register(
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) response: Response,
@@ -74,6 +125,35 @@ export class AuthController {
       blockDuration: RATE_LIMIT_BLOCK_DURATION_MS,
     },
   })
+  @ApiOperation({
+    summary: 'Log in',
+    description:
+      'Verifies credentials, returns a short-lived access token and rotates the HttpOnly refresh cookie.',
+  })
+  @ApiBody({ type: LoginDto })
+  @ApiOkResponse({
+    description: 'Credentials accepted and session started.',
+    schema: { example: AUTH_SESSION_EXAMPLE },
+  })
+  @ApiErrorResponse(
+    400,
+    'INVALID_REQUEST',
+    'validation failed',
+    'Invalid login payload.',
+    { validation: ['email must be an email'] },
+  )
+  @ApiErrorResponse(
+    401,
+    'UNAUTHORIZED',
+    'invalid email or password',
+    'Credentials were rejected.',
+  )
+  @ApiErrorResponse(
+    429,
+    'RATE_LIMITED',
+    'too many requests',
+    'Login rate limit exceeded.',
+  )
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: Response,
@@ -89,6 +169,22 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @ApiCookieAuth('refresh-cookie')
+  @ApiOperation({
+    summary: 'Refresh the access token',
+    description:
+      'Uses the HttpOnly refresh cookie (path /api/auth), rotates the refresh token and returns a new access token. The cookie is never accepted as a bearer credential.',
+  })
+  @ApiOkResponse({
+    description: 'Access token refreshed.',
+    schema: { example: ACCESS_TOKEN_EXAMPLE },
+  })
+  @ApiErrorResponse(
+    401,
+    'UNAUTHORIZED',
+    'invalid refresh token',
+    'The refresh cookie is missing, expired or revoked.',
+  )
   async refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -103,6 +199,13 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiCookieAuth('refresh-cookie')
+  @ApiOperation({
+    summary: 'Log out',
+    description:
+      'Revokes the refresh token from the HttpOnly cookie and clears the cookie. Always returns 204, even when no session is present.',
+  })
+  @ApiNoContentResponse({ description: 'Session revoked (no response body).' })
   async logout(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,

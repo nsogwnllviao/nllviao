@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import type { LogLevel } from './config/env.validation';
+import { setupSwagger } from './swagger';
 
 const NEST_LOG_LEVELS: Readonly<Record<LogLevel, readonly NestLogLevel[]>> = {
   error: ['error'],
@@ -23,6 +24,11 @@ async function bootstrap(): Promise<void> {
 
   app.useLogger([...NEST_LOG_LEVELS[logLevel]]);
   configureApp(app);
+
+  if (config.getOrThrow<boolean>('ENABLE_SWAGGER')) {
+    setupSwagger(app);
+  }
+
   app.enableShutdownHooks();
 
   await app.listen(port, '0.0.0.0');

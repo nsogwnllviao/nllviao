@@ -14,6 +14,8 @@ import { Public } from '../src/modules/auth/decorators/public.decorator';
 import { PrismaService } from '../src/infra/prisma/prisma.service';
 import { RedisService } from '../src/infra/redis/redis.service';
 
+process.env.ENABLE_SWAGGER = 'false';
+
 class EchoDto {
   @IsString()
   @IsNotEmpty()
@@ -75,6 +77,16 @@ describe('Signalo API (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('does not serve OpenAPI routes when ENABLE_SWAGGER is false', async () => {
+    const docs = await request(app.getHttpServer()).get('/api/docs');
+    const docsJson = await request(app.getHttpServer()).get('/api/docs-json');
+
+    expect(docs.status).toBe(404);
+    expect(docsJson.status).toBe(404);
+    expect(docs.body.error.code).toBe('NOT_FOUND');
+    expect(docsJson.body.error.code).toBe('NOT_FOUND');
   });
 
   it('GET /api/health returns ok and a request id', async () => {
