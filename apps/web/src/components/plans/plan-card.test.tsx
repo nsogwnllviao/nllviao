@@ -16,8 +16,8 @@ const freePlan: PlanSummary = {
   maxConcurrentJobs: 2,
   allowedAnalyses: ["technical", "fundamental", "candle", "indicator"],
   allowedMethods: ["ml", "dl"],
-  priceCents: 0,
-  currency: "USD",
+  priceToman: 0,
+  currency: "IRT",
 };
 
 const proPlan: PlanSummary = {
@@ -29,8 +29,8 @@ const proPlan: PlanSummary = {
   maxConcurrentJobs: 5,
   allowedAnalyses: ["technical", "indicator"],
   allowedMethods: ["ml", "dl"],
-  priceCents: 1900,
-  currency: "USD",
+  priceToman: 190000,
+  currency: "IRT",
 };
 
 function renderCard(
@@ -117,29 +117,30 @@ describe("PlanCard", () => {
     expect(button).toBeDisabled();
   });
 
-  it("shows the paid plan as a disabled coming-soon option with its price", async () => {
+  it("shows the paid plan in Toman and starts checkout from the button", async () => {
     const user = userEvent.setup();
     const { onActivate } = renderCard({ plan: proPlan });
 
     expect(
       screen.getByText(
         messages.plansPricePerMonth(
-          formatNumber(proPlan.priceCents / 100),
-          messages.plansCurrencyUsd,
+          formatNumber(proPlan.priceToman),
+          messages.plansCurrencyToman,
         ),
       ),
     ).toBeInTheDocument();
 
     const button = screen.getByRole("button", {
-      name: messages.plansComingSoon,
+      name: messages.plansBuyPaid,
     });
 
-    expect(button).toBeDisabled();
+    expect(button).toBeEnabled();
     expect(screen.getByText(messages.plansPaidDescription)).toBeInTheDocument();
 
     await user.click(button);
 
-    expect(onActivate).not.toHaveBeenCalled();
+    expect(onActivate).toHaveBeenCalledTimes(1);
+    expect(onActivate).toHaveBeenCalledWith(proPlan);
   });
 
   it("activates the free plan from the button callback", async () => {

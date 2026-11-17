@@ -8,6 +8,7 @@ import { ApiKeysModule } from './modules/api-keys/api-keys.module';
 import { HealthModule } from './modules/health/health.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { MeteringModule } from './modules/metering/metering.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 import { PlansModule } from './modules/plans/plans.module';
 import { RateLimitModule } from './modules/rate-limit/rate-limit.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
@@ -26,6 +27,7 @@ import { validateEnv } from './config/env.validation';
     RedisModule,
     PlansModule,
     SubscriptionsModule,
+    PaymentsModule,
     MeteringModule,
     JobsModule,
     AuthModule,

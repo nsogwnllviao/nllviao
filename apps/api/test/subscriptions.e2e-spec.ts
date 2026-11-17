@@ -21,7 +21,7 @@ interface PlanSummaryBody {
   maxConcurrentJobs: number;
   allowedAnalyses: string[];
   allowedMethods: string[];
-  priceCents: number;
+  priceToman: number;
   currency: string;
 }
 
@@ -117,14 +117,14 @@ describe('Plans and subscriptions (e2e, real Postgres)', () => {
       maxConcurrentJobs: 2,
       allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
       allowedMethods: ['ml', 'dl'],
-      priceCents: 0,
-      currency: 'USD',
+      priceToman: 0,
+      currency: 'IRT',
     });
     expect(pro).toEqual(
       expect.objectContaining({
         id: 'pro',
-        priceCents: 1900,
-        currency: 'USD',
+        priceToman: 190000,
+        currency: 'IRT',
       }),
     );
 
@@ -176,7 +176,7 @@ describe('Plans and subscriptions (e2e, real Postgres)', () => {
       status: SubscriptionStatus.ACTIVE,
       plan: expect.objectContaining({
         id: 'free',
-        priceCents: 0,
+        priceToman: 0,
       }),
     });
     expect(subscription).not.toHaveProperty('userId');

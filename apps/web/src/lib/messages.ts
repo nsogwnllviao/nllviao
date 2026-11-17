@@ -226,14 +226,23 @@ export const messages = {
   plansCurrentButton: "پلن فعال",
   plansActivateFree: "فعال‌سازی پلن رایگان",
   plansActivating: "در حال فعال‌سازی...",
-  plansComingSoon: "به‌زودی",
-  plansPaidDescription: "پرداخت در نسخه بعدی فعال می‌شود.",
+  plansPaidDescription: "پرداخت امن از طریق درگاه زرین‌پال.",
   plansActivationSuccess: "پلن رایگان با موفقیت فعال شد.",
+  plansPaymentSuccess: "پرداخت با موفقیت انجام شد و پلن فعال شد.",
+  plansPaymentSuccessWithRef: (refId: string): string =>
+    `پرداخت با موفقیت انجام شد. شماره پیگیری: ${refId}`,
+  plansPaymentFailed:
+    "پرداخت انجام نشد یا تأیید نشد. اگر مبلغی کسر شده باشد، با پشتیبانی تماس بگیرید.",
+  plansPaymentCanceled: "پرداخت لغو شد. پلن فعلی تغییری نکرد.",
   plansActivationError:
     "فعال‌سازی پلن ممکن نشد. دوباره تلاش کنید.",
   plansActivationPaymentUnavailable:
     "پلن پرداختی در این نسخه فعال نیست.",
+  plansActivationPaymentProviderError:
+    "درگاه پرداخت پاسخ نداد. دوباره تلاش کنید.",
+  plansActivationInvalidPlan: "این پلن قابل خرید نیست.",
   plansActivationPlanNotFound: "پلن انتخاب‌شده پیدا نشد.",
+  plansActivationPlanAlreadyActive: "این پلن از قبل فعال است.",
   plansActivationConflict:
     "وضعیت پلن تغییر کرده است. صفحه را به‌روز کنید.",
   plansActivationUnauthorized:
@@ -251,8 +260,11 @@ export const messages = {
     `${count} پیش‌بینی هم‌زمان`,
   plansAllowedAnalyses: "تحلیل‌های مجاز",
   plansAllowedMethods: "روش‌های مجاز",
-  plansCurrencyUsd: "دلار",
+  plansCurrencyToman: "تومان",
+  plansCurrencyRial: "ریال",
   plansPricePerMonth: (amount: string, currency: string): string =>
     `${amount} ${currency} در ماه`,
   plansFreePrice: "رایگان",
+  plansBuyPaid: "خرید و پرداخت",
+  plansRedirecting: "در حال انتقال به درگاه...",
 };

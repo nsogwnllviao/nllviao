@@ -29,8 +29,8 @@ const CURRENT_USER_EXAMPLE = {
       maxConcurrentJobs: 2,
       allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
       allowedMethods: ['ml', 'dl'],
-      priceCents: 0,
-      currency: 'USD',
+      priceToman: 0,
+      currency: 'IRT',
     },
   },
 };

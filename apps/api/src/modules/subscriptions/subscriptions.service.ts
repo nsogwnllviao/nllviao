@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, SubscriptionStatus } from '@prisma/client';
+import type { BillingMode } from '../../config/env.validation';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { PlansService } from '../plans/plans.service';
 import {
@@ -69,14 +70,14 @@ function billingPeriod(now: Date): {
 
 @Injectable()
 export class SubscriptionsService {
-  private readonly billingMode: 'disabled' | 'manual';
+  private readonly billingMode: BillingMode;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly plansService: PlansService,
     config: ConfigService,
   ) {
-    this.billingMode = config.getOrThrow<'disabled' | 'manual'>('BILLING_MODE');
+    this.billingMode = config.getOrThrow<BillingMode>('BILLING_MODE');
   }
 
   /**
@@ -239,41 +240,9 @@ export class SubscriptionsService {
     }
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const now = new Date();
-
-        const active = await tx.subscription.findFirst({
-          where: { userId, status: SubscriptionStatus.ACTIVE },
-          include: { plan: true },
-        });
-
-        if (active) {
-          const samePlan = active.planId === planId;
-
-          if (samePlan && active.currentPeriodEnd.getTime() > now.getTime()) {
-            return active;
-          }
-
-          await tx.subscription.update({
-            where: { id: active.id },
-            data: {
-              status: samePlan
-                ? SubscriptionStatus.EXPIRED
-                : SubscriptionStatus.CANCELED,
-            },
-          });
-        }
-
-        return tx.subscription.create({
-          data: {
-            userId,
-            planId,
-            status: SubscriptionStatus.ACTIVE,
-            ...billingPeriod(now),
-          },
-          include: { plan: true },
-        });
-      });
+      return await this.prisma.$transaction(async (tx) =>
+        this.activatePlanInTransaction(tx, userId, planId),
+      );
     } catch (error) {
       if (!isUniqueConstraintError(error)) {
         throw error;
@@ -290,6 +259,65 @@ export class SubscriptionsService {
 
       throw activeSubscriptionConflict();
     }
+  }
+
+  /**
+   * Used by the payment callback after the provider has verified the amount.
+   * The caller's transaction also marks the payment PAID, so a failed
+   * activation cannot leave a charged payment without a subscription.
+   */
+  async activatePaidPlanInTransaction(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    planId: string,
+  ): Promise<SubscriptionWithPlan> {
+    const plan = await tx.plan.findUnique({ where: { id: planId } });
+
+    if (!plan || !plan.isActive) {
+      throw planNotFound();
+    }
+
+    return this.activatePlanInTransaction(tx, userId, planId);
+  }
+
+  private async activatePlanInTransaction(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    planId: string,
+  ): Promise<SubscriptionWithPlan> {
+    const now = new Date();
+
+    const active = await tx.subscription.findFirst({
+      where: { userId, status: SubscriptionStatus.ACTIVE },
+      include: { plan: true },
+    });
+
+    if (active) {
+      const samePlan = active.planId === planId;
+
+      if (samePlan && active.currentPeriodEnd.getTime() > now.getTime()) {
+        return active;
+      }
+
+      await tx.subscription.update({
+        where: { id: active.id },
+        data: {
+          status: samePlan
+            ? SubscriptionStatus.EXPIRED
+            : SubscriptionStatus.CANCELED,
+        },
+      });
+    }
+
+    return tx.subscription.create({
+      data: {
+        userId,
+        planId,
+        status: SubscriptionStatus.ACTIVE,
+        ...billingPeriod(now),
+      },
+      include: { plan: true },
+    });
   }
 
   toSummary(subscription: SubscriptionWithPlan): SubscriptionSummary {

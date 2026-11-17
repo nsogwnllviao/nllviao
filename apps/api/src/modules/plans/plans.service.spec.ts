@@ -11,8 +11,8 @@ const PLAN: Plan = {
   maxConcurrentJobs: 2,
   allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
   allowedMethods: ['ml', 'dl'],
-  priceCents: 0,
-  currency: 'USD',
+  priceToman: 0,
+  currency: 'IRT',
   isActive: true,
   createdAt: new Date('2026-11-12T00:00:00Z'),
 };
@@ -48,7 +48,7 @@ describe('PlansService', () => {
     await expect(service.listActive()).resolves.toEqual([PLAN]);
     expect(prisma.plan.findMany).toHaveBeenCalledWith({
       where: { isActive: true },
-      orderBy: { priceCents: 'asc' },
+      orderBy: { priceToman: 'asc' },
     });
   });
 
@@ -73,8 +73,8 @@ describe('PlansService', () => {
       maxConcurrentJobs: 2,
       allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
       allowedMethods: ['ml', 'dl'],
-      priceCents: 0,
-      currency: 'USD',
+      priceToman: 0,
+      currency: 'IRT',
     });
     expect(summary).not.toHaveProperty('isActive');
     expect(summary).not.toHaveProperty('createdAt');

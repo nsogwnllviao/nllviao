@@ -73,7 +73,7 @@ P0 یعنی «کار می‌کند»، نه «آماده production». P1 درو
 | صف داخلی Nest | در MVP از `@nestjs/schedule` استفاده می‌شود. BullMQ فقط وقتی اولین task داخلی واقعی (ایمیل/نوتیفیکیشن) اضافه شد. | هیچ task داخلی async در MVP وجود ندارد؛ BullMQ فعلاً پیچیدگی بی‌فایده است. |
 | cache با Redis | در MVP نداریم. پلن‌ها در حافظه process کش می‌شوند و در write باطل می‌شوند. | یک API instance داریم؛ Redis cache فقط invalidation و ریسک eviction اضافه می‌کند. |
 | API Key | P1، نه P0. | MVP وب با JWT کار می‌کند؛ مصرف‌کننده خارجی API هنوز وجود ندارد. |
-| پلن پرداختی | P2. در MVP فقط پلن رایگان فعال می‌شود؛ پلن‌های paid فقط نمایش داده می‌شوند و فعال‌سازی آن‌ها `501` می‌دهد. | سند اولیه درگاه پرداخت را فاز بعد گذاشته است. |
+| پلن پرداختی | P2؛ در MVP فقط پلن رایگان فعال می‌شد. T70 با `BILLING_MODE=zarinpal`، checkout و callback/verify زرین‌پال (sandbox پیش‌فرض) و قیمت تومانی اضافه شد. `BILLING_MODE=disabled` همچنان 501 می‌دهد. | درخواست محصول برای T70 و قیمت تومانی. |
 | `allowed_strategies` | به `allowed_analyses` و `allowed_methods` تبدیل می‌شود. | API فعلی `analysis` و `method` دارد، نه `strategy`؛ schema مرده نسازیم. |
 | `futures` و `leverage` ورودی | از قرارداد SaaS v1 حذف می‌شوند. leverage به‌صورت اطلاعاتی در نتیجه می‌ماند. | فرم MVP فیوچرز ندارد؛ کاهش سطح ریسک و ساده‌سازی قرارداد. |
 | فیلدهای Redis Stream | هر entry فقط یک فیلد `payload` دارد که JSON معتبر طبق schema است. | mapping ساده‌تر، versioning ممکن، تست قرارداد مستقیم. |
@@ -821,7 +821,7 @@ make test-all
 - **جداول:**
   - `users(id uuid pk, email text unique, password_hash, created_at, updated_at)`
   - `refresh_tokens(id uuid pk, user_id fk, token_hash unique, expires_at, revoked_at, created_at)`
-  - `plans(id text pk, name, monthly_job_quota, daily_job_quota, max_candles, max_concurrent_jobs, allowed_analyses text[], allowed_methods text[], price_cents, currency, is_active, created_at)`
+  - `plans(id text pk, name, monthly_job_quota, daily_job_quota, max_candles, max_concurrent_jobs, allowed_analyses text[], allowed_methods text[], price_toman, currency, is_active, created_at)`
   - `subscriptions(id uuid pk, user_id fk, plan_id fk, status, current_period_start, current_period_end, created_at, updated_at)`
   - `jobs(id uuid pk, user_id fk, params_json jsonb, status, error_code, error_message, error_retryable bool, attempt, published_at, created_at, started_at, finished_at, updated_at)`
   - `forecast_results(job_id uuid pk fk on delete cascade, schema_version, result_json jsonb, created_at)`
@@ -829,7 +829,7 @@ make test-all
 - **گام‌ها:**
   1. enumهای status: job → `QUEUED|RUNNING|DONE|FAILED|EXPIRED`؛ subscription → `ACTIVE|PENDING|CANCELED|EXPIRED`؛ indexهای `(user_id, created_at desc)` و `(status, created_at)`.
   2. partial unique index برای یک subscription فعال per user (در migration با SQL خام).
-  3. `seed.sql` idempotent با `INSERT ... ON CONFLICT DO NOTHING`: `free` با monthly=20، daily=5، max_candles=1000، max_concurrent=2؛ `pro` با monthly=500، daily=50، max_candles=5000، max_concurrent=5 و فقط برای نمایش.
+  3. `seed.sql` idempotent با `INSERT ... ON CONFLICT DO UPDATE`: `free` با monthly=20، daily=5، max_candles=1000، max_concurrent=2؛ `pro` با monthly=500، daily=50، max_candles=5000، max_concurrent=5. از T70 قیمت‌ها تومانی‌اند (`price_toman`, `currency=IRT`) و `pro` از طریق زرین‌پال قابل خرید است.
   4. `cost_units=1` در MVP؛ مستند کن.
   5. `usage_ledger.job_id` nullable باشد تا retention بتواند job را حذف کند و ledger برای صورت‌حساب بماند.
 - **تست:** migrate از DB خالی؛ seed دوبار → بدون duplicate؛ constraint یک subscription فعال؛ unique بودن `usage_ledger.job_id`؛ FKها.
@@ -1147,6 +1147,8 @@ make test-all
 | **T73** | حذف سراسری chart/file legacy + matplotlib/Pillow | inventory ثابت کند هیچ مصرف‌کننده‌ای ندارد | `technicalview`، `candlepattern`، `scalp`، `fast_signal_finder`، `personal_full_run` باید migrate شوند |
 | **T74** | cache/dedupe نتیجه forecast | نرخ job تکراری قابل توجه | کلید: hash پارامترها + TTL + invalidation |
 | **T75** | observability/admin (Prometheus/Grafana/Sentry) | incident بدون داده کافی | اول structured log + XINFO؛ ابزار سنگین فقط با نیاز |
+
+**T70 — پیاده‌سازی‌شده:** `PaymentProvider` و `ZarinpalPaymentProvider` در `apps/api/src/modules/payments`، checkout و callback/verify سمت سرور، جدول `payments`، idempotency callback و رسید ساده. زرین‌پال webhook ندارد؛ callback تأییدشده معادل idempotent webhook است. قیمت‌ها به تومان شدند (`price_toman`، `pro=190000`، `currency=IRT`) و UI پلن‌ها checkout را شروع می‌کند.
 
 ---
 

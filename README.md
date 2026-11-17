@@ -13,7 +13,7 @@
 - **Legacy (Python):** CLI، استراتژی‌ها، runners و APIهای FastAPI که در بخش‌های بعدی همین README توضیح داده شده‌اند.
 - **SaaS:** stack وب چندسرویسی شامل Next.js، NestJS، Python worker، Postgres، Redis، nginx و قرارداد wire v1.
 
-معماری کوتاه: `browser → nginx (80/443) → Next.js/NestJS → Redis Streams → Python worker`؛ نتیجه از worker به Redis و سپس consumer Nest و Postgres برمی‌گردد. فقط nginx پورت عمومی دارد؛ API/Web/Worker/Postgres/Redis از بیرون قابل دسترسی نیستند.
+معماری کوتاه: `browser → nginx (80/443) → Next.js/NestJS → Redis Streams → Python worker`؛ نتیجه از worker به Redis و سپس consumer Nest و Postgres برمی‌گردد. فقط nginx پورت عمومی دارد؛ API/Web/Worker/Postgres/Redis از بیرون قابل دسترسی نیستند. پلن‌های پرداختی قیمت تومانی دارند و checkout آن‌ها از درگاه زرین‌پال (sandbox به‌صورت پیش‌فرض) عبور می‌کند؛ راهنما در [`docs/guides/SAAS_LOCAL_DEV_FA.md`](docs/guides/SAAS_LOCAL_DEV_FA.md) بخش ۳۰ است.
 
 ### Quickstart
 

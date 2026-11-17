@@ -84,8 +84,34 @@ export interface PlanSummary {
   maxConcurrentJobs: number;
   allowedAnalyses: ForecastAnalysis[];
   allowedMethods: ForecastMethod[];
-  priceCents: number;
+  priceToman: number;
   currency: string;
+}
+
+export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "CANCELED";
+
+export interface CheckoutPayment {
+  id: string;
+  status: PaymentStatus;
+  amountToman: number;
+  currency: string;
+  redirectUrl: string;
+}
+
+export interface CheckoutResponse {
+  payment: CheckoutPayment;
+}
+
+export interface PaymentSummary {
+  id: string;
+  status: PaymentStatus;
+  amountToman: number;
+  currency: string;
+  provider: string;
+  refId: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  plan: PlanSummary;
 }
 
 export interface SubscriptionSummary {

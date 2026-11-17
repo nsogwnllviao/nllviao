@@ -78,16 +78,17 @@ missing_tables="$(scalar "
     'subscriptions',
     'jobs',
     'forecast_results',
-    'usage_ledger'
+    'usage_ledger',
+    'payments'
   ]::text[]) AS t
   WHERE to_regclass('public.' || t) IS NULL
 ")"
 [[ -z "$missing_tables" ]] || fail "missing tables: $missing_tables"
 
-expect_t "expected JobStatus and SubscriptionStatus enums" "
-  SELECT count(*) = 2
+expect_t "expected JobStatus, SubscriptionStatus and PaymentStatus enums" "
+  SELECT count(*) = 3
   FROM pg_type
-  WHERE typname IN ('JobStatus', 'SubscriptionStatus')
+  WHERE typname IN ('JobStatus', 'SubscriptionStatus', 'PaymentStatus')
     AND typtype = 'e'
 "
 
@@ -98,6 +99,17 @@ expect_t "partial unique index subscriptions_one_active_per_user is missing or i
   WHERE c.relname = 'subscriptions_one_active_per_user'
     AND i.indisunique
     AND i.indpred IS NOT NULL
+"
+
+expect_t "payments.authority must have a single-column unique index" "
+  SELECT count(*) = 1
+  FROM pg_index i
+  JOIN pg_class t ON t.oid = i.indrelid
+  JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY (i.indkey)
+  WHERE t.relname = 'payments'
+    AND a.attname = 'authority'
+    AND i.indisunique
+    AND i.indnatts = 1
 "
 
 expect_t "usage_ledger.job_id must be nullable" "
@@ -139,8 +151,8 @@ expect_t "free plan quotas do not match the seed" "
     AND max_concurrent_jobs = 2
     AND allowed_analyses = ARRAY['technical', 'fundamental', 'candle', 'indicator']::text[]
     AND allowed_methods = ARRAY['ml', 'dl']::text[]
-    AND price_cents = 0
-    AND currency = 'USD'
+    AND price_toman = 0
+    AND currency = 'IRT'
     AND is_active = true
   )
   FROM plans
@@ -156,8 +168,8 @@ expect_t "pro plan quotas do not match the seed" "
     AND max_concurrent_jobs = 5
     AND allowed_analyses = ARRAY['technical', 'fundamental', 'candle', 'indicator']::text[]
     AND allowed_methods = ARRAY['ml', 'dl']::text[]
-    AND price_cents = 1900
-    AND currency = 'USD'
+    AND price_toman = 190000
+    AND currency = 'IRT'
     AND is_active = true
   )
   FROM plans

@@ -10,7 +10,7 @@ export class PlansService {
   listActive(): Promise<Plan[]> {
     return this.prisma.plan.findMany({
       where: { isActive: true },
-      orderBy: { priceCents: 'asc' },
+      orderBy: { priceToman: 'asc' },
     });
   }
 
@@ -30,7 +30,7 @@ export class PlansService {
       maxConcurrentJobs: plan.maxConcurrentJobs,
       allowedAnalyses: plan.allowedAnalyses,
       allowedMethods: plan.allowedMethods,
-      priceCents: plan.priceCents,
+      priceToman: plan.priceToman,
       currency: plan.currency,
     };
   }

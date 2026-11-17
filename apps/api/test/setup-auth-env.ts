@@ -7,6 +7,11 @@ process.env.REDIS_URL =
   process.env.AUTH_TEST_REDIS_URL ?? 'redis://127.0.0.1:56379/15';
 process.env.LOG_LEVEL = 'error';
 process.env.BILLING_MODE = 'disabled';
+process.env.ZARINPAL_MERCHANT_ID = 'test-merchant-id';
+process.env.ZARINPAL_SANDBOX = 'true';
+process.env.ZARINPAL_CALLBACK_URL =
+  'http://localhost:3001/api/payments/callback';
+process.env.WEB_PUBLIC_URL = 'http://localhost:3000';
 
 if (!process.env.JWT_ACCESS_SECRET) {
   process.env.JWT_ACCESS_SECRET =

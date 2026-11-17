@@ -19,8 +19,12 @@ function getPlanLabel(plan: PlanSummary): string {
 }
 
 function getCurrencyLabel(currency: string): string {
-  if (currency === "USD") {
-    return messages.plansCurrencyUsd;
+  if (currency === "IRT") {
+    return messages.plansCurrencyToman;
+  }
+
+  if (currency === "IRR") {
+    return messages.plansCurrencyRial;
   }
 
   return currency;
@@ -53,12 +57,12 @@ function getMethodLabel(method: ForecastMethod): string {
 }
 
 function getPriceLabel(plan: PlanSummary): string {
-  if (plan.priceCents === 0) {
+  if (plan.priceToman === 0) {
     return messages.plansFreePrice;
   }
 
   return messages.plansPricePerMonth(
-    formatNumber(plan.priceCents / 100),
+    formatNumber(plan.priceToman),
     getCurrencyLabel(plan.currency),
   );
 }
@@ -67,6 +71,7 @@ export interface PlanCardProps {
   plan: PlanSummary;
   isCurrent: boolean;
   isActivating: boolean;
+  isDisabled?: boolean;
   currentPeriodStart?: string | null;
   currentPeriodEnd?: string | null;
   onActivate: (plan: PlanSummary) => void;
@@ -76,20 +81,23 @@ export function PlanCard({
   plan,
   isCurrent,
   isActivating,
+  isDisabled = false,
   currentPeriodStart,
   currentPeriodEnd,
   onActivate,
 }: PlanCardProps) {
   const isFree = plan.id === "free";
-  const isBusy = isFree && !isCurrent && isActivating;
-  const buttonLabel = !isFree
-    ? messages.plansComingSoon
-    : isCurrent
-      ? messages.plansCurrentButton
-      : isBusy
+  const isBusy = !isCurrent && isActivating;
+  const buttonLabel = isCurrent
+    ? messages.plansCurrentButton
+    : isBusy
+      ? isFree
         ? messages.plansActivating
-        : messages.plansActivateFree;
-  const isDisabled = !isFree || isCurrent || isActivating;
+        : messages.plansRedirecting
+      : isFree
+        ? messages.plansActivateFree
+        : messages.plansBuyPaid;
+  const disabled = isCurrent || isDisabled || isActivating;
   const titleId = `plan-${plan.id}-title`;
   const paidNoteId = `plan-${plan.id}-paid-note`;
 
@@ -200,8 +208,8 @@ export function PlanCard({
       <div className="mt-auto pt-5">
         <button
           type="button"
-          onClick={isFree ? () => onActivate(plan) : undefined}
-          disabled={isDisabled}
+          onClick={() => onActivate(plan)}
+          disabled={disabled}
           aria-busy={isBusy}
           aria-describedby={!isFree ? paidNoteId : undefined}
           className="w-full rounded-md bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-700"

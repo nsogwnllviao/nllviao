@@ -23,8 +23,8 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
     maxConcurrentJobs: 2,
     allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
     allowedMethods: ['ml', 'dl'],
-    priceCents: 0,
-    currency: 'USD',
+    priceToman: 0,
+    currency: 'IRT',
     isActive: true,
     createdAt: new Date('2026-11-12T00:00:00Z'),
     ...overrides,
@@ -130,7 +130,7 @@ describe('SubscriptionsService', () => {
     dailyJobQuota: 50,
     maxCandles: 5000,
     maxConcurrentJobs: 5,
-    priceCents: 1900,
+    priceToman: 190000,
   });
 
   let tx: TransactionMock;

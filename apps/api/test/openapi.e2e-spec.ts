@@ -225,6 +225,9 @@ describe('OpenAPI document (e2e)', () => {
         '/api/me/usage',
         '/api/plans',
         '/api/subscriptions',
+        '/api/payments/checkout',
+        '/api/payments/callback',
+        '/api/payments/{paymentId}',
         '/api/forecast',
         '/api/forecast/{jobId}',
         '/api/api-keys',
@@ -254,11 +257,25 @@ describe('OpenAPI document (e2e)', () => {
   });
 
   it('allows bearer or api-key on user-scoped endpoints', () => {
-    for (const path of ['/api/me', '/api/me/usage', '/api/subscriptions']) {
+    for (const path of [
+      '/api/me',
+      '/api/me/usage',
+      '/api/subscriptions',
+      '/api/payments/checkout',
+      '/api/payments/{paymentId}',
+    ]) {
       for (const operation of Object.values(document.paths[path])) {
         expect(hasSecurity(operation, 'bearer')).toBe(true);
         expect(hasSecurity(operation, 'api-key')).toBe(true);
       }
+    }
+  });
+
+  it('keeps the Zarinpal callback public', () => {
+    for (const operation of Object.values(
+      document.paths['/api/payments/callback'],
+    )) {
+      expect(operation.security).toBeUndefined();
     }
   });
 

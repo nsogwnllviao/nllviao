@@ -22,6 +22,10 @@ describe('validateEnv', () => {
       JWT_ACCESS_TTL_SECONDS: 900,
       REFRESH_TOKEN_TTL_DAYS: 30,
       BILLING_MODE: 'disabled',
+      ZARINPAL_MERCHANT_ID: '',
+      ZARINPAL_SANDBOX: true,
+      ZARINPAL_CALLBACK_URL: 'http://localhost:3001/api/payments/callback',
+      WEB_PUBLIC_URL: 'http://localhost:3000',
       FORECAST_JOBS_STREAM: 'forecast:jobs',
       FORECAST_POLL_AFTER_MS: 1500,
       FORECAST_PUBLISH_GRACE_SECONDS: 5,
@@ -54,6 +58,11 @@ describe('validateEnv', () => {
     const result = validateEnv({
       NODE_ENV: 'production',
       PORT: '8080',
+      BILLING_MODE: 'zarinpal',
+      ZARINPAL_MERCHANT_ID: '11111111-1111-4111-8111-111111111111',
+      ZARINPAL_SANDBOX: 'false',
+      ZARINPAL_CALLBACK_URL: 'https://example.com/api/payments/callback',
+      WEB_PUBLIC_URL: 'https://example.com',
       DATABASE_URL: 'postgres://user:pass@db:5432/signalo',
       REDIS_URL: 'rediss://redis:6380/0',
       LOG_LEVEL: 'warn',
@@ -85,7 +94,11 @@ describe('validateEnv', () => {
       JWT_ACCESS_SECRET: 'explicit-test-secret-that-is-long-enough',
       JWT_ACCESS_TTL_SECONDS: 3600,
       REFRESH_TOKEN_TTL_DAYS: 45,
-      BILLING_MODE: 'disabled',
+      BILLING_MODE: 'zarinpal',
+      ZARINPAL_MERCHANT_ID: '11111111-1111-4111-8111-111111111111',
+      ZARINPAL_SANDBOX: false,
+      ZARINPAL_CALLBACK_URL: 'https://example.com/api/payments/callback',
+      WEB_PUBLIC_URL: 'https://example.com',
       FORECAST_JOBS_STREAM: 'custom:jobs',
       FORECAST_POLL_AFTER_MS: 2500,
       FORECAST_PUBLISH_GRACE_SECONDS: 10,
@@ -137,7 +150,24 @@ describe('validateEnv', () => {
         NODE_ENV: 'production',
         BILLING_MODE: 'manual',
       }),
-    ).toThrow('BILLING_MODE must be disabled when NODE_ENV=production');
+    ).toThrow('BILLING_MODE must not be manual when NODE_ENV=production');
+  });
+
+  it('requires a merchant id when BILLING_MODE=zarinpal', () => {
+    expect(() =>
+      validateEnv({ ...VALID_ENV, BILLING_MODE: 'zarinpal' }),
+    ).toThrow('ZARINPAL_MERCHANT_ID is required when BILLING_MODE=zarinpal');
+  });
+
+  it('accepts BILLING_MODE=zarinpal with a merchant id', () => {
+    const result = validateEnv({
+      ...VALID_ENV,
+      BILLING_MODE: 'zarinpal',
+      ZARINPAL_MERCHANT_ID: '11111111-1111-4111-8111-111111111111',
+    });
+
+    expect(result.BILLING_MODE).toBe('zarinpal');
+    expect(result.ZARINPAL_SANDBOX).toBe(true);
   });
 
   it.each(['live', 'stripe', 'enabled', 'MANUAL'])(
@@ -145,7 +175,25 @@ describe('validateEnv', () => {
     (billingMode) => {
       expect(() =>
         validateEnv({ ...VALID_ENV, BILLING_MODE: billingMode }),
-      ).toThrow('BILLING_MODE must be one of disabled, manual');
+      ).toThrow('BILLING_MODE must be one of disabled, manual, zarinpal');
+    },
+  );
+
+  it.each(['ftp://example.com/callback', 'not-a-url'])(
+    'rejects invalid ZARINPAL_CALLBACK_URL: %s',
+    (callbackUrl) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, ZARINPAL_CALLBACK_URL: callbackUrl }),
+      ).toThrow('ZARINPAL_CALLBACK_URL must be a valid');
+    },
+  );
+
+  it.each(['ftp://example.com', 'not-a-url'])(
+    'rejects invalid WEB_PUBLIC_URL: %s',
+    (webPublicUrl) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, WEB_PUBLIC_URL: webPublicUrl }),
+      ).toThrow('WEB_PUBLIC_URL must be a valid');
     },
   );
 

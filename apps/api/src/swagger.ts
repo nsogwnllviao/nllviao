@@ -12,7 +12,9 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 export function setupSwagger(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('Signalo API')
-    .setDescription('SaaS API v1 for forecast jobs, usage, plans and API keys')
+    .setDescription(
+      'SaaS API v1 for forecast jobs, usage, plans, Zarinpal payments and API keys',
+    )
     .setVersion('1.0.0')
     .addServer('/')
     .addBearerAuth(

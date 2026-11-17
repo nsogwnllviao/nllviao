@@ -7,6 +7,7 @@ import { Loading } from "@/components/ui/loading";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import type {
   ActivateSubscriptionResponse,
+  CheckoutResponse,
   MeResponse,
   PlanSummary,
   PlansResponse,
@@ -15,6 +16,35 @@ import type {
 } from "@/lib/contracts";
 import { messages } from "@/lib/messages";
 
+function getCallbackNotice(search: string): {
+  success: string | null;
+  error: string | null;
+} {
+  const params = new URLSearchParams(search);
+  const payment = params.get("payment");
+
+  if (payment === "success") {
+    const refId = params.get("ref");
+
+    return {
+      success: refId
+        ? messages.plansPaymentSuccessWithRef(refId)
+        : messages.plansPaymentSuccess,
+      error: null,
+    };
+  }
+
+  if (payment === "canceled") {
+    return { success: null, error: messages.plansPaymentCanceled };
+  }
+
+  if (payment === "failed" || payment === "invalid") {
+    return { success: null, error: messages.plansPaymentFailed };
+  }
+
+  return { success: null, error: null };
+}
+
 function getActivationErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (
@@ -22,6 +52,24 @@ function getActivationErrorMessage(error: unknown): string {
       error.code === "PAYMENT_PROVIDER_NOT_CONFIGURED"
     ) {
       return messages.plansActivationPaymentUnavailable;
+    }
+
+    if (
+      error.status === 502 ||
+      error.code === "PAYMENT_PROVIDER_ERROR"
+    ) {
+      return messages.plansActivationPaymentProviderError;
+    }
+
+    if (
+      error.status === 422 ||
+      error.code === "PLAN_NOT_PAYABLE"
+    ) {
+      return messages.plansActivationInvalidPlan;
+    }
+
+    if (error.code === "PLAN_ALREADY_ACTIVE") {
+      return messages.plansActivationPlanAlreadyActive;
     }
 
     if (error.status === 404 || error.code === "NOT_FOUND") {
@@ -48,7 +96,16 @@ function getActivationErrorMessage(error: unknown): string {
   return messages.plansActivationError;
 }
 
-export function PlansContent() {
+export interface PlansContentProps {
+  navigate?: (url: string) => void;
+  initialSearch?: string;
+}
+
+export function PlansContent({
+  navigate = (url) => window.location.assign(url),
+  initialSearch,
+}: PlansContentProps = {}) {
+  const initialNotice = getCallbackNotice(initialSearch ?? "");
   const [plans, setPlans] = useState<PlanSummary[]>([]);
   const [subscription, setSubscription] =
     useState<SubscriptionSummary | null>(null);
@@ -56,9 +113,13 @@ export function PlansContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRetrying, setIsRetrying] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [isActivating, setIsActivating] = useState(false);
-  const [activationError, setActivationError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [activatingPlanId, setActivatingPlanId] = useState<string | null>(null);
+  const [activationError, setActivationError] = useState<string | null>(
+    initialNotice.error,
+  );
+  const [successMessage, setSuccessMessage] = useState<string | null>(
+    initialNotice.success,
+  );
   const [usageRefreshError, setUsageRefreshError] = useState<string | null>(
     null,
   );
@@ -153,16 +214,12 @@ export function PlansContent() {
   }
 
   async function handleActivate(plan: PlanSummary) {
-    if (plan.id !== "free") {
-      return;
-    }
-
-    if (subscription?.plan.id === "free" || activating.current) {
+    if (activating.current || subscription?.plan.id === plan.id) {
       return;
     }
 
     activating.current = true;
-    setIsActivating(true);
+    setActivatingPlanId(plan.id);
     setActivationError(null);
     setSuccessMessage(null);
     setUsageRefreshError(null);
@@ -171,34 +228,48 @@ export function PlansContent() {
     activationController.current = controller;
 
     try {
-      const response = await apiFetch<ActivateSubscriptionResponse>(
-        "/subscriptions",
-        {
+      if (plan.id === "free") {
+        const response = await apiFetch<ActivateSubscriptionResponse>(
+          "/subscriptions",
+          {
+            method: "POST",
+            body: JSON.stringify({ planId: plan.id }),
+            signal: controller.signal,
+          },
+        );
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setSubscription(response.subscription);
+        setSuccessMessage(messages.plansActivationSuccess);
+
+        try {
+          const nextUsage = await apiFetch<UsageSummary>("/me/usage", {
+            signal: controller.signal,
+          });
+
+          if (!controller.signal.aborted) {
+            setUsage(nextUsage);
+          }
+        } catch {
+          if (!controller.signal.aborted) {
+            setUsageRefreshError(messages.plansUsageRefreshError);
+          }
+        }
+      } else {
+        const response = await apiFetch<CheckoutResponse>("/payments/checkout", {
           method: "POST",
-          body: JSON.stringify({ planId: "free" }),
-          signal: controller.signal,
-        },
-      );
-
-      if (controller.signal.aborted) {
-        return;
-      }
-
-      setSubscription(response.subscription);
-      setSuccessMessage(messages.plansActivationSuccess);
-
-      try {
-        const nextUsage = await apiFetch<UsageSummary>("/me/usage", {
+          body: JSON.stringify({ planId: plan.id }),
           signal: controller.signal,
         });
 
-        if (!controller.signal.aborted) {
-          setUsage(nextUsage);
+        if (controller.signal.aborted) {
+          return;
         }
-      } catch {
-        if (!controller.signal.aborted) {
-          setUsageRefreshError(messages.plansUsageRefreshError);
-        }
+
+        navigate(response.payment.redirectUrl);
       }
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -211,7 +282,7 @@ export function PlansContent() {
 
       if (!controller.signal.aborted) {
         activating.current = false;
-        setIsActivating(false);
+        setActivatingPlanId(null);
       }
     }
   }
@@ -313,7 +384,8 @@ export function PlansContent() {
                       key={plan.id}
                       plan={plan}
                       isCurrent={isCurrent}
-                      isActivating={isActivating}
+                      isActivating={activatingPlanId === plan.id}
+                      isDisabled={activatingPlanId !== null}
                       currentPeriodStart={
                         isCurrent ? subscription?.currentPeriodStart : null
                       }

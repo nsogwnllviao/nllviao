@@ -7,6 +7,6 @@ export interface PlanSummary {
   maxConcurrentJobs: number;
   allowedAnalyses: string[];
   allowedMethods: string[];
-  priceCents: number;
+  priceToman: number;
   currency: string;
 }

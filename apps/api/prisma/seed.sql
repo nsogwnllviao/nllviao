@@ -1,11 +1,11 @@
--- Idempotent MVP plan seed (T21).
+-- Idempotent SaaS plan seed (T21, pricing updated in T70).
 --
 -- Apply with:
 --   npm --prefix apps/api run prisma:seed
 --
 -- Re-running this file keeps exactly the two MVP plans and refreshes their
--- quota/config fields. Billing is out of scope for T21; the Pro price is a
--- display-only placeholder until T70.
+-- quota/config fields. Prices are in Toman (currency IRT); the Pro amount is
+-- the sandbox checkout amount used by the Zarinpal gateway.
 
 INSERT INTO "plans" (
   "id",
@@ -16,7 +16,7 @@ INSERT INTO "plans" (
   "max_concurrent_jobs",
   "allowed_analyses",
   "allowed_methods",
-  "price_cents",
+  "price_toman",
   "currency",
   "is_active"
 )
@@ -31,7 +31,7 @@ VALUES
     ARRAY['technical', 'fundamental', 'candle', 'indicator'],
     ARRAY['ml', 'dl'],
     0,
-    'USD',
+    'IRT',
     true
   ),
   (
@@ -43,8 +43,8 @@ VALUES
     5,
     ARRAY['technical', 'fundamental', 'candle', 'indicator'],
     ARRAY['ml', 'dl'],
-    1900,
-    'USD',
+    190000,
+    'IRT',
     true
   )
 ON CONFLICT ("id") DO UPDATE SET
@@ -55,6 +55,6 @@ ON CONFLICT ("id") DO UPDATE SET
   "max_concurrent_jobs" = EXCLUDED."max_concurrent_jobs",
   "allowed_analyses" = EXCLUDED."allowed_analyses",
   "allowed_methods" = EXCLUDED."allowed_methods",
-  "price_cents" = EXCLUDED."price_cents",
+  "price_toman" = EXCLUDED."price_toman",
   "currency" = EXCLUDED."currency",
   "is_active" = EXCLUDED."is_active";

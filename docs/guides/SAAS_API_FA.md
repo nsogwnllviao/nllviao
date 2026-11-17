@@ -167,9 +167,39 @@ curl -k -H "Authorization: Bearer $ACCESS_TOKEN" https://localhost/api/me/usage
 curl -k https://localhost/api/plans
 ```
 
-پاسخ usage شامل `planId`، `periodStart`/`periodEnd`، `daily` (با `resetsAt`)، `monthly`، `concurrent` و `maxCandles` است. مرزها UTC هستند.
+پاسخ usage شامل `planId`، `periodStart`/`periodEnd`، `daily` (با `resetsAt`)، `monthly`، `concurrent` و `maxCandles` است. مرزها UTC هستند. در پاسخ `GET /api/plans` قیمت پلن‌ها با فیلد `priceToman` و `currency: "IRT"` (تومان) برمی‌گردد.
 
-`POST /api/subscriptions` با body `{"planId":"free"}` پلن رایگان را فعال/تأیید می‌کند. پلن پرداختی وقتی `BILLING_MODE=disabled` است با `501` و کد `PAYMENT_PROVIDER_NOT_CONFIGURED` رد می‌شود.
+`POST /api/subscriptions` با body `{"planId":"free"}` پلن رایگان را فعال/تأیید می‌کند. پلن پرداختی وقتی `BILLING_MODE=disabled` است با `501` و کد `PAYMENT_PROVIDER_NOT_CONFIGURED` رد می‌شود. برای خرید پلن پرداختی در حالت `BILLING_MODE=zarinpal`:
+
+```bash
+curl -k -X POST https://localhost/api/payments/checkout \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"planId":"pro"}'
+```
+
+پاسخ `201`:
+
+```json
+{
+  "payment": {
+    "id": "3f1c2a9e-8b7d-4c1e-9a2f-0d5e6b7c8a91",
+    "status": "PENDING",
+    "amountToman": 190000,
+    "currency": "IRT",
+    "redirectUrl": "https://sandbox.zarinpal.com/pg/StartPay/S0000000000000000000000000000001nx7e"
+  }
+}
+```
+
+مرورگر را به `redirectUrl` بفرستید. زرین‌پال بعد از پرداخت با `Authority` و `Status` به `ZARINPAL_CALLBACK_URL` برمی‌گردد؛ API خودش verify و فعال‌سازی idempotent را انجام می‌دهد و مرورگر را به `/plans?payment=success&ref=<refId>` یا وضعیت لغو/شکست هدایت می‌کند. رسید پرداخت:
+
+```bash
+curl -k -H "Authorization: Bearer $ACCESS_TOKEN" \
+  https://localhost/api/payments/<paymentId>
+```
+
+خطاهای پرداخت: `PLAN_NOT_PAYABLE` (422)، `PLAN_ALREADY_ACTIVE` (409)، `PAYMENT_PROVIDER_NOT_CONFIGURED` (501) و `PAYMENT_PROVIDER_ERROR` (502). جزئیات sandbox و env در [`SAAS_LOCAL_DEV_FA.md`](SAAS_LOCAL_DEV_FA.md) بخش ۳۰ است.
 
 ## ۷. خطاها
 
@@ -190,7 +220,7 @@ curl -k https://localhost/api/plans
 
 - `requestId` با header `X-Request-Id` هم برمی‌گردد و برای همبستگی log استفاده می‌شود.
 - `details` اختیاری است و برای خطاهای 4xx می‌تواند شامل `validation` یا جزئیات سهمیه باشد. برای 5xx هرگز stack، query یا جزئیات داخلی برنمی‌گردد.
-- کدهای رایج: `INVALID_REQUEST` (400/422)، `UNAUTHORIZED` (401)، `FORBIDDEN` (403)، `NOT_FOUND` (404)، `CONFLICT` (409)، `PLAN_LIMIT` (422)، `QUOTA_EXCEEDED`/`CONCURRENCY_LIMIT`/`RATE_LIMITED` (429)، `INTERNAL` (500) و `SERVICE_UNAVAILABLE` (503).
+- کدهای رایج: `INVALID_REQUEST` (400/422)، `UNAUTHORIZED` (401)، `FORBIDDEN` (403)، `NOT_FOUND` (404)، `CONFLICT` (409)، `PLAN_LIMIT`/`PLAN_NOT_PAYABLE` (422)، `QUOTA_EXCEEDED`/`CONCURRENCY_LIMIT`/`RATE_LIMITED` (429)، `INTERNAL` (500)، `PAYMENT_PROVIDER_ERROR` (502) و `SERVICE_UNAVAILABLE` (503). `PAYMENT_PROVIDER_NOT_CONFIGURED` (501) وقتی `BILLING_MODE` درگاه را فعال نکرده باشد.
 - `/api/health/ready` در حالت ناسالم `503` با `{ "status": "not_ready", "checks": ... }` می‌دهد، نه envelope خطا.
 
 مثال خطای اعتبارسنجی:

@@ -158,17 +158,22 @@ make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `api-keys.e2e-spec.ts`، `security.e2e-spec.ts`، `rate-limit.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts`، `jobs-retry.e2e-spec.ts`، `jobs-retention.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-`، `t27-`، `t60-` و `t64-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `api-keys.e2e-spec.ts`، `security.e2e-spec.ts`، `rate-limit.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts`، `jobs-retry.e2e-spec.ts`، `jobs-retention.e2e-spec.ts`، `payments.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-`، `t27-`، `t60-`، `t64-` و `t70-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
 
 ## ۱۵. پلن‌ها و اشتراک (T23)
 
 `BILLING_MODE` تعیین می‌کند فعال‌سازی پلن پرداختی ممکن باشد یا نه:
 
 - `disabled` مقدار پیش‌فرض است و در همه محیط‌ها امن است. فقط پلن `free` فعال می‌شود و درخواست پلن paid با `501` و کد `PAYMENT_PROVIDER_NOT_CONFIGURED` رد می‌شود.
-- `manual` فقط برای development/test و دموی محلی است و پلن paid را بدون درگاه پرداخت فعال می‌کند. اگر `NODE_ENV=production` و `BILLING_MODE=manual` باشد، API در startup با خطای env بالا نمی‌آید. هیچ درگاه پرداخت، invoice یا webhook در T23 وجود ندارد.
+- `manual` فقط برای development/test و دموی محلی است و پلن paid را بدون درگاه پرداخت فعال می‌کند. اگر `NODE_ENV=production` و `BILLING_MODE=manual` باشد، API در startup با خطای env بالا نمی‌آید.
+- `zarinpal` درگاه واقعی را فعال می‌کند؛ خرید از `POST /api/payments/checkout` شروع می‌شود و فقط بعد از verify موفق callback، پلن فعال می‌شود (بخش ۳۰).
 
 ```text
-BILLING_MODE=disabled
+BILLING_MODE=zarinpal
+ZARINPAL_MERCHANT_ID=00000000-0000-4000-8000-000000000000
+ZARINPAL_SANDBOX=true
+ZARINPAL_CALLBACK_URL=https://localhost/api/payments/callback
+WEB_PUBLIC_URL=https://localhost
 ```
 
 منبع واحد پلن فعال، `SubscriptionsService` است:
@@ -181,7 +186,7 @@ BILLING_MODE=disabled
 - اگر subscription فعال منقضی شده یا وجود نداشته باشد، `GET /api/me` دوره رایگان جدید می‌سازد.
 - partial unique index دیتابیس تضمین می‌کند برای هر کاربر حداکثر یک subscription با وضعیت `ACTIVE` وجود داشته باشد.
 
-پلن‌ها از `prisma/seed.sql` می‌آیند؛ `make seed-test` را قبل از تست‌های DB اجرا کنید. قیمت `pro` فقط برای نمایش است و در T23 پرداخت واقعی انجام نمی‌شود.
+پلن‌ها از `prisma/seed.sql` می‌آیند؛ `make seed-test` را قبل از تست‌های DB اجرا کنید. قیمت‌ها از T70 به تومان هستند: `priceToman` (برای `free` صفر و برای `pro` برابر `190000`) و `currency=IRT`. ردیف `price_toman` با migration `20261117180000_add_payments_and_toman_prices` اضافه شده است.
 
 ## ۱۶. سهمیه و مصرف (T24)
 
@@ -387,7 +392,7 @@ make test-web
 
 چارت نتیجه از `lightweight-charts@5.3.0` (نسخه exact) استفاده می‌کند. این چارت با dynamic import و `ssr: false` داخل یک Client Component بارگذاری می‌شود، پس در SSR و build سمت سرور اجرا نمی‌شود. کندل‌ها و اندیکاتورهای `ema12`/`ema26`/`bbUpper`/`bbLower` از `result.series` به داده چارت map می‌شوند و price lineهای ورود، حد ضرر و اهداف سود با `LineStyle.Dashed` رسم می‌شوند. چارت با `autoSize` نسبت به resize واکنش می‌دهد و در cleanup با `chart.remove()` آزاد می‌شود.
 
-صفحه `/plans` در T45 پیاده شده است. این صفحه هنگام mount سه endpoint `GET /api/plans`، `GET /api/me` و `GET /api/me/usage` را موازی با `apiFetch` می‌خواند، پلن فعلی را با badge «پلن فعال» و دوره اشتراک نشان می‌دهد و مصرف فعلی را با همان `UsageMeter` داشبورد نمایش می‌دهد. فقط پلن `free` از این صفحه فعال می‌شود: `POST /api/subscriptions` با `{ "planId": "free" }` ارسال می‌شود، پاسخ subscription جایگزین وضعیت فعلی می‌شود و `/api/me/usage` دوباره خوانده می‌شود. اگر refresh مصرف خطا بدهد، پیام موفقیت حفظ می‌شود و فقط یک خطای غیرمسدودکننده نمایش داده می‌شود. پلن‌های پرداختی فقط نمایشی هستند: دکمه آن‌ها با «به‌زودی» غیرفعال است، توضیح «پرداخت در نسخه بعدی فعال می‌شود» را نشان می‌دهند و هیچ درخواست فعال‌سازی برای آن‌ها ارسال نمی‌شود.
+صفحه `/plans` در T45 پیاده شد و در T70 برای پرداخت گسترش یافت. این صفحه هنگام mount سه endpoint `GET /api/plans`، `GET /api/me` و `GET /api/me/usage` را موازی با `apiFetch` می‌خواند، پلن فعلی را با badge «پلن فعال» و دوره اشتراک نشان می‌دهد و مصرف فعلی را با همان `UsageMeter` داشبورد نمایش می‌دهد. پلن `free` با `POST /api/subscriptions` فعال می‌شود؛ برای پلن پرداختی دکمه «خرید و پرداخت» یک checkout در `/api/payments/checkout` می‌سازد و مرورگر را به `redirectUrl` زرین‌پال می‌فرستد. بعد از callback، API پلن را فعال می‌کند و مرورگر را به `/plans?payment=success&ref=...` برمی‌گرداند؛ پیام موفقیت/لغو/شکست از query string خوانده می‌شود. قیمت‌ها با `priceToman` و برچسب «تومان» نمایش داده می‌شوند. اگر refresh مصرف بعد از فعال‌سازی free خطا بدهد، پیام موفقیت حفظ می‌شود و فقط یک خطای غیرمسدودکننده نمایش داده می‌شود.
 
 پس از T45 هیچ صفحه placeholder در MVP وب باقی نمانده است. T46 gate کیفیت فرانت را تکمیل کرد. T50 کل stack Docker را اضافه کرد. T51 ورودی بیرونی nginx/SSL و routing را اضافه کرد (بخش ۲۲). مرحله بعد T52 (E2E) است.
 
@@ -953,3 +958,44 @@ https://localhost/api/docs-json
 - **هشدار:** در حالت فعال، UI و JSON عمومی‌اند و guard ندارند. این حالت برای توسعه/onboarding مصرف‌کننده است، نه پیش‌فرض production.
 
 راهنمای کامل مسیرها، auth schemeها، مثال curl و envelope خطا: [`SAAS_API_FA.md`](SAAS_API_FA.md).
+
+## ۳۰. پرداخت زرین‌پال (T70)
+
+پرداخت پلن‌های paid با درگاه زرین‌پال و حالت sandbox پیاده شده است. کد در `apps/api/src/modules/payments/` است و `PaymentProvider` را از منطق دامنه جدا می‌کند؛ `ZarinpalPaymentProvider` فقط request/verify شبکه‌ای را انجام می‌دهد.
+
+جریان:
+
+1. کاربر واردشده `POST /api/payments/checkout` با `{ "planId": "pro" }` می‌فرستد. سرور پلن و مبلغ تومانی را می‌خواند، purchase تکراری پلن فعال را با `409 PLAN_ALREADY_ACTIVE` رد می‌کند، checkoutهای `PENDING` قبلی همان پلن را `FAILED` می‌کند تا ردیف رهاشده انبار نشود و سپس یک ردیف `payments` با وضعیت `PENDING` می‌سازد.
+2. API درخواست `payment/request.json` زرین‌پال را با `amount` تومانی، `currency=IRT`، `callback_url` و `metadata.order_id=payment.id` می‌فرستد و `authority` و `redirectUrl` را برمی‌گرداند. URL سندباکس به `https://sandbox.zarinpal.com/pg/StartPay/<authority>` اشاره می‌کند.
+3. مرورگر به درگاه می‌رود و زرین‌پال با `GET /api/payments/callback?Authority=...&Status=OK|NOK` برمی‌گردد. این route عمومی است چون مرورگر در آن لحظه Bearer token ندارد؛ اعتبار با `authority` یکتا و verify سمت سرور تأمین می‌شود.
+4. برای `Status=OK`، API متد `verify.json` را با همان `amount` و `authority` صدا می‌زند. کد `100` یا `101` موفق است. سپس در یک transaction ردیف payment به `PAID` می‌رود (`ref_id` و `paid_at`) و subscription پلن مقصد فعال می‌شود. callback تکراری idempotent است و پلن را دوباره فعال نمی‌کند. `Status=NOK` ردیف `PENDING` را `CANCELED` می‌کند.
+5. مرورگر به `/plans?payment=success&ref=<refId>` یا `payment=canceled|failed|invalid` هدایت می‌شود و UI پیام فارسی نمایش می‌دهد.
+6. رسید/فاکتور ساده با `GET /api/payments/:paymentId` و احراز هویت مالک برمی‌گردد. زرین‌پال webhook ندارد؛ callback تأییدشده جای آن را می‌گیرد.
+
+مدل داده:
+
+- `payments`: `user_id`، `plan_id`، `provider`، `authority` (unique)، `ref_id`، `amount_toman`، `currency=IRT`، `status` (`PENDING/PAID/FAILED/CANCELED`)، `paid_at`، timestamps.
+- `plans.price_toman` و `plans.currency=IRT` جای `price_cents/USD` را گرفته‌اند. seed مقدار `pro=190000` تومان و `free=0` دارد.
+- migration: `apps/api/prisma/migrations/20261117180000_add_payments_and_toman_prices`.
+
+تنظیمات sandbox:
+
+```text
+BILLING_MODE=zarinpal
+ZARINPAL_MERCHANT_ID=00000000-0000-4000-8000-000000000000
+ZARINPAL_SANDBOX=true
+ZARINPAL_CALLBACK_URL=https://localhost/api/payments/callback
+WEB_PUBLIC_URL=https://localhost
+```
+
+- در sandbox هر UUID دلخواه به‌عنوان merchant id پذیرفته می‌شود و authorityها با `S` شروع می‌شوند؛ مبلغ واقعی کسر نمی‌شود.
+- برای پرداخت واقعی `ZARINPAL_SANDBOX=false` و merchant id واقعی ۳۶ کاراکتری بگذارید. پیش‌فرض sandbox امن‌تر است.
+- `ZARINPAL_CALLBACK_URL` باید از مرورگر قابل دسترس و به API برسد؛ در stack محلی همان `https://localhost/api/payments/callback` است. برای اجرای مستقیم API روی میزبان `http://localhost:3001/api/payments/callback` را بگذارید.
+- اگر `NODE_ENV=production` و `BILLING_MODE=manual` باشد startup شکست می‌خورد؛ `zarinpal` مجاز است.
+
+تست‌ها:
+
+- `apps/api/src/modules/payments/zarinpal-payment.provider.spec.ts`: شکل request/verify، IRT، کدهای 100/101، خطای امن provider.
+- `apps/api/src/modules/payments/payments.service.spec.ts`: checkout، idempotency، NOK، verify ناموفق و فعال‌سازی تک‌باره.
+- `apps/api/test/payments.e2e-spec.ts` با provider جعلی و Postgres واقعی: checkout، callback، رسید، replay و عدم فعال‌سازی در لغو.
+- `npm --prefix apps/web run test` پیام‌های callback، قیمت تومانی و checkout صفحه پلن‌ها را پوشش می‌دهد.

@@ -146,7 +146,7 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 
 - **single API instance:** schedulerها و کش پلن in-process هستند؛ scale افقی API و leader election به P2 موکول است.
 - **polling به‌جای SSE/WebSocket:** فرانت با backoff polling می‌کند؛ SSE در P2 (T71) است.
-- **paid display-only:** فقط پلن free فعال می‌شود و activation پلن پرداختی `501 PAYMENT_PROVIDER_NOT_CONFIGURED` می‌دهد.
+- **paid plans:** در MVP فقط پلن free فعال می‌شد؛ T70 بعد از MVP درگاه زرین‌پال (sandbox/production) را با checkout، callback/verify سمت سرور، جدول `payments` و فعال‌سازی idempotent اضافه کرد. قیمت‌ها اکنون تومانی هستند (`price_toman` و `currency=IRT`؛ `pro=190000`). جزئیات در [`SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) بخش ۳۰ است.
 - **API key و rate limit:** در T60/T61 اضافه شدند؛ جزئیات در [`SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) بخش‌های ۲۴ و ۲۵ است.
 - **backup/retention عملیاتی:** backup/restore منطقی Postgres در T63 و retention دیتابیس در T64 اضافه و با داده‌ی واقعی تست شدند (بخش‌های ۱۲ و ۱۳)؛ حذف کاربر/usage ledger همچنان خارج از دامنه است.
 - **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry (T75) باز است. workflow CI در T66 روی GitHub با remote واقعی سبز شده است (run `44054436976`)؛ فقط branch protection باقی مانده است. OpenAPI در T67 اضافه شد و پیش‌فرض خاموش است.
@@ -235,7 +235,7 @@ make test-all
 7. **T66 — CI pipeline:** workflow و gateها روی GitHub با remote واقعی اجرا و سبز شدند (run `44054436976`)؛ فقط branch protection و آزمون event `pull_request` باقی مانده است (بخش ۱۵).
 8. **T67 — OpenAPI:** انجام شد؛ docs فقط با `ENABLE_SWAGGER=true` فعال می‌شود و drift با contracts در تست e2e پوشش داده شده است (بخش ۱۶).
 
-شروع P2 (T70–T75) فقط با شاهد واقعی طبق بخش ۱۲ پلن مجاز است: ترافیک/صف، incident، نیاز درآمدی یا بدهی فنی مستند.
+T70 (پرداخت زرین‌پال + قیمت تومانی + رسید ساده) پیاده شده است. بقیه P2 (T71–T75) فقط با شاهد واقعی طبق بخش ۱۲ پلن مجاز است: ترافیک/صف، incident، نیاز درآمدی یا بدهی فنی مستند.
 
 ## ۱۱. پیوست فایل‌های کلیدی
 
@@ -243,6 +243,7 @@ make test-all
 |---|---|
 | `apps/api/src/modules/auth/` | ثبت‌نام/ورود، JWT، refresh rotation و logout |
 | `apps/api/src/modules/metering/` | سهمیه daily/monthly/concurrent/max_candles و ledger |
+| `apps/api/src/modules/payments/` | checkout/callback زرین‌پال، verify سمت سرور، فعال‌سازی idempotent و رسید (T70) |
 | `apps/api/src/modules/jobs/` | ساخت job، outbox، consumer نتیجه، sweeperهای publish و timeout |
 | `apps/api/src/swagger.ts` + `src/common/swagger/` | setup اختیاری OpenAPI، decoratorهای auth/error و schemeهای T67 |
 | `apps/api/test/openapi.e2e-spec.ts` | تست spec، security routeها و drift با `contracts/v1` |

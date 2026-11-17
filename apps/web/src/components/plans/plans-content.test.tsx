@@ -40,8 +40,8 @@ const freePlan: PlanSummary = {
   maxConcurrentJobs: 2,
   allowedAnalyses: ["technical", "fundamental", "candle", "indicator"],
   allowedMethods: ["ml", "dl"],
-  priceCents: 0,
-  currency: "USD",
+  priceToman: 0,
+  currency: "IRT",
 };
 
 const proPlan: PlanSummary = {
@@ -53,8 +53,8 @@ const proPlan: PlanSummary = {
   maxConcurrentJobs: 5,
   allowedAnalyses: ["technical", "indicator"],
   allowedMethods: ["ml", "dl"],
-  priceCents: 1900,
-  currency: "USD",
+  priceToman: 190000,
+  currency: "IRT",
 };
 
 const freeSubscription: SubscriptionSummary = {
@@ -289,19 +289,127 @@ describe("PlansContent", () => {
     });
   });
 
-  it("never sends an activation request for a paid plan", async () => {
-    mockLoad({ subscription: freeSubscription });
+  it("creates a Zarinpal checkout for a paid plan and redirects", async () => {
+    const userEventInstance = userEvent.setup();
+    const navigate = vi.fn();
 
-    render(<PlansContent />);
+    mocks.apiFetch.mockImplementation((path: string) => {
+      if (path === "/plans") {
+        return Promise.resolve({ plans: [freePlan, proPlan] });
+      }
 
-    const paidButton = await screen.findByRole("button", {
-      name: messages.plansComingSoon,
+      if (path === "/me") {
+        return Promise.resolve({ user, subscription: freeSubscription });
+      }
+
+      if (path === "/me/usage") {
+        return Promise.resolve(freeUsage);
+      }
+
+      if (path === "/payments/checkout") {
+        return Promise.resolve({
+          payment: {
+            id: "payment-1",
+            status: "PENDING",
+            amountToman: 190000,
+            currency: "IRT",
+            redirectUrl:
+              "https://sandbox.zarinpal.com/pg/StartPay/S00000000000000000000000000000000001",
+          },
+        });
+      }
+
+      return Promise.reject(new Error(`unexpected path: ${path}`));
     });
 
-    fireEvent.click(paidButton);
+    render(<PlansContent navigate={navigate} />);
+
+    await userEventInstance.click(
+      await screen.findByRole("button", { name: messages.plansBuyPaid }),
+    );
 
     expect(getCalls("/subscriptions")).toHaveLength(0);
+
+    const checkoutCalls = getCalls("/payments/checkout");
+
+    expect(checkoutCalls).toHaveLength(1);
+    expect(checkoutCalls[0][1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ planId: "pro" }),
+    });
+    expect(navigate).toHaveBeenCalledWith(
+      "https://sandbox.zarinpal.com/pg/StartPay/S00000000000000000000000000000000001",
+    );
   });
+
+  it("shows a safe message when Zarinpal checkout fails", async () => {
+    const userEventInstance = userEvent.setup();
+    const navigate = vi.fn();
+
+    mocks.apiFetch.mockImplementation((path: string) => {
+      if (path === "/plans") {
+        return Promise.resolve({ plans: [freePlan, proPlan] });
+      }
+
+      if (path === "/me") {
+        return Promise.resolve({ user, subscription: freeSubscription });
+      }
+
+      if (path === "/me/usage") {
+        return Promise.resolve(freeUsage);
+      }
+
+      if (path === "/payments/checkout") {
+        return Promise.reject(
+          new ApiError(502, "PAYMENT_PROVIDER_ERROR", "raw gateway message"),
+        );
+      }
+
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+
+    render(<PlansContent navigate={navigate} />);
+
+    await userEventInstance.click(
+      await screen.findByRole("button", { name: messages.plansBuyPaid }),
+    );
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveTextContent(
+      messages.plansActivationPaymentProviderError,
+    );
+    expect(alert).not.toHaveTextContent("raw gateway message");
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      query: "?payment=success",
+      expected: messages.plansPaymentSuccess,
+    },
+    {
+      query: "?payment=success&ref=201",
+      expected: messages.plansPaymentSuccessWithRef("201"),
+    },
+    {
+      query: "?payment=canceled",
+      expected: messages.plansPaymentCanceled,
+    },
+    {
+      query: "?payment=failed",
+      expected: messages.plansPaymentFailed,
+    },
+  ])(
+    "shows the payment callback message for $query",
+    async ({ query, expected }) => {
+      mockLoad({ subscription: freeSubscription });
+
+      render(<PlansContent initialSearch={query} />);
+
+      expect(await screen.findByText(expected)).toBeInTheDocument();
+    },
+  );
 
   it("shows a Persian load error and retries all three endpoints", async () => {
     const userEventInstance = userEvent.setup();

@@ -22,6 +22,13 @@ enum SubscriptionStatus {
   EXPIRED
 }
 
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELED
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique @db.VarChar(320)
@@ -34,6 +41,7 @@ model User {
   jobs          Job[]
   usageLedger   UsageLedger[]
   apiKeys       ApiKey[]
+  payments      Payment[]
 
   @@map("users")
 }
@@ -77,12 +85,13 @@ model Plan {
   maxConcurrentJobs Int      @map("max_concurrent_jobs")
   allowedAnalyses   String[] @map("allowed_analyses")
   allowedMethods    String[] @map("allowed_methods")
-  priceCents        Int      @default(0) @map("price_cents")
-  currency          String   @default("USD") @db.VarChar(3)
+  priceToman        Int      @default(0) @map("price_toman")
+  currency          String   @default("IRT") @db.VarChar(3)
   isActive          Boolean  @default(true) @map("is_active")
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   subscriptions Subscription[]
+  payments      Payment[]
 
   @@map("plans")
 }
@@ -158,4 +167,26 @@ model UsageLedger {
   @@index([userId, createdAt])
   @@index([userId, periodStart])
   @@map("usage_ledger")
+}
+
+model Payment {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  planId      String        @map("plan_id") @db.VarChar(32)
+  provider    String        @default("zarinpal") @db.VarChar(32)
+  authority   String?       @unique @db.VarChar(64)
+  refId       String?       @map("ref_id") @db.VarChar(64)
+  amountToman Int           @map("amount_toman")
+  currency    String        @default("IRT") @db.VarChar(3)
+  status      PaymentStatus @default(PENDING)
+  paidAt      DateTime?     @map("paid_at") @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@map("payments")
 }

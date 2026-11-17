@@ -16,8 +16,8 @@ const PLANS_EXAMPLE = {
       maxConcurrentJobs: 2,
       allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
       allowedMethods: ['ml', 'dl'],
-      priceCents: 0,
-      currency: 'USD',
+      priceToman: 0,
+      currency: 'IRT',
     },
     {
       id: 'pro',
@@ -28,8 +28,8 @@ const PLANS_EXAMPLE = {
       maxConcurrentJobs: 5,
       allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
       allowedMethods: ['ml', 'dl'],
-      priceCents: 1900,
-      currency: 'USD',
+      priceToman: 190000,
+      currency: 'IRT',
     },
   ],
 };

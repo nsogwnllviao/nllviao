@@ -1,6 +1,6 @@
 const NODE_ENV_VALUES = ['development', 'test', 'production'] as const;
 const LOG_LEVEL_VALUES = ['error', 'warn', 'log', 'debug', 'verbose'] as const;
-const BILLING_MODE_VALUES = ['disabled', 'manual'] as const;
+const BILLING_MODE_VALUES = ['disabled', 'manual', 'zarinpal'] as const;
 
 export type NodeEnv = (typeof NODE_ENV_VALUES)[number];
 export type LogLevel = (typeof LOG_LEVEL_VALUES)[number];
@@ -12,6 +12,10 @@ const DEFAULT_LOG_LEVEL: LogLevel = 'log';
 const DEFAULT_JWT_ACCESS_TTL_SECONDS = 900;
 const DEFAULT_REFRESH_TOKEN_TTL_DAYS = 30;
 const DEFAULT_BILLING_MODE: BillingMode = 'disabled';
+const DEFAULT_ZARINPAL_SANDBOX = true;
+const DEFAULT_ZARINPAL_CALLBACK_URL =
+  'http://localhost:3001/api/payments/callback';
+const DEFAULT_WEB_PUBLIC_URL = 'http://localhost:3000';
 const DEFAULT_FORECAST_JOBS_STREAM = 'forecast:jobs';
 const DEFAULT_FORECAST_POLL_AFTER_MS = 1500;
 const DEFAULT_FORECAST_PUBLISH_GRACE_SECONDS = 5;
@@ -50,6 +54,10 @@ export interface EnvConfig {
   JWT_ACCESS_TTL_SECONDS: number;
   REFRESH_TOKEN_TTL_DAYS: number;
   BILLING_MODE: BillingMode;
+  ZARINPAL_MERCHANT_ID: string;
+  ZARINPAL_SANDBOX: boolean;
+  ZARINPAL_CALLBACK_URL: string;
+  WEB_PUBLIC_URL: string;
   FORECAST_JOBS_STREAM: string;
   FORECAST_POLL_AFTER_MS: number;
   FORECAST_PUBLISH_GRACE_SECONDS: number;
@@ -237,6 +245,30 @@ function readRequiredUrl(
   return raw;
 }
 
+function readOptionalUrl(
+  config: Record<string, unknown>,
+  key: string,
+  defaultValue: string,
+  protocols: readonly string[],
+  errors: string[],
+): string {
+  const raw = config[key];
+
+  if (raw === undefined || raw === null || raw === '') {
+    return defaultValue;
+  }
+
+  if (typeof raw !== 'string' || !isConnectionUrl(raw, protocols)) {
+    const allowedFormats = protocols
+      .map((protocol) => `${protocol}//`)
+      .join(' or ');
+    errors.push(`${key} must be a valid ${allowedFormats} URL`);
+    return defaultValue;
+  }
+
+  return raw;
+}
+
 function readJwtAccessSecret(
   config: Record<string, unknown>,
   errors: string[],
@@ -337,13 +369,47 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
   const billingMode = isOneOf(billingModeRaw, BILLING_MODE_VALUES)
     ? billingModeRaw
     : (() => {
-        errors.push('BILLING_MODE must be one of disabled, manual');
+        errors.push('BILLING_MODE must be one of disabled, manual, zarinpal');
         return DEFAULT_BILLING_MODE;
       })();
 
   if (nodeEnv === 'production' && billingMode === 'manual') {
-    errors.push('BILLING_MODE must be disabled when NODE_ENV=production');
+    errors.push('BILLING_MODE must not be manual when NODE_ENV=production');
   }
+
+  const zarinpalMerchantId =
+    readOptionalString(config, 'ZARINPAL_MERCHANT_ID') ?? '';
+
+  if (billingMode === 'zarinpal' && zarinpalMerchantId.length === 0) {
+    errors.push('ZARINPAL_MERCHANT_ID is required when BILLING_MODE=zarinpal');
+  }
+
+  if (zarinpalMerchantId.length > 64) {
+    errors.push('ZARINPAL_MERCHANT_ID must be at most 64 characters');
+  }
+
+  const zarinpalSandbox = readStrictBoolean(
+    config,
+    'ZARINPAL_SANDBOX',
+    DEFAULT_ZARINPAL_SANDBOX,
+    errors,
+  );
+
+  const zarinpalCallbackUrl = readOptionalUrl(
+    config,
+    'ZARINPAL_CALLBACK_URL',
+    DEFAULT_ZARINPAL_CALLBACK_URL,
+    ['http:', 'https:'],
+    errors,
+  );
+
+  const webPublicUrl = readOptionalUrl(
+    config,
+    'WEB_PUBLIC_URL',
+    DEFAULT_WEB_PUBLIC_URL,
+    ['http:', 'https:'],
+    errors,
+  );
 
   const forecastJobsStream = readBoundedString(
     config,
@@ -570,6 +636,10 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     JWT_ACCESS_TTL_SECONDS: jwtAccessTtlSeconds,
     REFRESH_TOKEN_TTL_DAYS: refreshTokenTtlDays,
     BILLING_MODE: billingMode,
+    ZARINPAL_MERCHANT_ID: zarinpalMerchantId,
+    ZARINPAL_SANDBOX: zarinpalSandbox,
+    ZARINPAL_CALLBACK_URL: zarinpalCallbackUrl,
+    WEB_PUBLIC_URL: webPublicUrl,
     FORECAST_JOBS_STREAM: forecastJobsStream,
     FORECAST_POLL_AFTER_MS: forecastPollAfterMs,
     FORECAST_PUBLISH_GRACE_SECONDS: forecastPublishGraceSeconds,

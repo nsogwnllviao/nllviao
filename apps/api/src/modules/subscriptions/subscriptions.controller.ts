@@ -33,8 +33,8 @@ const SUBSCRIPTION_EXAMPLE = {
       maxConcurrentJobs: 2,
       allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
       allowedMethods: ['ml', 'dl'],
-      priceCents: 0,
-      currency: 'USD',
+      priceToman: 0,
+      currency: 'IRT',
     },
   },
 };
@@ -50,7 +50,7 @@ export class SubscriptionsController {
   @ApiOperation({
     summary: 'Activate a plan',
     description:
-      'Activates the requested plan for the current user. Paid plans require manual billing mode outside production.',
+      'Activates the free plan for the current user. Paid plans use POST /api/payments/checkout when BILLING_MODE=zarinpal; manual billing is limited to non-production.',
   })
   @ApiBody({ type: CreateSubscriptionDto })
   @ApiOkResponse({
