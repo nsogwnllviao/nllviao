@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
 import { JobStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { MeteringService } from '../metering/metering.service';
 
 const SWEEP_INTERVAL_MS = 30_000;
 const SWEEP_BATCH_SIZE = 100;
@@ -13,6 +14,7 @@ export class JobsTimeoutSweeper {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly metering: MeteringService,
     private readonly config: ConfigService,
     private readonly logger: Logger,
   ) {}
@@ -60,18 +62,26 @@ export class JobsTimeoutSweeper {
     let expired = 0;
 
     for (const job of jobs) {
-      const updated = await this.prisma.job.updateMany({
-        where: {
-          id: job.id,
-          status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
-        },
-        data: {
-          status: JobStatus.EXPIRED,
-          errorCode: 'JOB_TIMEOUT',
-          errorMessage: 'job exceeded time limit',
-          errorRetryable: false,
-          finishedAt: now,
-        },
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const result = await tx.job.updateMany({
+          where: {
+            id: job.id,
+            status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+          },
+          data: {
+            status: JobStatus.EXPIRED,
+            errorCode: 'JOB_TIMEOUT',
+            errorMessage: 'job exceeded time limit',
+            errorRetryable: false,
+            finishedAt: now,
+          },
+        });
+
+        if (result.count === 1) {
+          await this.metering.releaseUsage(tx, job.id);
+        }
+
+        return result;
       });
 
       if (updated.count === 1) {

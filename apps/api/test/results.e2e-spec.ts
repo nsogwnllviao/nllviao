@@ -12,6 +12,7 @@ import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/infra/prisma/prisma.service';
 import { RedisService } from '../src/infra/redis/redis.service';
 import { ForecastResultConsumer } from '../src/modules/jobs/result-consumer.service';
+import { MeteringService } from '../src/modules/metering/metering.service';
 
 const TEST_EMAIL_PREFIX = 't26-';
 const PASSWORD = 'CorrectHorse123!';
@@ -98,6 +99,7 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
   let prisma: PrismaService;
   let redis: RedisService;
   let consumer: ForecastResultConsumer;
+  let metering: MeteringService;
   let resultsStream: string;
   let dlqStream: string;
   let jobsStream: string;
@@ -127,6 +129,10 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
       .xpending(resultsStream, consumerGroup);
 
     return Number(response[0] ?? 0);
+  }
+
+  async function usageFor(jobId: string) {
+    return prisma.usageLedger.findUnique({ where: { jobId } });
   }
 
   async function readLastDlq(): Promise<Record<string, unknown>> {
@@ -165,6 +171,7 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);
     consumer = app.get(ForecastResultConsumer);
+    metering = app.get(MeteringService);
 
     const config = app.get(ConfigService);
     resultsStream = config.getOrThrow<string>('FORECAST_RESULTS_STREAM');
@@ -252,6 +259,10 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
     expect(detail.status).toBe(200);
     expect(detail.body.job.status).toBe('DONE');
     expect(detail.body.result).toEqual(okEnvelope.result);
+    await expect(usageFor(jobId)).resolves.toMatchObject({
+      candles: VALID_REQUEST.candles,
+      costUnits: 1,
+    });
 
     await expect(pendingCount()).resolves.toBe(0);
   });
@@ -299,15 +310,19 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
     expect(job.nextAttemptAt).toBeNull();
     expect(job.startedAt).toEqual(new Date(envelope.producedAt));
     expect(job.finishedAt).not.toBeNull();
+    await expect(usageFor(errorJobId)).resolves.toBeNull();
     await expect(pendingCount()).resolves.toBe(0);
   });
 
   it('ignores a late OK after the job is EXPIRED', async () => {
     const lateJobId = await createJob();
 
-    await prisma.job.update({
-      where: { id: lateJobId },
-      data: { status: JobStatus.EXPIRED, finishedAt: new Date() },
+    await prisma.$transaction(async (tx) => {
+      await tx.job.update({
+        where: { id: lateJobId },
+        data: { status: JobStatus.EXPIRED, finishedAt: new Date() },
+      });
+      await metering.releaseUsage(tx, lateJobId);
     });
 
     await publish(buildOkEnvelope(lateJobId));
@@ -322,6 +337,7 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
 
     expect(job.status).toBe(JobStatus.EXPIRED);
     expect(stored).toBeNull();
+    await expect(usageFor(lateJobId)).resolves.toBeNull();
     await expect(pendingCount()).resolves.toBe(0);
   });
 
@@ -368,6 +384,7 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
       schemaVersion: 'result.v2',
       jobId: wrongVersionJobId,
     });
+    await expect(usageFor(wrongVersionJobId)).resolves.toBeNull();
     await expect(pendingCount()).resolves.toBe(0);
   });
 

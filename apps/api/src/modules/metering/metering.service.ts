@@ -163,6 +163,18 @@ export class MeteringService {
     });
   }
 
+  /**
+   * Releases the quota reserved at job creation when the job reaches a final
+   * failure. Retries keep the reservation until the last attempt succeeds or
+   * fails, so a job is charged at most once.
+   */
+  async releaseUsage(
+    tx: Prisma.TransactionClient,
+    jobId: string,
+  ): Promise<void> {
+    await tx.usageLedger.deleteMany({ where: { jobId } });
+  }
+
   async getUsage(userId: string): Promise<UsageSummary> {
     const subscription =
       await this.subscriptionsService.ensureActiveSubscription(userId);

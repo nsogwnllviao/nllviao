@@ -221,7 +221,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     expect(anonymous.body.error.code).toBe('UNAUTHORIZED');
   });
 
-  it('counts a queued job in daily/monthly/concurrent and keeps usage after FAILED', async () => {
+  it('counts a queued job in daily/monthly/concurrent and releases usage after FAILED', async () => {
     const job = await createJob(registeredUserId, validRequest());
 
     expect(job.status).toBe(JobStatus.QUEUED);
@@ -235,17 +235,20 @@ describe('Metering and quota (e2e, real Postgres)', () => {
       concurrent: { used: 1, limit: 2 },
     });
 
-    await prisma.job.update({
-      where: { id: job.id },
-      data: { status: JobStatus.FAILED },
+    await prisma.$transaction(async (tx) => {
+      await tx.job.update({
+        where: { id: job.id },
+        data: { status: JobStatus.FAILED },
+      });
+      await metering.releaseUsage(tx, job.id);
     });
 
     const afterFailure = await getUsage(accessToken);
 
     expect(afterFailure.status).toBe(200);
     expect(afterFailure.body).toMatchObject({
-      daily: { used: 1, limit: 5 },
-      monthly: { used: 1, limit: 20 },
+      daily: { used: 0, limit: 5 },
+      monthly: { used: 0, limit: 20 },
       concurrent: { used: 0, limit: 2 },
     });
   });

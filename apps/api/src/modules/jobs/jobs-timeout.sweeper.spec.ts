@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { JobStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { MeteringService } from '../metering/metering.service';
 import { JobsTimeoutSweeper } from './jobs-timeout.sweeper';
 
 interface StaleJob {
@@ -43,12 +44,14 @@ function buildConfig(
 describe('JobsTimeoutSweeper', () => {
   let findMany: jest.Mock;
   let updateMany: jest.Mock;
+  let releaseUsage: jest.Mock;
   let warn: jest.Mock;
   let logger: Logger;
 
   beforeEach(() => {
     findMany = jest.fn().mockResolvedValue([]);
     updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    releaseUsage = jest.fn().mockResolvedValue(undefined);
     warn = jest.fn();
     logger = { warn } as unknown as Logger;
   });
@@ -56,8 +59,17 @@ describe('JobsTimeoutSweeper', () => {
   function createSweeper(
     configOverrides: Partial<Record<string, unknown>> = {},
   ): JobsTimeoutSweeper {
+    const tx = { job: { updateMany } };
+    const prisma = {
+      job: { findMany },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    };
+
     return new JobsTimeoutSweeper(
-      { job: { findMany, updateMany } } as unknown as PrismaService,
+      prisma as unknown as PrismaService,
+      { releaseUsage } as unknown as MeteringService,
       buildConfig(configOverrides),
       logger,
     );
@@ -98,6 +110,7 @@ describe('JobsTimeoutSweeper', () => {
       },
     });
 
+    expect(releaseUsage).toHaveBeenCalledWith(expect.anything(), job.id);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       `job expired jobId=${job.id} previousStatus=QUEUED ageSeconds=1000`,
@@ -145,6 +158,7 @@ describe('JobsTimeoutSweeper', () => {
       }),
     );
     expect(updateMany).not.toHaveBeenCalled();
+    expect(releaseUsage).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -188,6 +202,7 @@ describe('JobsTimeoutSweeper', () => {
           },
         }),
       );
+      expect(releaseUsage).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
     },
   );
@@ -205,6 +220,7 @@ describe('JobsTimeoutSweeper', () => {
     await expect(sweeper.sweepOnce(NOW)).resolves.toBe(0);
 
     expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(releaseUsage).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
 

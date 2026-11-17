@@ -10,6 +10,7 @@ import { hostname } from 'node:os';
 import type Redis from 'ioredis';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { RedisService } from '../../infra/redis/redis.service';
+import { MeteringService } from '../metering/metering.service';
 import {
   ResultContractValidator,
   type ResultEnvelopePayload,
@@ -169,6 +170,7 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
     private readonly redisService: RedisService,
     private readonly config: ConfigService,
     private readonly validator: ResultContractValidator,
+    private readonly metering: MeteringService,
     private readonly logger: Logger,
   ) {
     this.resultsStream = config.getOrThrow<string>('FORECAST_RESULTS_STREAM');
@@ -407,6 +409,29 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
 
         const resultJson = result as Prisma.InputJsonValue;
 
+        // Re-check the active status and attempt so a concurrent timeout or
+        // retry cannot be overwritten by a late result.
+        const updated = await tx.job.updateMany({
+          where: {
+            id: envelope.jobId,
+            status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+            attempt: job.attempt,
+          },
+          data: {
+            status: JobStatus.DONE,
+            startedAt: job.startedAt ?? new Date(envelope.producedAt),
+            finishedAt: now,
+            nextAttemptAt: null,
+            errorCode: null,
+            errorMessage: null,
+            errorRetryable: false,
+          },
+        });
+
+        if (updated.count === 0) {
+          return { kind: 'ignored' as const };
+        }
+
         await tx.forecastResult.upsert({
           where: { jobId: envelope.jobId },
           create: {
@@ -417,19 +442,6 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
           update: {
             schemaVersion: result.schemaVersion,
             resultJson,
-          },
-        });
-
-        await tx.job.update({
-          where: { id: envelope.jobId },
-          data: {
-            status: JobStatus.DONE,
-            startedAt: job.startedAt ?? new Date(envelope.producedAt),
-            finishedAt: now,
-            nextAttemptAt: null,
-            errorCode: null,
-            errorMessage: null,
-            errorRetryable: false,
           },
         });
 
@@ -459,8 +471,12 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
             ),
         );
 
-        await tx.job.update({
-          where: { id: envelope.jobId },
+        const updated = await tx.job.updateMany({
+          where: {
+            id: envelope.jobId,
+            status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+            attempt: job.attempt,
+          },
           data: {
             status: JobStatus.QUEUED,
             attempt: job.attempt + 1,
@@ -474,6 +490,10 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
           },
         });
 
+        if (updated.count === 0) {
+          return { kind: 'ignored' as const };
+        }
+
         return {
           kind: 'retry_scheduled' as const,
           attempt: job.attempt + 1,
@@ -482,8 +502,12 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      await tx.job.update({
-        where: { id: envelope.jobId },
+      const updated = await tx.job.updateMany({
+        where: {
+          id: envelope.jobId,
+          status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+          attempt: job.attempt,
+        },
         data: {
           status: JobStatus.FAILED,
           errorCode: error.code,
@@ -494,6 +518,12 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
           nextAttemptAt: null,
         },
       });
+
+      if (updated.count === 0) {
+        return { kind: 'ignored' as const };
+      }
+
+      await this.metering.releaseUsage(tx, envelope.jobId);
 
       return {
         kind: 'failed' as const,
@@ -528,18 +558,24 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
   }
 
   private async failInvalidContract(jobId: string): Promise<void> {
-    await this.prisma.job.updateMany({
-      where: {
-        id: jobId,
-        status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
-      },
-      data: {
-        status: JobStatus.FAILED,
-        errorCode: 'CONTRACT_ERROR',
-        errorMessage: 'invalid result contract',
-        errorRetryable: false,
-        finishedAt: new Date(),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.job.updateMany({
+        where: {
+          id: jobId,
+          status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+        },
+        data: {
+          status: JobStatus.FAILED,
+          errorCode: 'CONTRACT_ERROR',
+          errorMessage: 'invalid result contract',
+          errorRetryable: false,
+          finishedAt: new Date(),
+        },
+      });
+
+      if (updated.count === 1) {
+        await this.metering.releaseUsage(tx, jobId);
+      }
     });
   }
 

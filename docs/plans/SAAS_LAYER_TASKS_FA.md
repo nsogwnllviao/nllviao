@@ -879,9 +879,9 @@ make test-all
   3. هر دو در همان transactionِ ساخت job صدا زده می‌شوند؛ اگر هر شرطی fail شد کل transaction rollback.
   4. `GET /api/me/usage` با period start/end و used/limit؛ همه مرزهای روز/ماه UTC هستند.
   5. خطاهای `PLAN_LIMIT`، `QUOTA_EXCEEDED`، `CONCURRENCY_LIMIT`.
-- **تست:** daily/monthly/concurrent؛ max candles؛ allowlist؛ race با `Promise.all` (مثلاً 10 درخواست، سقف 5)؛ rollback؛ ledger unique؛ failed job هم مصرف می‌شود.
-- **پذیرش:** هیچ مسیری بدون ledger job نسازد؛ سقف‌ها قابل bypass نباشند.
-- **خارج از محدوده:** billing واقعی، refund، rollover سهمیه.
+- **تست:** daily/monthly/concurrent؛ max candles؛ allowlist؛ race با `Promise.all` (مثلاً 10 درخواست، سقف 5)؛ rollback؛ ledger unique؛ job ناموفق/منقضی در پایان نهایی سهمیه را آزاد می‌کند و retry میانی رزرو را نگه می‌دارد.
+- **پذیرش:** هیچ مسیری بدون ledger job نسازد؛ سقف‌ها قابل bypass نباشند؛ شکست نهایی سهمیه مصرف نکند.
+- **خارج از محدوده:** billing واقعی، rollover سهمیه، API جداگانه refund.
 
 #### T25 — API ساخت job + outbox
 

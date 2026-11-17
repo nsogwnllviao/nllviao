@@ -65,6 +65,16 @@ describe('Forecast job timeout sweeper (e2e, real Postgres)', () => {
       },
     });
 
+    await prisma.usageLedger.create({
+      data: {
+        userId,
+        jobId: job.id,
+        candles: VALID_REQUEST.candles,
+        costUnits: 1,
+        periodStart: createdAt,
+      },
+    });
+
     return job.id;
   }
 
@@ -152,6 +162,17 @@ describe('Forecast job timeout sweeper (e2e, real Postgres)', () => {
     expect(done.errorCode).toBeNull();
     expect(done.errorMessage).toBeNull();
     expect(done.finishedAt).toEqual(oldCreatedAt);
+
+    const usageAfterSweep = await prisma.usageLedger.findMany({
+      where: {
+        jobId: { in: [queuedJobId, runningJobId, freshJobId, doneJobId] },
+      },
+      select: { jobId: true },
+    });
+
+    expect(usageAfterSweep.map((row) => row.jobId).sort()).toEqual(
+      [freshJobId, doneJobId].sort(),
+    );
 
     await expect(sweeper.sweepOnce(now)).resolves.toBe(0);
 

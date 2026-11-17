@@ -95,7 +95,7 @@ export class JobsController {
   @ApiOperation({
     summary: 'Create a forecast job',
     description:
-      'Checks plan quota, stores the job and its usage ledger entry, then publishes JobMessage v1 to Redis Streams. Poll GET /api/forecast/{jobId} until the job is terminal.',
+      'Checks plan quota, reserves usage with the job, then publishes JobMessage v1 to Redis Streams. The reservation is released when the job ends as FAILED or EXPIRED, so failed forecasts do not consume quota. Poll GET /api/forecast/{jobId} until the job is terminal.',
   })
   @ApiBody({ type: CreateForecastDto })
   @ApiAcceptedResponse({

@@ -104,6 +104,10 @@ describe('Job retry and sweeper (e2e, real Postgres and Redis)', () => {
     return Number(response[0] ?? 0);
   }
 
+  async function usageFor(jobId: string) {
+    return prisma.usageLedger.findUnique({ where: { jobId } });
+  }
+
   async function createJob(): Promise<string> {
     const response = await request(app.getHttpServer())
       .post('/api/forecast')
@@ -200,6 +204,7 @@ describe('Job retry and sweeper (e2e, real Postgres and Redis)', () => {
     expect(job.errorMessage).toBe('market data source unavailable');
     expect(job.errorRetryable).toBe(true);
     expect(job.nextAttemptAt?.getTime()).toBeGreaterThanOrEqual(before + 5_000);
+    await expect(usageFor(jobId)).resolves.not.toBeNull();
     await expect(pendingCount()).resolves.toBe(0);
 
     const nextAttemptAt = job.nextAttemptAt as Date;
@@ -264,6 +269,7 @@ describe('Job retry and sweeper (e2e, real Postgres and Redis)', () => {
     expect(failed.errorRetryable).toBe(true);
     expect(failed.nextAttemptAt).toBeNull();
     expect(failed.finishedAt).not.toBeNull();
+    await expect(usageFor(jobId)).resolves.toBeNull();
     await expect(pendingCount()).resolves.toBe(0);
   });
 
@@ -281,6 +287,7 @@ describe('Job retry and sweeper (e2e, real Postgres and Redis)', () => {
     expect(job.errorRetryable).toBe(false);
     expect(job.nextAttemptAt).toBeNull();
     expect(job.finishedAt).not.toBeNull();
+    await expect(usageFor(jobId)).resolves.toBeNull();
     await expect(pendingCount()).resolves.toBe(0);
   });
 

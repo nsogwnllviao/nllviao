@@ -58,6 +58,7 @@ interface TxMock {
   usageLedger: {
     count: jest.Mock;
     create: jest.Mock;
+    deleteMany: jest.Mock;
   };
   job: {
     count: jest.Mock;
@@ -80,6 +81,7 @@ function createTxMock(): TxMock {
     usageLedger: {
       count: jest.fn().mockResolvedValue(0),
       create: jest.fn().mockResolvedValue({}),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     job: {
       count: jest.fn().mockResolvedValue(0),
@@ -346,6 +348,16 @@ describe('MeteringService', () => {
           costUnits: 1,
           periodStart,
         },
+      });
+    });
+  });
+
+  describe('releaseUsage', () => {
+    it('deletes the ledger row for a failed job so quota is released', async () => {
+      await service.releaseUsage(tx as never, 'job-1');
+
+      expect(tx.usageLedger.deleteMany).toHaveBeenCalledWith({
+        where: { jobId: 'job-1' },
       });
     });
   });

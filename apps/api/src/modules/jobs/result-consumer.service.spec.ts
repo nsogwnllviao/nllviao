@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import { JobStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { RedisService } from '../../infra/redis/redis.service';
+import { MeteringService } from '../metering/metering.service';
 import {
   ForecastResultConsumer,
   type StreamMessage,
@@ -101,7 +102,7 @@ describe('ForecastResultConsumer', () => {
     $transaction: jest.Mock;
   };
   let tx: {
-    job: { findUnique: jest.Mock; update: jest.Mock };
+    job: { findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
     forecastResult: { upsert: jest.Mock };
   };
   let xadd: jest.Mock;
@@ -110,6 +111,7 @@ describe('ForecastResultConsumer', () => {
   let extractJobId: jest.Mock;
   let logger: Logger;
   let warn: jest.Mock;
+  let releaseUsage: jest.Mock;
 
   function createService(
     overrides: Partial<Record<string, unknown>> = {},
@@ -127,6 +129,7 @@ describe('ForecastResultConsumer', () => {
       redisService as unknown as RedisService,
       buildConfig(overrides),
       validator,
+      { releaseUsage } as unknown as MeteringService,
       logger,
     );
   }
@@ -146,6 +149,7 @@ describe('ForecastResultConsumer', () => {
       job: {
         findUnique: jest.fn(),
         update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       forecastResult: {
         upsert: jest.fn().mockResolvedValue({}),
@@ -173,6 +177,7 @@ describe('ForecastResultConsumer', () => {
     validate = jest.fn();
     extractJobId = jest.fn();
     warn = jest.fn();
+    releaseUsage = jest.fn().mockResolvedValue(undefined);
     logger = { warn } as unknown as Logger;
 
     service = createService();
@@ -224,7 +229,7 @@ describe('ForecastResultConsumer', () => {
       ),
     ).resolves.toBe(true);
 
-    expect(prisma.job.updateMany).toHaveBeenCalledWith({
+    expect(tx.job.updateMany).toHaveBeenCalledWith({
       where: {
         id: JOB_ID,
         status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
@@ -237,6 +242,7 @@ describe('ForecastResultConsumer', () => {
         finishedAt: expect.any(Date),
       }),
     });
+    expect(releaseUsage).toHaveBeenCalledWith(tx, JOB_ID);
 
     const entry = readDlqPayload(xadd);
 
@@ -246,6 +252,20 @@ describe('ForecastResultConsumer', () => {
       jobId: JOB_ID,
     });
     expect(xack).toHaveBeenCalled();
+  });
+
+  it('does not release usage when an invalid contract cannot fail the job', async () => {
+    validate.mockReturnValue({ ok: false, errors: ['/status is invalid'] });
+    extractJobId.mockReturnValue(JOB_ID);
+    tx.job.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.processMessage(
+        message(JSON.stringify({ schemaVersion: 'result.v2', jobId: JOB_ID })),
+      ),
+    ).resolves.toBe(true);
+
+    expect(releaseUsage).not.toHaveBeenCalled();
   });
 
   it('does not ACK when the DB transaction fails', async () => {
@@ -279,7 +299,8 @@ describe('ForecastResultConsumer', () => {
     ).resolves.toBe(true);
 
     expect(tx.forecastResult.upsert).not.toHaveBeenCalled();
-    expect(tx.job.update).not.toHaveBeenCalled();
+    expect(tx.job.updateMany).not.toHaveBeenCalled();
+    expect(releaseUsage).not.toHaveBeenCalled();
     expect(xadd).not.toHaveBeenCalled();
     expect(xack).toHaveBeenCalledWith(
       'forecast:results',
@@ -322,14 +343,50 @@ describe('ForecastResultConsumer', () => {
         resultJson: okEnvelope().result,
       },
     });
-    expect(tx.job.update).toHaveBeenCalledWith({
-      where: { id: JOB_ID },
+    expect(tx.job.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: JOB_ID,
+        status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+        attempt: 0,
+      },
       data: expect.objectContaining({
         status: JobStatus.DONE,
         finishedAt: expect.any(Date),
         nextAttemptAt: null,
       }),
     });
+    expect(releaseUsage).not.toHaveBeenCalled();
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('does not persist an OK result lost to a concurrent terminal transition', async () => {
+    validate.mockReturnValue({ ok: true, value: okEnvelope() });
+    tx.job.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.processMessage(message(JSON.stringify(okEnvelope()))),
+    ).resolves.toBe(true);
+
+    expect(tx.forecastResult.upsert).not.toHaveBeenCalled();
+    expect(releaseUsage).not.toHaveBeenCalled();
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('does not release usage for a failure lost to a concurrent terminal transition', async () => {
+    const envelope = errorEnvelope();
+    envelope.error = {
+      code: 'INVALID_DATA',
+      message: 'candles are incomplete',
+      retryable: false,
+    };
+    validate.mockReturnValue({ ok: true, value: envelope });
+    tx.job.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.processMessage(message(JSON.stringify(envelope))),
+    ).resolves.toBe(true);
+
+    expect(releaseUsage).not.toHaveBeenCalled();
     expect(xack).toHaveBeenCalled();
   });
 
@@ -341,8 +398,12 @@ describe('ForecastResultConsumer', () => {
       service.processMessage(message(JSON.stringify(errorEnvelope()))),
     ).resolves.toBe(true);
 
-    expect(tx.job.update).toHaveBeenCalledWith({
-      where: { id: JOB_ID },
+    expect(tx.job.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: JOB_ID,
+        status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+        attempt: 0,
+      },
       data: expect.objectContaining({
         status: JobStatus.QUEUED,
         attempt: 1,
@@ -355,7 +416,7 @@ describe('ForecastResultConsumer', () => {
       }),
     });
 
-    const data = tx.job.update.mock.calls[0][0].data as {
+    const data = tx.job.updateMany.mock.calls[0][0].data as {
       nextAttemptAt: Date;
     };
     expect(data.nextAttemptAt).toBeInstanceOf(Date);
@@ -363,6 +424,7 @@ describe('ForecastResultConsumer', () => {
     expect(data.nextAttemptAt.getTime()).toBeLessThanOrEqual(
       Date.now() + 5_000,
     );
+    expect(releaseUsage).not.toHaveBeenCalled();
     expect(xack).toHaveBeenCalled();
     expect(xadd).not.toHaveBeenCalled();
 
@@ -386,8 +448,12 @@ describe('ForecastResultConsumer', () => {
       ),
     ).resolves.toBe(true);
 
-    expect(tx.job.update).toHaveBeenCalledWith({
-      where: { id: JOB_ID },
+    expect(tx.job.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: JOB_ID,
+        status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+        attempt: 2,
+      },
       data: expect.objectContaining({
         status: JobStatus.FAILED,
         errorCode: 'DATA_UNAVAILABLE',
@@ -396,6 +462,7 @@ describe('ForecastResultConsumer', () => {
         finishedAt: expect.any(Date),
       }),
     });
+    expect(releaseUsage).toHaveBeenCalledWith(tx, JOB_ID);
     expect(xack).toHaveBeenCalled();
   });
 
@@ -412,14 +479,19 @@ describe('ForecastResultConsumer', () => {
       service.processMessage(message(JSON.stringify(envelope))),
     ).resolves.toBe(true);
 
-    expect(tx.job.update).toHaveBeenCalledWith({
-      where: { id: JOB_ID },
+    expect(tx.job.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: JOB_ID,
+        status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+        attempt: 0,
+      },
       data: expect.objectContaining({
         status: JobStatus.FAILED,
         errorCode: 'INVALID_DATA',
         errorRetryable: false,
       }),
     });
+    expect(releaseUsage).toHaveBeenCalledWith(tx, JOB_ID);
     expect(xack).toHaveBeenCalled();
   });
 
@@ -431,10 +503,12 @@ describe('ForecastResultConsumer', () => {
       disabled.processMessage(message(JSON.stringify(errorEnvelope()))),
     ).resolves.toBe(true);
 
-    expect(tx.job.update).toHaveBeenCalledWith({
-      where: { id: JOB_ID },
-      data: expect.objectContaining({ status: JobStatus.FAILED }),
-    });
+    expect(tx.job.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: JobStatus.FAILED }),
+      }),
+    );
+    expect(releaseUsage).toHaveBeenCalledWith(tx, JOB_ID);
   });
 
   it('ignores and ACKs a late ERROR from a previous attempt', async () => {
@@ -445,7 +519,8 @@ describe('ForecastResultConsumer', () => {
       service.processMessage(message(JSON.stringify(errorEnvelope()))),
     ).resolves.toBe(true);
 
-    expect(tx.job.update).not.toHaveBeenCalled();
+    expect(tx.job.updateMany).not.toHaveBeenCalled();
+    expect(releaseUsage).not.toHaveBeenCalled();
     expect(xadd).not.toHaveBeenCalled();
     expect(xack).toHaveBeenCalled();
   });
@@ -459,7 +534,7 @@ describe('ForecastResultConsumer', () => {
       message(JSON.stringify(errorEnvelope()), '2-0'),
     );
 
-    expect(tx.job.update).not.toHaveBeenCalled();
+    expect(tx.job.updateMany).not.toHaveBeenCalled();
     expect(xack).toHaveBeenCalledTimes(2);
   });
 

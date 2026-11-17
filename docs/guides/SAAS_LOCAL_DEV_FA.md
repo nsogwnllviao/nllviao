@@ -193,14 +193,14 @@ curl -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:3001/api/me/usage
 
 پاسخ شامل `planId`، `periodStart`/`periodEnd` و این سقف‌هاست:
 
-- `daily`: تعداد jobهای ثبت‌شده در روز UTC جاری، با `resetsAt` نیمه‌شب UTC بعدی.
-- `monthly`: تعداد jobها در بازه دوره subscription فعلی (`currentPeriodStart` تا `currentPeriodEnd`).
+- `daily`: تعداد jobهای فعال یا موفق در روز UTC جاری (`QUEUED`/`RUNNING`/`DONE`)، با `resetsAt` نیمه‌شب UTC بعدی.
+- `monthly`: تعداد jobهای فعال یا موفق در بازه دوره subscription فعلی (`currentPeriodStart` تا `currentPeriodEnd`).
 - `concurrent`: تعداد jobهای `QUEUED`/`RUNNING` فعلی.
 - `maxCandles`: سقف کندل مجاز پلن.
 
-همه مرزهای روز و ماه بر مبنای UTC هستند. `MeteringService.assertQuota` قبل از ساخت job و در همان transaction، ردیف کاربر را با `SELECT ... FOR UPDATE` قفل می‌کند و سپس `maxCandles`، `allowedAnalyses`، `allowedMethods`، سقف daily، سقف monthly و سقف concurrent را بررسی می‌کند. `recordUsage` نیز در همان transaction یک ردیف `usage_ledger` با `cost_units=1` می‌نویسد؛ به همین دلیل اگر ساخت job شکست بخورد هیچ ledger یتیمی باقی نمی‌ماند.
+همه مرزهای روز و ماه بر مبنای UTC هستند. `MeteringService.assertQuota` قبل از ساخت job و در همان transaction، ردیف کاربر را با `SELECT ... FOR UPDATE` قفل می‌کند و سپس `maxCandles`، `allowedAnalyses`، `allowedMethods`، سقف daily، سقف monthly و سقف concurrent را بررسی می‌کند. `recordUsage` نیز در همان transaction یک ردیف `usage_ledger` با `cost_units=1` می‌نویسد؛ این ردیف سهمیه را رزرو می‌کند و اگر ساخت job شکست بخورد هیچ ledger یتیمی باقی نمی‌ماند.
 
-job با وضعیت `FAILED` هم سهمیه daily/monthly را مصرف‌شده نگه می‌دارد؛ فقط شمارنده concurrent با پایان job کم می‌شود. یکتایی `usage_ledger.job_id` مانع ثبت دوباره مصرف برای یک job می‌شود. در T24 هیچ refund، rollover یا API ساخت job اضافه نشد.
+jobی که در پایان به `FAILED` یا `EXPIRED` برسد سهمیه مصرف نمی‌کند: consumer نتیجه در پایان نهایی `FAILED` (و همچنین `CONTRACT_ERROR`) و `JobsTimeoutSweeper` هنگام `EXPIRED` ردیف `usage_ledger` را در همان transaction با `MeteringService.releaseUsage` حذف می‌کنند. retryهای میانی رزرو را نگه می‌دارند تا job در صورت موفقیت فقط یک‌بار مصرف شود؛ یکتایی `usage_ledger.job_id` مانع ثبت دوباره مصرف است. rollover سهمیه و API refund همچنان وجود ندارد.
 
 ## ۱۷. ساخت job و outbox (T25)
 
@@ -269,7 +269,7 @@ worker نتیجه را به‌صورت `ResultEnvelope v1` در `forecast:result
 
 - `RUNNING`: job فقط از `QUEUED` به `RUNNING` می‌رود و `started_at` از `producedAt` ست می‌شود.
 - `OK`: نتیجه در `forecast_results` به‌صورت upsert ذخیره می‌شود و job در همان transaction به `DONE` می‌رود.
-- `ERROR`: اگر خطا `retryable=true` باشد و سقف attempt پر نشده باشد، همان job با `attempt+1` و `nextAttemptAt` به `QUEUED` برمی‌گردد؛ در غیر این صورت `FAILED` می‌شود و `error_code`/`error_message`/`error_retryable` از envelope پر می‌شوند (بخش ۲۶).
+- `ERROR`: اگر خطا `retryable=true` باشد و سقف attempt پر نشده باشد، همان job با `attempt+1` و `nextAttemptAt` به `QUEUED` برمی‌گردد؛ در غیر این صورت `FAILED` می‌شود، `error_code`/`error_message`/`error_retryable` از envelope پر می‌شوند و ردیف `usage_ledger` در همان transaction آزاد می‌شود (بخش ۲۶).
 
 قاعده ACK:
 
@@ -312,7 +312,7 @@ FORECAST_MAX_RESULT_BYTES=524288
 
 ## ۱۹. انقضای jobهای timeout (T27)
 
-`JobsTimeoutSweeper` هر ۳۰ ثانیه jobهایی را که در وضعیت `QUEUED` یا `RUNNING` هستند و کل عمرشان از `createdAt` بیشتر از `FORECAST_JOB_TIMEOUT_SECONDS` (پیش‌فرض ۹۰۰ ثانیه) است، به `EXPIRED` می‌برد. برای هر job این فیلدها ست می‌شوند:
+`JobsTimeoutSweeper` هر ۳۰ ثانیه jobهایی را که در وضعیت `QUEUED` یا `RUNNING` هستند و کل عمرشان از `createdAt` بیشتر از `FORECAST_JOB_TIMEOUT_SECONDS` (پیش‌فرض ۹۰۰ ثانیه) است، به `EXPIRED` می‌برد و رزرو `usage_ledger` را در همان transaction آزاد می‌کند. برای هر job این فیلدها ست می‌شوند:
 
 - `errorCode=JOB_TIMEOUT`
 - `errorMessage=job exceeded time limit`
@@ -820,7 +820,7 @@ nextAttempt = attempt + 1
 رفتار نتیجه:
 
 - خطای retryable → همان job (بدون ساخت job جدید) به `QUEUED` برمی‌گردد، `attempt` یکی زیاد می‌شود، `nextAttemptAt` در آینده ست می‌شود، `publishedAt` و `startedAt` و `finishedAt` پاک می‌شوند و آخرین `errorCode`/`errorMessage`/`errorRetryable` برای diagnostics می‌ماند.
-- خطای non-retryable، رسیدن به سقف attempt، یا `FORECAST_RETRY_ENABLED=false` → `FAILED` با جزئیات خطا.
+- خطای non-retryable، رسیدن به سقف attempt، یا `FORECAST_RETRY_ENABLED=false` → `FAILED` با جزئیات خطا؛ در همین حالت رزرو سهمیه (`usage_ledger`) آزاد می‌شود و retryهای میانی آن را نگه می‌دارند.
 - نتیجه `OK` هم `nextAttemptAt` را پاک می‌کند.
 - نتیجه مربوط به attempt قدیمی (مثلاً ERROR با attempt=0 بعد از اینکه job به attempt=1 رفته) ignore و ACK می‌شود و هیچ overwrite یا DLQ ناخواسته‌ای ندارد.
 - `RUNNING` از attempt قدیمی هم job را از `QUEUED` به `RUNNING` نمی‌برد.
@@ -911,7 +911,7 @@ docker compose --env-file infra/.env -f infra/compose.yml exec -T postgres \
 
 ## ۲۸. Retention دیتابیس (T64)
 
-`JobsRetentionSweeper` روزانه UTC 03:00 فقط jobهای `DONE`/`FAILED`/`EXPIRED` قدیمی‌تر از `FORECAST_RETENTION_DAYS` را در batch حذف می‌کند. `forecast_results` با cascade پاک می‌شود، اما `usage_ledger` می‌ماند و `job_id` آن `NULL` می‌شود. jobهای `QUEUED`/`RUNNING` حذف نمی‌شوند.
+`JobsRetentionSweeper` روزانه UTC 03:00 فقط jobهای `DONE`/`FAILED`/`EXPIRED` قدیمی‌تر از `FORECAST_RETENTION_DAYS` را در batch حذف می‌کند. `forecast_results` با cascade پاک می‌شود، اما ردیف‌های `usage_ledger` مربوط به jobهای موفق می‌مانند و `job_id` آن‌ها `NULL` می‌شود؛ ردیف jobهای ناموفق پیش‌تر هنگام شکست نهایی آزاد شده است. jobهای `QUEUED`/`RUNNING` حذف نمی‌شوند.
 
 ```text
 FORECAST_RETENTION_ENABLED=true
