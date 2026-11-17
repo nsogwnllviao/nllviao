@@ -137,8 +137,13 @@ class StreamsClient:
         url: str,
         *,
         dlq_stream: str = DEFAULT_DLQ_STREAM,
+        socket_timeout: float | None = None,
     ) -> "StreamsClient":
-        client = redis.Redis.from_url(url, decode_responses=True)
+        client = redis.Redis.from_url(
+            url,
+            decode_responses=True,
+            socket_timeout=socket_timeout,
+        )
         return cls(client, dlq_stream=dlq_stream)
 
     def ensure_group(self, stream: str, group: str) -> None:

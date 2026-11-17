@@ -152,9 +152,13 @@ class Worker:
         streams: StreamsClient | None = None,
     ) -> None:
         self.settings = settings
+        # A blocking XREADGROUP must outlive the client socket timeout. Redis
+        # 8.1 defaults the socket timeout to five seconds, which races the
+        # default five-second block and produces spurious RedisError logs.
         self.streams = streams or StreamsClient.from_url(
             settings.redis_url,
             dlq_stream=settings.dlq_stream,
+            socket_timeout=max(10.0, settings.block_ms / 1000 + 5),
         )
         self.heartbeat = Heartbeat(
             self.streams,
