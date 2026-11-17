@@ -1,9 +1,9 @@
 # تسک‌های اجرایی لایه SaaS سیگنالو
 
-- **نسخه:** 1.0
-- **تاریخ:** 2026-11-12
+- **نسخه:** 1.1
+- **تاریخ:** 2026-11-17
 - **مبنای تصمیم:** [`saas-lauer.md`](../../saas-lauer.md)
-- **وضعیت:** آماده اجرا
+- **وضعیت:** P0 پذیرفته شده؛ P1 در حال تکمیل است (T66 وابسته به GitHub remote و branch protection)
 - **قاعده:** این سند تنها منبع حقیقت برای دامنه، ترتیب، اولویت و معیار پذیرش تسک‌های SaaS است. هر تغییر دامنه باید اول در همین سند ثبت شود، بعد کد نوشته شود.
 
 ---
@@ -657,8 +657,17 @@ make test-all
 | ۲ — NestJS | T20–T27 | DONE |
 | ۳ — Next.js | T40–T46 | DONE |
 | ۴ — تحویل E2E | T50–T53 | DONE |
-| ۵ — انتشار | T60–T67 | TODO |
+| ۵ — انتشار | T60–T67 | PARTIAL — T60–T65 و T67 DONE؛ T66 Prepared/Blocked |
 | ۶ — بعد از MVP | T70–T75 | TODO |
+
+**آخرین به‌روزرسانی وضعیت (۲۰۲۶-۱۱-۱۷):** T60–T65 و T67 انجام و تأیید شده‌اند. T66 (CI) فقط آماده شده است؛ چون مخزن هنوز GitHub remote و branch protection ندارد، اجرای واقعی pipeline، artifactها و merge gate تأیید نشده و T66 در وضعیت **Prepared / External verification blocked** است. تا بسته شدن T66، فاز P1 کامل نیست و شروع P2 بدون شاهد مجاز نیست.
+
+شاهدهای تفصیلی:
+
+- گزارش امنیتی T65: [`../reports/SAAS_SECURITY_REVIEW_FA.md`](../reports/SAAS_SECURITY_REVIEW_FA.md)
+- وضعیت CI و branch protection: [`../guides/SAAS_CI_FA.md`](../guides/SAAS_CI_FA.md)
+- راهنمای OpenAPI: [`../guides/SAAS_API_FA.md`](../guides/SAAS_API_FA.md)
+- گزارش وضعیت P1: [`../reports/SAAS_LAYER_REPORT_FA.md`](../reports/SAAS_LAYER_REPORT_FA.md)
 
 تاریخ پذیرش MVP (T53): **۲۰۲۶-۱۱-۱۶**. شاهدها و محدودیت‌های باقی‌مانده در [`../reports/SAAS_LAYER_REPORT_FA.md`](../reports/SAAS_LAYER_REPORT_FA.md) ثبت شده‌اند.
 
@@ -1113,6 +1122,7 @@ make test-all
 #### T66 — CI pipeline
 
 - **وابستگی:** T00–T52
+- **وضعیت:** Prepared / External verification blocked (۲۰۲۶-۱۱-۱۷) — workflow و gateهای محلی آماده‌اند، اما GitHub remote و branch protection وجود ندارد؛ اجرای واقعی PR، artifact و merge gate تأیید نشده است. جزئیات: [`../guides/SAAS_CI_FA.md`](../guides/SAAS_CI_FA.md).
 - **کار:** GitHub Actions (اگر مخزن GitHub است) با jobهای python/api/web/e2e؛ serviceهای Postgres/Redis؛ cache؛ اجرای gateها؛ artifact trace در شکست.
 - **تست:** pipeline روی PR؛ شکست عمدی تست → red.
 - **پذیرش:** merge بدون CI سبز ممکن نباشد (branch protection).
@@ -1120,6 +1130,7 @@ make test-all
 #### T67 — OpenAPI docs
 
 - **وابستگی:** T20–T27
+- **وضعیت:** DONE (۲۰۲۶-۱۱-۱۷) — OpenAPI فقط با `ENABLE_SWAGGER=true` فعال می‌شود و drift با contract v1 در تست e2e پوشش داده شده است. راهنما: [`../guides/SAAS_API_FA.md`](../guides/SAAS_API_FA.md).
 - **کار:** `@nestjs/swagger` فقط با `ENABLE_SWAGGER=true`؛ مثال auth/forecast/error؛ لینک از docs؛ عدم expose در prod پیش‌فرض.
 - **تست:** spec تولید شود؛ schemaها با contracts هم‌خوان؛ endpointهای محافظت‌شده مشخص باشند.
 - **پذیرش:** مصرف‌کننده API بدون خواندن کد بتواند استفاده کند.
