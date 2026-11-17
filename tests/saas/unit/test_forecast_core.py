@@ -109,6 +109,18 @@ def test_load_candles_rejects_raw_and_fixture_together() -> None:
         )
 
 
+def test_leverage_features_tolerates_dataframe_attrs_payload() -> None:
+    from signalo.core.leverage import _features
+
+    df = _fixture_df(100)
+    df.attrs["raw_unfiltered"] = df.copy()
+
+    result = _features(df)
+
+    assert "volatility_20" in result.columns
+    assert len(result) == len(df)
+
+
 def test_indicators_tolerates_dataframe_attrs_payload() -> None:
     from signalo.core.indi import indicators
 

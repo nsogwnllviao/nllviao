@@ -14,7 +14,11 @@ FEATURES=["volatility_20","atr_pct","drawdown_50","trend_strength","funding_rate
 
 
 def _features(df, news_score=0.0, news_confidence=0.0, signal_confidence=50.0, risk_reward=2.0, funding_rate=0.0):
-    x=df.copy(); close=x.close.astype(float); high=x.high.astype(float); low=x.low.astype(float); ret=close.pct_change().fillna(0)
+    x=df.copy()
+    # pandas concat finalization compares DataFrame.attrs; live crawls carry a
+    # non-scalar raw_unfiltered frame there and make the comparison ambiguous.
+    x.attrs={}
+    close=x.close.astype(float); high=x.high.astype(float); low=x.low.astype(float); ret=close.pct_change().fillna(0)
     x["volatility_20"]=ret.rolling(20).std(); tr=pd.concat([high-low,(high-close.shift()).abs(),(low-close.shift()).abs()],axis=1).max(axis=1); x["atr_pct"]=tr.rolling(14).mean()/(close.abs()+1e-12); x["drawdown_50"]=close/close.rolling(50).max()-1
     ema12=close.ewm(span=12,adjust=False).mean(); ema26=close.ewm(span=26,adjust=False).mean(); x["trend_strength"]=(ema12-ema26)/(close.abs()+1e-12); x["volume_z"]=(x.volume-x.volume.rolling(20).mean())/(x.volume.rolling(20).std()+1e-12)
     x["funding_rate"]=float(funding_rate); x["news_score"]=float(news_score); x["news_confidence"]=float(news_confidence); x["signal_confidence"]=float(signal_confidence); x["risk_reward"]=float(risk_reward)
