@@ -3,7 +3,7 @@
 - **نسخه:** 1.1
 - **تاریخ:** 2026-11-17
 - **مبنای تصمیم:** [`saas-lauer.md`](../../saas-lauer.md)
-- **وضعیت:** P0 پذیرفته شده؛ P1 در حال تکمیل است (T66 وابسته به GitHub remote و branch protection)
+- **وضعیت:** P0 پذیرفته شده؛ P1 در حال تکمیل است (T66 CI سبز است؛ branch protection باقی مانده)
 - **قاعده:** این سند تنها منبع حقیقت برای دامنه، ترتیب، اولویت و معیار پذیرش تسک‌های SaaS است. هر تغییر دامنه باید اول در همین سند ثبت شود، بعد کد نوشته شود.
 
 ---
@@ -657,10 +657,10 @@ make test-all
 | ۲ — NestJS | T20–T27 | DONE |
 | ۳ — Next.js | T40–T46 | DONE |
 | ۴ — تحویل E2E | T50–T53 | DONE |
-| ۵ — انتشار | T60–T67 | PARTIAL — T60–T65 و T67 DONE؛ T66 Prepared/Blocked |
+| ۵ — انتشار | T60–T67 | PARTIAL — T60–T65 و T67 DONE؛ T66 CI green / branch protection pending |
 | ۶ — بعد از MVP | T70–T75 | TODO |
 
-**آخرین به‌روزرسانی وضعیت (۲۰۲۶-۱۱-۱۷):** T60–T65 و T67 انجام و تأیید شده‌اند. T66 (CI) فقط آماده شده است؛ چون مخزن هنوز GitHub remote و branch protection ندارد، اجرای واقعی pipeline، artifactها و merge gate تأیید نشده و T66 در وضعیت **Prepared / External verification blocked** است. تا بسته شدن T66، فاز P1 کامل نیست و شروع P2 بدون شاهد مجاز نیست.
+**آخرین به‌روزرسانی وضعیت (۲۰۲۶-۱۱-۱۷):** T60–T65 و T67 انجام و تأیید شده‌اند. T66 اکنون روی GitHub با remote واقعی اجرا شده و اولین run سبز آن `44054436976` است؛ فقط فعال‌سازی branch protection باقی مانده است. تا فعال‌شدن branch protection، فاز P1 کامل نیست و شروع P2 بدون شاهد مجاز نیست.
 
 شاهدهای تفصیلی:
 
@@ -1122,7 +1122,7 @@ make test-all
 #### T66 — CI pipeline
 
 - **وابستگی:** T00–T52
-- **وضعیت:** Prepared / External verification blocked (۲۰۲۶-۱۱-۱۷) — workflow و gateهای محلی آماده‌اند، اما GitHub remote و branch protection وجود ندارد؛ اجرای واقعی PR، artifact و merge gate تأیید نشده است. جزئیات: [`../guides/SAAS_CI_FA.md`](../guides/SAAS_CI_FA.md).
+- **وضعیت:** CI green on GitHub (۲۰۲۶-۱۱-۱۷) — اولین run کامل `44054436976` با موفقیت تمام شد؛ فقط branch protection روی `main` باقی مانده است. جزئیات: [`../guides/SAAS_CI_FA.md`](../guides/SAAS_CI_FA.md).
 - **کار:** GitHub Actions (اگر مخزن GitHub است) با jobهای python/api/web/e2e؛ serviceهای Postgres/Redis؛ cache؛ اجرای gateها؛ artifact trace در شکست.
 - **تست:** pipeline روی PR؛ شکست عمدی تست → red.
 - **پذیرش:** merge بدون CI سبز ممکن نباشد (branch protection).

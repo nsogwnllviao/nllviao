@@ -2,8 +2,8 @@
 
 این سند pipeline GitHub Actions، gateهای امنیتی، artifactهای شکست، check نهایی `ci-success` و محدودیت فعلی remote را توضیح می‌دهد. فایل workflow: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml).
 
-> **وضعیت T66: Prepared / External verification blocked.**
-> مخزن فعلی هیچ git remote ندارد. workflow نوشته و به‌صورت محلی validate شده است، اما GitHub Actions واقعی، اجرای PR، قرمز/سبز شدن checkها و branch protection اجرا یا تأیید نشده‌اند. ادعای «Done» یا «pipeline سبز» بدون remote و بدون run واقعی مجاز نیست.
+> **وضعیت T66: CI green on GitHub؛ branch protection pending.**
+> remote `origin` = `github.com/mohammad-fazeli/signalo` اضافه شده و اولین run واقعی پس از رفع یک باگ تست (مسیر fixture در `test_worker.py`) با run [`44054436976`](https://github.com/mohammad-fazeli/signalo/actions/runs/44054436976) سبز شد. branch protection روی `main` هنوز فعال نشده و event `pull_request` واقعاً اجرا نشده است؛ بنابراین T66 تا بسته شدن این دو مورد «Done» نیست.
 
 ## ۱. دامنه
 
@@ -223,29 +223,23 @@ JSON
 
 > **هشدار مهم:** با فعال‌شدن «Require a pull request before merging»، commit مستقیم روی `main` — که روش فعلی توسعه‌ی این repo است — مسدود می‌شود. این تصمیم باید توسط مالک repo گرفته شود. T66 به‌تنهایی branch protection را فعال نمی‌کند.
 
-## ۶. محدودیت remote و گام‌های بعد از push
+## ۶. وضعیت remote و گام‌های بعد از push
 
 وضعیت فعلی:
 
-- `git remote -v` خالی است.
-- GitHub repository/Organization تنظیم نشده است.
+- remote `origin` = `https://github.com/mohammad-fazeli/signalo.git` اضافه شده است.
+- `main` روی GitHub push شده و run [`44054436976`](https://github.com/mohammad-fazeli/signalo/actions/runs/44054436976) با موفقیت کامل شد.
+- اولین run (`44050823011`) فقط در job `python` قرمز شد؛ علت مسیر hardcoded fixture در `tests/saas/unit/test_worker.py` بود و در commit `fae929b` اصلاح شد.
 - `act` نصب نیست؛ بنابراین شبیه‌سازی کامل runner محلی انجام نشد.
-- اجرای واقعی GitHub Actions و branch protection نیازمند remote، دسترسی push و دسترسی admin است.
-- T66 در وضعیت **Prepared / External verification blocked** است، نه Done.
+- branch protection هنوز فعال نشده است.
+- T66 در وضعیت **CI green / branch protection pending** است، نه Done.
 
-گام‌های بعدی (خارج از دامنه‌ی T66؛ این تسک push انجام نمی‌دهد):
+گام‌های باقی‌مانده:
 
-1. remote را اضافه کنید:
-
-   ```bash
-   git remote add origin git@github.com:<OWNER>/<REPO>.git
-   git push -u origin main
-   ```
-
-2. یک PR کوچک بسازید و منتظر بمانید همه‌ی jobها واقعاً سبز شوند. اگر شکست خورد، log را بررسی کنید؛ «Prepared» را «Done» ثبت نکنید.
-3. در تنظیمات branch protection، `ci-success` را required کنید و تنظیمات بخش ۵ را اعمال کنید.
-4. یک PR آزمایشی با یک تست عمداً شکسته بسازید و تأیید کنید `ci-success` قرمز می‌شود؛ سپس تغییر را برگردانید. این تنها راه تأیید واقعی red/green است.
-5. بعد از فعال‌سازی، مسیر توسعه را به PR تغییر دهید یا صریحاً تصمیم بگیرید که admin bypass مجاز است.
+1. یک PR کوچک بسازید و منتظر بمانید jobها روی event `pull_request` هم واقعاً سبز شوند.
+2. در تنظیمات branch protection، `ci-success` را required کنید و تنظیمات بخش ۵ را اعمال کنید.
+3. یک PR آزمایشی با یک تست عمداً شکسته بسازید و تأیید کنید `ci-success` قرمز می‌شود؛ سپس تغییر را برگردانید. این تنها راه تأیید واقعی red/green است.
+4. بعد از فعال‌سازی، مسیر توسعه را به PR تغییر دهید یا صریحاً تصمیم بگیرید که admin bypass مجاز است.
 
 ## ۷. دستورهای معادل محلی
 
@@ -307,8 +301,9 @@ PY
 - YAML با `yaml.safe_load` معتبر است و jobهای `python`، `python-integration`، `api`، `web`، `audit`، `e2e` و `ci-success` را دارد.
 - `actionlint v1.7.12` روی workflow اجرا شد و بدون خطا/هشدار تمام شد (binary موقت در `/tmp`، خارج از repo).
 - `act` نصب نیست؛ اجرای محلی runner انجام نشد.
-- GitHub Actions واقعی اجرا نشد؛ چون remote وجود ندارد.
-- branch protection فعال/آزمایش نشد؛ چون remote و admin access وجود ندارد.
+- GitHub Actions واقعی روی push به `main` اجرا شد: run [`44054436976`](https://github.com/mohammad-fazeli/signalo/actions/runs/44054436976) با همه‌ی ۸ job سبز. اولین run (`44050823011`) به‌دلیل fixture path قرمز شده بود و پس از fix سبز شد.
+- branch protection هنوز فعال/آزمایش نشده است.
+- event `pull_request` هنوز واقعاً اجرا نشده است.
 - local manual gates با Python 3.14.4 و Node 24.19.0 اجرا می‌شوند؛ workflow نسخه‌های Python 3.12 و Node 22 را pin می‌کند. نتیجه‌ی محلی معادل کامل runner نیست و این تفاوت در گزارش T66 ثبت شده است.
 - Playwright فقط Chromium است؛ cross-browser matrix در دامنه‌ی T52/T66 نیست.
 - Docker layer cache بین اجراها پایدار نیست؛ cacheهای npm/pip/Playwright پوشش اصلی هستند.

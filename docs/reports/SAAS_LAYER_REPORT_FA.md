@@ -149,7 +149,7 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 - **paid display-only:** فقط پلن free فعال می‌شود و activation پلن پرداختی `501 PAYMENT_PROVIDER_NOT_CONFIGURED` می‌دهد.
 - **API key و rate limit:** در T60/T61 اضافه شدند؛ جزئیات در [`SAAS_LOCAL_DEV_FA.md`](../guides/SAAS_LOCAL_DEV_FA.md) بخش‌های ۲۴ و ۲۵ است.
 - **backup/retention عملیاتی:** backup/restore منطقی Postgres در T63 و retention دیتابیس در T64 اضافه و با داده‌ی واقعی تست شدند (بخش‌های ۱۲ و ۱۳)؛ حذف کاربر/usage ledger همچنان خارج از دامنه است.
-- **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry (T75) باز است. workflow CI در T66 آماده شده اما اجرای GitHub و branch protection بدون remote تأیید نشده است. OpenAPI در T67 اضافه شد و پیش‌فرض خاموش است.
+- **نبود observability سنگین و CI:** JSON log و healthcheck هست؛ Prometheus/Grafana/Sentry (T75) باز است. workflow CI در T66 روی GitHub با remote واقعی سبز شده است (run `44054436976`)؛ فقط branch protection باقی مانده است. OpenAPI در T67 اضافه شد و پیش‌فرض خاموش است.
 - **OpenAPI اختیاری:** docs فقط با `ENABLE_SWAGGER=true` روی `/api/docs` و `/api/docs-json` سرو می‌شود و در حالت فعال عمومی است (بدون guard)؛ راهنما: [`SAAS_API_FA.md`](../guides/SAAS_API_FA.md).
 - **رفتار timeout worker:** sweeper job را `EXPIRED` می‌کند ولی process پایتون را kill نمی‌کند؛ نتیجه دیررس ignore می‌شود.
 - **مسیرهای legacy chart/file:** حذف سراسری `matplotlib`/`Pillow` و `data/outputs` تا T73 باقی است؛ worker image از مسیر pure و requirements سبک استفاده می‌کند.
@@ -166,10 +166,10 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 | داده شبکه کند/قطعی در حالت live | باز (خارج از fixture) | timeout منبع، `DATA_UNAVAILABLE`/`UPSTREAM_TIMEOUT`، fixture mode در تست |
 | timeout نتواند process را kill کند | باز | sweeper + ignore نتیجه دیررس؛ restart container در incident |
 | single API instance | باز تا P2 | مستندسازی محدودیت؛ scale افقی API در P0/P1 انجام نمی‌شود |
-| نبود CI/observability | CI آماده، observability باز تا P2 | backup/restore در T63، retention دیتابیس در T64، rate limit در T61، API key در T60 و OpenAPI در T67 اضافه شدند؛ T65 (security review) انجام شد و صفر High/Critical باز دارد؛ T66 workflow را آماده کرد اما اجرای GitHub و branch protection بدون remote تأیید نشده است (بخش ۱۵)؛ observability سنگین (T75) باز است. |
+| نبود CI/observability | CI سبز، observability باز تا P2 | backup/restore در T63، retention دیتابیس در T64، rate limit در T61، API key در T60 و OpenAPI در T67 اضافه شدند؛ T65 (security review) انجام شد و صفر High/Critical باز دارد؛ T66 روی GitHub سبز شد (run `44054436976`) و فقط branch protection باقی است (بخش ۱۵)؛ observability سنگین (T75) باز است. |
 | حذف legacy chart/file | باز تا T73 | worker ایزوله با requirements سبک |
 | E2E فقط Chromium | باز تا نیاز واقعی | fixture mode، DB جدا، اجرای مکرر بدون flake مشاهده‌شده |
-| secret leak در log/image | کنترل‌شده؛ T65 تأیید کرد | env-only، redaction، non-root/read-only، اسکن history/image و log؛ secret scan خودکار در workflow T66 آماده شده است (اجرای GitHub تأیید نشده). |
+| secret leak در log/image | کنترل‌شده؛ T65 تأیید کرد | env-only، redaction، non-root/read-only، اسکن history/image و log؛ secret scan خودکار در workflow T66 روی GitHub اجرا شد (run `44054436976`). |
 
 ## ۹. بازتولید
 
@@ -232,7 +232,7 @@ make test-all
 4. **T63 — Backup/restore + operations guide:** `pg_dump`/`pg_restore` و runbook — انجام شد و نتیجه در بخش ۱۲ ثبت شده است.
 5. **T64 — Retention و نگهداری DB:** حذف نتیجه/job قدیمی با حفظ ledger — انجام شد و نتیجه در بخش ۱۳ ثبت شده است.
 6. **T65 — Security review:** IDOR، CSRF/CORS، cookie، header، secret، dependency audit — انجام شد؛ گزارش: [`SAAS_SECURITY_REVIEW_FA.md`](SAAS_SECURITY_REVIEW_FA.md).
-7. **T66 — CI pipeline:** workflow و gateها **آماده** شدند؛ اجرای واقعی PR و branch protection بدون remote تأیید نشده است (Prepared / External verification blocked؛ بخش ۱۵).
+7. **T66 — CI pipeline:** workflow و gateها روی GitHub با remote واقعی اجرا و سبز شدند (run `44054436976`)؛ فقط branch protection و آزمون event `pull_request` باقی مانده است (بخش ۱۵).
 8. **T67 — OpenAPI:** انجام شد؛ docs فقط با `ENABLE_SWAGGER=true` فعال می‌شود و drift با contracts در تست e2e پوشش داده شده است (بخش ۱۶).
 
 شروع P2 (T70–T75) فقط با شاهد واقعی طبق بخش ۱۲ پلن مجاز است: ترافیک/صف، incident، نیاز درآمدی یا بدهی فنی مستند.
@@ -349,7 +349,7 @@ make test-all
 
 ## ۱۴. به‌روزرسانی P1 — T65 (۲۰۲۶-۱۱-۱۷)
 
-T65 (Security review) انجام شد و گزارش کامل با شواهد در [`SAAS_SECURITY_REVIEW_FA.md`](SAAS_SECURITY_REVIEW_FA.md) است. نتیجه‌ی پذیرش: **هیچ یافته‌ی Critical/High باز وجود ندارد**؛ دو High، یک Medium و یک Low اصلاح شدند و ریسک‌های Medium/Low باقی‌مانده با owner/target ثبت شده‌اند. در زمان T65، T66 (CI) و T67 (OpenAPI) باز بودند. T67 بعداً انجام شد (بخش ۱۶)، اما T66 همچنان در حالت Prepared / External verification blocked است؛ بنابراین P1 هنوز کامل نیست.
+T65 (Security review) انجام شد و گزارش کامل با شواهد در [`SAAS_SECURITY_REVIEW_FA.md`](SAAS_SECURITY_REVIEW_FA.md) است. نتیجه‌ی پذیرش: **هیچ یافته‌ی Critical/High باز وجود ندارد**؛ دو High، یک Medium و یک Low اصلاح شدند و ریسک‌های Medium/Low باقی‌مانده با owner/target ثبت شده‌اند. در زمان T65، T66 (CI) و T67 (OpenAPI) باز بودند. T67 بعداً انجام شد (بخش ۱۶) و T66 روی GitHub سبز شد (بخش ۱۵)؛ فقط branch protection باقی است؛ بنابراین P1 هنوز کامل نیست.
 
 | مورد | نتیجه |
 |---|---|
@@ -387,12 +387,14 @@ T65 (Security review) انجام شد و گزارش کامل با شواهد د�
 
 ## ۱۵. به‌روزرسانی P1 — T66 (۲۰۲۶-۱۱-۱۷)
 
-**وضعیت: Prepared / External verification blocked.** workflow و مستندات CI آماده و gateهای محلی اجرا شدند، اما مخزن هیچ git remote ندارد؛ بنابراین GitHub Actions واقعی، اجرای PR، آپلود artifact در runner و branch protection اجرا یا تأیید نشده‌اند. T66 در این وضعیت **Done نیست**.
+**وضعیت: CI green on GitHub؛ branch protection pending.** workflow و مستندات CI آماده شدند و اولین اجرای واقعی پس از رفع یک باگ تست (مسیر مطلق fixture در `test_worker.py`) با run `44054436976` روی GitHub سبز شد. تنها معیار باقی‌مانده‌ی T66، فعال‌سازی و آزمون branch protection روی `main` است.
+
+اولین run (`44050823011`) فقط در job `python` قرمز شد؛ علت، مسیر hardcoded `/home/mohammad/...` در `tests/saas/unit/test_worker.py` بود. تست به `signalo.paths.SAMPLE_CRYPTO_CSV` منتقل شد و در commit `fae929b` اصلاح شد. دومین run همه‌ی jobها از جمله `e2e` و `ci-success` را سبز کرد.
 
 ### چه چیزی اضافه شد
 
 - [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) با هفت job: `python`، `python-integration`، `api`، `web`، `audit`، `e2e` و aggregator نهایی `ci-success`.
-- [`docs/guides/SAAS_CI_FA.md`](../guides/SAAS_CI_FA.md) شامل جدول jobها، cache/artifact، secret scan، branch protection پیشنهادی، محدودیت remote و دستورهای معادل محلی.
+- [`docs/guides/SAAS_CI_FA.md`](../guides/SAAS_CI_FA.md) شامل جدول jobها، cache/artifact، secret scan، branch protection پیشنهادی، گام‌های بعد از remote و دستورهای معادل محلی.
 - بخش کوتاه CI/security gate در [`SAAS_OPERATIONS_FA.md`](../guides/SAAS_OPERATIONS_FA.md) و لینک راهنما در [`docs/README.md`](../README.md) و `README.md` ریشه.
 - هیچ dependency جدید، تغییر منطق اپ، deploy/CD یا secret واقعی اضافه نشد.
 
@@ -431,9 +433,9 @@ cacheها: pip بر اساس دو فایل requirements، npm بر اساس lock
 | DB reset/migrate/seed | PASS | ۴ migration روی DB خالی؛ seed چند بار تکرار شد و idempotent ماند |
 | `make test-api-auth` | PASS | ۱۲ suite/۸۴ test در ۲۰٫۹۶s با Postgres/Redis واقعی |
 | `make test-e2e` | PASS | ۴ Playwright test در ۲۶٫۷s؛ پس از اجرا هیچ container/volume/network مربوط به `signalo-e2e` باقی نماند |
-| GitHub Actions واقعی | NOT RUN | remote وجود ندارد |
-| branch protection | NOT APPLIED | remote و admin access وجود ندارد |
-| شکست عمدی کل pipeline → red | NOT VERIFIED | بدون `act`/remote قابل تأیید نبود؛ فقط مسیر red شدن secret scan با تست منفی تأیید شد |
+| GitHub Actions واقعی | PASS | run [`44054436976`](https://github.com/mohammad-fazeli/signalo/actions/runs/44054436976)؛ همه‌ی ۸ job سبز؛ remote `origin` = `github.com/mohammad-fazeli/signalo` |
+| branch protection | NOT APPLIED | branch protection روی `main` فعال نشده است؛ `ci-success` هنوز required check نیست |
+| شکست عمدی کل pipeline → red | NOT VERIFIED | با run واقعی قرمز (`44050823011`) مسیر red و سپس fix/green تأیید شد؛ شکست عمدی دستی انجام نشد |
 
 محیط اجرای محلی: Python 3.14.4، Node 24.19.0، Docker 29.9.2 و Compose v5.6.1. workflow عمداً Python 3.12 و Node 22 را pin می‌کند؛ بنابراین اجرای محلی معادل کامل runner نیست.
 
@@ -445,46 +447,46 @@ cacheها: pip بر اساس دو فایل requirements، npm بر اساس lock
 - مستندات CI، branch protection پیشنهادی، هشدار مسدود شدن commit مستقیم روی `main` و گام‌های بعد از remote.
 - secret scan با حالت fail-closed و عدم چاپ مقدار secret در log.
 
-**تأییدشده (Verified locally):**
+**تأییدشده (Verified on GitHub):**
 
 - YAML معتبر و `actionlint` سبز.
 - همه‌ی gateهای محلی Python/API/Web/audit/integration/E2E سبز.
 - runtime audit صفر High/Critical.
 - secret scan روی repo فعلی بدون match و مسیر شکست آن با داده‌ی ساختگی تأیید شد.
+- اولین run واقعی GitHub Actions با remote `origin` اجرا شد و در run `44054436976` همه‌ی jobها شامل `python`، `python-integration`، `api`، `web`، `audit`، `e2e` و `ci-success` سبز شدند.
 
-**تأیید نشده (Blocked):**
+**تأیید نشده (Pending):**
 
-- اجرای واقعی workflow روی GitHub runner و PR.
-- آپلود واقعی artifact در شکست Playwright.
-- red/green شدن واقعی pipeline و الزام `ci-success`.
-- فعال‌سازی و آزمایش branch protection.
-- رفتار cacheها و Docker build در runner واقعی.
+- اجرای workflow روی event `pull_request` (run فعلی push به `main` بود).
+- آپلود واقعی artifact در شکست Playwright (در run سبز artifact تولید نمی‌شود).
+- فعال‌سازی و آزمایش branch protection و required check `ci-success`.
 - نصب/اجرای `act`.
 
 ### پذیرش T66
 
 | معیار | وضعیت |
 |---|---|
-| workflow معتبر با jobهای خواسته‌شده | PASS (محلی) |
-| API با Postgres/Redis واقعی، migration/seed و DB e2e | PASS (محلی) |
-| Python legacy/integration و Web gate در workflow | PASS (محلی) |
-| audit runtime High/Critical به‌عنوان gate | PASS (محلی) |
-| Playwright artifact در شکست | Prepared؛ آپلود واقعی تأیید نشد |
-| `ci-success` تنها check قابل‌الزام | Prepared؛ branch protection اعمال نشد |
+| workflow معتبر با jobهای خواسته‌شده | PASS (GitHub) |
+| API با Postgres/Redis واقعی، migration/seed و DB e2e | PASS (GitHub) |
+| Python legacy/integration و Web gate در workflow | PASS (GitHub) |
+| audit runtime High/Critical به‌عنوان gate | PASS (GitHub) |
+| Playwright artifact در شکست | Prepared؛ آپلود واقعی در شکست تأیید نشد |
+| `ci-success` تنها check قابل‌الزام | PASS در run؛ branch protection اعمال نشده |
 | مستندات branch protection و remote limitation | PASS |
-| merge بدون CI سبز ممکن نباشد | **NOT VERIFIED** — بدون remote/branch protection قابل تأیید نیست |
-| نبود secret در workflow/docs/artifact | PASS (اسکن محلی) |
+| merge بدون CI سبز ممکن نباشد | **NOT VERIFIED** — branch protection فعال نشده است |
+| نبود secret در workflow/docs/artifact | PASS (اسکن محلی + audit job) |
 
-نتیجه: T66 در وضعیت **Prepared / External verification blocked** است و تا اجرای واقعی اولین PR سبز و فعال‌سازی branch protection، «Done» علامت نمی‌خورد.
+نتیجه: T66 از نظر CI سبز است، اما تا فعال‌سازی و آزمون branch protection، «Done» علامت نمی‌خورد.
 
 ### محدودیت‌های باقی‌مانده
 
-- remote وجود ندارد؛ GitHub Actions و branch protection واقعی نیازمند remote و دسترسی admin هستند.
+- branch protection روی `main` فعال نیست؛ commit مستقیم هنوز ممکن است.
+- event `pull_request` هنوز واقعاً اجرا نشده است.
+- artifact شکست Playwright در GitHub runner واقعاً آپلود/بازیابی نشده است.
 - `act` نصب نیست؛ اجرای محلی runner انجام نشد.
 - Docker layer cache بین اجراهای GitHub پایدار نیست؛ فقط cacheهای pip/npm/Playwright فعال‌اند.
 - Playwright فقط Chromium را پوشش می‌دهد.
 - `pip-audit` به‌دلیل نبود lock/pin در requirements، gate نیست و اجرا نشد (P2).
-- exact toolchain runner (Python 3.12/Node 22) در محیط محلی اجرا نشد؛ فقط pin شدن آن در workflow تأیید شد.
 
 ## ۱۶. به‌روزرسانی P1 — T67 (۲۰۲۶-۱۱-۱۷)
 
@@ -549,7 +551,7 @@ cacheها: pip بر اساس دو فایل requirements، npm بر اساس lock
 
 ### وضعیت P1
 
-T67 تکمیل شد، اما **P1 هنوز کامل نیست**: T66 فقط در وضعیت Prepared / External verification blocked است و اجرای واقعی GitHub Actions و branch protection بدون remote تأیید نشده است. بنابراین علامت P1 تا بسته شدن T66 «کامل» نیست.
+T67 تکمیل شد و T66 روی GitHub سبز شد (run `44054436976`)، اما **P1 هنوز کامل نیست**: branch protection فعال نشده و event `pull_request` واقعاً اجرا نشده است. بنابراین علامت P1 تا بسته شدن این دو مورد «کامل» نیست.
 
 ### محدودیت‌های باقی‌مانده T67
 
