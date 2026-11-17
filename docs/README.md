@@ -11,6 +11,7 @@
 - [`plans/SAAS_LAYER_TASKS_FA.md`](plans/SAAS_LAYER_TASKS_FA.md) — تنها منبع دامنه، ترتیب، اولویت و معیار پذیرش تسک‌های SaaS
 - [`guides/SAAS_LOCAL_DEV_FA.md`](guides/SAAS_LOCAL_DEV_FA.md) — راه‌اندازی محلی data plane، API، وب، Compose، nginx/TLS و E2E
 - [`guides/SAAS_OPERATIONS_FA.md`](guides/SAAS_OPERATIONS_FA.md) — runbook عملیاتی deploy، migrate، backup/restore، صف/DLQ، retry/timeout، log، rotate secret و incident
+- [`guides/SAAS_CI_FA.md`](guides/SAAS_CI_FA.md) — workflow CI، jobها، cache/artifact، secret scan، check `ci-success` و راهنمای branch protection/محدودیت remote
 - [`reports/SAAS_LAYER_REPORT_FA.md`](reports/SAAS_LAYER_REPORT_FA.md) — گزارش پذیرش MVP لایه SaaS، نتایج gate‌ها، چک‌لیست و محدودیت‌ها
 - [`reports/SAAS_SECURITY_REVIEW_FA.md`](reports/SAAS_SECURITY_REVIEW_FA.md) — گزارش امنیتی T65: auth/authz، validation، CORS/CSRF، cookie/header، secret/log، image/network، dependency audit و ریسک‌های پذیرفته‌شده
 - [`../contracts/README.md`](../contracts/README.md) — قرارداد wire v1، سیاست نسخه‌دهی و روند تغییر schema‌ها

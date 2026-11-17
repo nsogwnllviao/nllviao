@@ -165,10 +165,10 @@ project توسعه `signalo` بعد از `make test-db-down` با `DOCKER_BUILDK
 | داده شبکه کند/قطعی در حالت live | باز (خارج از fixture) | timeout منبع، `DATA_UNAVAILABLE`/`UPSTREAM_TIMEOUT`، fixture mode در تست |
 | timeout نتواند process را kill کند | باز | sweeper + ignore نتیجه دیررس؛ restart container در incident |
 | single API instance | باز تا P2 | مستندسازی محدودیت؛ scale افقی API در P0/P1 انجام نمی‌شود |
-| نبود CI/observability | باز تا P1/P2 | backup/restore در T63، retention دیتابیس در T64، rate limit در T61 و API key در T60 اضافه شدند؛ T65 (security review) انجام شد و صفر High/Critical باز دارد؛ CI (T66)، OpenAPI (T67) و observability سنگین (T75) بازند. |
+| نبود CI/observability | CI آماده، observability باز تا P2 | backup/restore در T63، retention دیتابیس در T64، rate limit در T61 و API key در T60 اضافه شدند؛ T65 (security review) انجام شد و صفر High/Critical باز دارد؛ T66 workflow را آماده کرد اما اجرای GitHub و branch protection بدون remote تأیید نشده است (بخش ۱۵)؛ OpenAPI (T67) و observability سنگین (T75) بازند. |
 | حذف legacy chart/file | باز تا T73 | worker ایزوله با requirements سبک |
 | E2E فقط Chromium | باز تا نیاز واقعی | fixture mode، DB جدا، اجرای مکرر بدون flake مشاهده‌شده |
-| secret leak در log/image | کنترل‌شده؛ T65 تأیید کرد | env-only، redaction، non-root/read-only، اسکن history/image و log؛ اسکن خودکار در CI در T66 |
+| secret leak در log/image | کنترل‌شده؛ T65 تأیید کرد | env-only، redaction، non-root/read-only، اسکن history/image و log؛ secret scan خودکار در workflow T66 آماده شده است (اجرای GitHub تأیید نشده). |
 
 ## ۹. بازتولید
 
@@ -231,7 +231,7 @@ make test-all
 4. **T63 — Backup/restore + operations guide:** `pg_dump`/`pg_restore` و runbook — انجام شد و نتیجه در بخش ۱۲ ثبت شده است.
 5. **T64 — Retention و نگهداری DB:** حذف نتیجه/job قدیمی با حفظ ledger — انجام شد و نتیجه در بخش ۱۳ ثبت شده است.
 6. **T65 — Security review:** IDOR، CSRF/CORS، cookie، header، secret، dependency audit — انجام شد؛ گزارش: [`SAAS_SECURITY_REVIEW_FA.md`](SAAS_SECURITY_REVIEW_FA.md).
-7. **T66 — CI pipeline:** اجرای gateها روی PR و branch protection.
+7. **T66 — CI pipeline:** workflow و gateها **آماده** شدند؛ اجرای واقعی PR و branch protection بدون remote تأیید نشده است (Prepared / External verification blocked؛ بخش ۱۵).
 8. **T67 — OpenAPI:** فقط با `ENABLE_SWAGGER=true` و هم‌خوان با contracts.
 
 شروع P2 (T70–T75) فقط با شاهد واقعی طبق بخش ۱۲ پلن مجاز است: ترافیک/صف، incident، نیاز درآمدی یا بدهی فنی مستند.
@@ -256,6 +256,8 @@ make test-all
 | `infra/compose.yml` | stack توسعه، شبکه‌ها، worker read-only و nginx |
 | `infra/compose.e2e.yml` | overlay ایزوله E2E با project جداگانه |
 | `infra/nginx/` | TLS، routing، headerها و body limit |
+| `.github/workflows/ci.yml` | pipeline T66: jobهای python، python-integration، api، web، audit، e2e و aggregator `ci-success` |
+| `docs/guides/SAAS_CI_FA.md` | راهنمای CI، cache/artifact، secret scan، branch protection و محدودیت remote |
 | `Makefile` | gateها، DB تست، migrate/seed و E2E |
 | `docs/guides/SAAS_LOCAL_DEV_FA.md` | راه‌اندازی و عملیات محلی |
 | `docs/plans/SAAS_LAYER_TASKS_FA.md` | دامنه، اولویت، تسک‌ها و معیار پذیرش |
@@ -378,3 +380,104 @@ T65 (Security review) انجام شد و گزارش کامل با شواهد د�
 - rate limit در قطعی Redis fail-open است؛ تصمیم آگاهانه T61 و authorization مستقل است (Low Accepted).
 - تلاش‌های API key نامعتبر قبل از throttler رد می‌شوند و rate limit نمی‌گیرند؛ secret ۲۵۶ بیتی brute-force را غیرعملی می‌کند و pre-auth rate limit در P2 است (Low Accepted).
 - `pip-audit` نصب نبود و اجرا نشد؛ Trivy/Snyk/image signing هم در T65 الزامی نبود.
+
+## ۱۵. به‌روزرسانی P1 — T66 (۲۰۲۶-۱۱-۱۷)
+
+**وضعیت: Prepared / External verification blocked.** workflow و مستندات CI آماده و gateهای محلی اجرا شدند، اما مخزن هیچ git remote ندارد؛ بنابراین GitHub Actions واقعی، اجرای PR، آپلود artifact در runner و branch protection اجرا یا تأیید نشده‌اند. T66 در این وضعیت **Done نیست**.
+
+### چه چیزی اضافه شد
+
+- [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) با هفت job: `python`، `python-integration`، `api`، `web`، `audit`، `e2e` و aggregator نهایی `ci-success`.
+- [`docs/guides/SAAS_CI_FA.md`](../guides/SAAS_CI_FA.md) شامل جدول jobها، cache/artifact، secret scan، branch protection پیشنهادی، محدودیت remote و دستورهای معادل محلی.
+- بخش کوتاه CI/security gate در [`SAAS_OPERATIONS_FA.md`](../guides/SAAS_OPERATIONS_FA.md) و لینک راهنما در [`docs/README.md`](../README.md) و `README.md` ریشه.
+- هیچ dependency جدید، تغییر منطق اپ، deploy/CD یا secret واقعی اضافه نشد.
+
+### jobها و gateها
+
+| job | gate اصلی | dependency |
+|---|---|---|
+| `python` | `pytest -q`، strategy tests، `tests/saas`، contract validator | — |
+| `python-integration` | integration tests با Redis 7 واقعی | — |
+| `api` | lint/unit/mock e2e/build + Prisma migrate deploy + seed idempotent + auth e2e با Postgres/Redis واقعی | — |
+| `web` | `npm run verify` + بررسی standalone server | — |
+| `audit` | `npm audit --omit=dev --audit-level=high` برای API/Web + secret scan | — |
+| `e2e` | Playwright Chromium روی Compose project جدا | `python`, `api`, `web` |
+| `ci-success` | fail روی `failure`/`cancelled`/`skipped` | همه‌ی jobهای بالا |
+
+cacheها: pip بر اساس دو فایل requirements، npm بر اساس lockfile هر app و مرورگرهای Playwright بر اساس lockfile وب. artifact فقط `apps/web/playwright-report` و `apps/web/test-results` در شکست، با retention هفت روز.
+
+### اعتبارسنجی محلی
+
+| مورد | نتیجه | جزئیات |
+|---|---|---|
+| YAML workflow | PASS | `yaml.safe_load`؛ jobها: python، python-integration، api، web، audit، e2e، ci-success |
+| بررسی ساختاری workflow | PASS | وجود actionهای pin‌شده، serviceها، timeoutها، `needs`ها، مسیر artifact و نبود `${{ secrets.* }}` |
+| `actionlint` | PASS | v1.7.12؛ binary موقت در `/tmp`، خارج از repo |
+| `act` | NOT RUN | نصب نیست؛ شبیه‌سازی runner محلی انجام نشد |
+| API runtime audit | PASS | ۰ vulnerability؛ `npm --prefix apps/api audit --omit=dev --audit-level=high` |
+| Web runtime audit | PASS | ۰ vulnerability؛ `npm --prefix apps/web audit --omit=dev --audit-level=high` |
+| audit کامل dev (informational) | ثبت شد | API ۹ Moderate، Web ۷ Moderate؛ ۰ High/Critical؛ مطابق Acceptedهای T65 |
+| secret scan | PASS | هیچ private key header یا کلید کامل `sgk_...` در فایل‌های tracked پیدا نشد |
+| تست منفی secret scan | PASS | با فایل‌های ساختگی در git موقت، هر دو الگو پیدا شدند، فقط نام فایل چاپ شد و exit code غیر صفر بود |
+| `make test-all` | PASS | pytest: ۱۹۳ passed، ۱ skipped، ۷ warning در ۹۶۱٫۵۱s؛ contract: ۸۲ passed + ۲۶ validator check؛ web: ۲۰ فایل/۱۳۶ test؛ standalone موجود |
+| `pytest src/signalo/strategies -q` | PASS | ۲۱۶ passed، ۱ warning در ۳۰٫۳۶s |
+| `pytest -q tests/saas` | PASS | ۱۷۰ passed، ۱ skip (integration بدون Redis) در ۲۲۴٫۲۲s |
+| Python integration | PASS | ۶ passed، ۱۷۰ deselected در ۵۰٫۴۹s با Redis 7 واقعی |
+| API lint/unit/mock e2e/build | PASS | ۲۳ suite/۳۱۵ test؛ ۱۰ mock e2e؛ build موفق |
+| DB reset/migrate/seed | PASS | ۴ migration روی DB خالی؛ seed چند بار تکرار شد و idempotent ماند |
+| `make test-api-auth` | PASS | ۱۲ suite/۸۴ test در ۲۰٫۹۶s با Postgres/Redis واقعی |
+| `make test-e2e` | PASS | ۴ Playwright test در ۲۶٫۷s؛ پس از اجرا هیچ container/volume/network مربوط به `signalo-e2e` باقی نماند |
+| GitHub Actions واقعی | NOT RUN | remote وجود ندارد |
+| branch protection | NOT APPLIED | remote و admin access وجود ندارد |
+| شکست عمدی کل pipeline → red | NOT VERIFIED | بدون `act`/remote قابل تأیید نبود؛ فقط مسیر red شدن secret scan با تست منفی تأیید شد |
+
+محیط اجرای محلی: Python 3.14.4، Node 24.19.0، Docker 29.9.2 و Compose v5.6.1. workflow عمداً Python 3.12 و Node 22 را pin می‌کند؛ بنابراین اجرای محلی معادل کامل runner نیست.
+
+### Prepared / Verified / Blocked
+
+**آماده‌شده (Prepared):**
+
+- workflow کامل با jobهای مستقل، serviceهای Postgres/Redis، cache، timeout، artifact شکست و aggregator `ci-success`.
+- مستندات CI، branch protection پیشنهادی، هشدار مسدود شدن commit مستقیم روی `main` و گام‌های بعد از remote.
+- secret scan با حالت fail-closed و عدم چاپ مقدار secret در log.
+
+**تأییدشده (Verified locally):**
+
+- YAML معتبر و `actionlint` سبز.
+- همه‌ی gateهای محلی Python/API/Web/audit/integration/E2E سبز.
+- runtime audit صفر High/Critical.
+- secret scan روی repo فعلی بدون match و مسیر شکست آن با داده‌ی ساختگی تأیید شد.
+
+**تأیید نشده (Blocked):**
+
+- اجرای واقعی workflow روی GitHub runner و PR.
+- آپلود واقعی artifact در شکست Playwright.
+- red/green شدن واقعی pipeline و الزام `ci-success`.
+- فعال‌سازی و آزمایش branch protection.
+- رفتار cacheها و Docker build در runner واقعی.
+- نصب/اجرای `act`.
+
+### پذیرش T66
+
+| معیار | وضعیت |
+|---|---|
+| workflow معتبر با jobهای خواسته‌شده | PASS (محلی) |
+| API با Postgres/Redis واقعی، migration/seed و DB e2e | PASS (محلی) |
+| Python legacy/integration و Web gate در workflow | PASS (محلی) |
+| audit runtime High/Critical به‌عنوان gate | PASS (محلی) |
+| Playwright artifact در شکست | Prepared؛ آپلود واقعی تأیید نشد |
+| `ci-success` تنها check قابل‌الزام | Prepared؛ branch protection اعمال نشد |
+| مستندات branch protection و remote limitation | PASS |
+| merge بدون CI سبز ممکن نباشد | **NOT VERIFIED** — بدون remote/branch protection قابل تأیید نیست |
+| نبود secret در workflow/docs/artifact | PASS (اسکن محلی) |
+
+نتیجه: T66 در وضعیت **Prepared / External verification blocked** است و تا اجرای واقعی اولین PR سبز و فعال‌سازی branch protection، «Done» علامت نمی‌خورد.
+
+### محدودیت‌های باقی‌مانده
+
+- remote وجود ندارد؛ GitHub Actions و branch protection واقعی نیازمند remote و دسترسی admin هستند.
+- `act` نصب نیست؛ اجرای محلی runner انجام نشد.
+- Docker layer cache بین اجراهای GitHub پایدار نیست؛ فقط cacheهای pip/npm/Playwright فعال‌اند.
+- Playwright فقط Chromium را پوشش می‌دهد.
+- `pip-audit` به‌دلیل نبود lock/pin در requirements، gate نیست و اجرا نشد (P2).
+- exact toolchain runner (Python 3.12/Node 22) در محیط محلی اجرا نشد؛ فقط pin شدن آن در workflow تأیید شد.

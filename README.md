@@ -36,7 +36,7 @@ make test-api-auth            # API e2e با Postgres/Redis واقعی
 make test-e2e                 # Playwright از nginx تا worker
 ```
 
-`make test-all` شامل API و E2E نیست؛ این دو جداگانه اجرا می‌شوند. گزارش پذیرش MVP و نتایج gateها: [`docs/reports/SAAS_LAYER_REPORT_FA.md`](docs/reports/SAAS_LAYER_REPORT_FA.md). گزارش امنیتی T65: [`docs/reports/SAAS_SECURITY_REVIEW_FA.md`](docs/reports/SAAS_SECURITY_REVIEW_FA.md). قرارداد wire: [`contracts/README.md`](contracts/README.md).
+`make test-all` شامل API و E2E نیست؛ این دو جداگانه اجرا می‌شوند. گزارش پذیرش MVP و نتایج gateها: [`docs/reports/SAAS_LAYER_REPORT_FA.md`](docs/reports/SAAS_LAYER_REPORT_FA.md). گزارش امنیتی T65: [`docs/reports/SAAS_SECURITY_REVIEW_FA.md`](docs/reports/SAAS_SECURITY_REVIEW_FA.md). قرارداد wire: [`contracts/README.md`](contracts/README.md). workflow CI و راهنمای branch protection: [`docs/guides/SAAS_CI_FA.md`](docs/guides/SAAS_CI_FA.md) (pipeline آماده شده است؛ اجرای GitHub و branch protection نیازمند remote است).
 
 بخش‌های بعدی همین README مسیر legacy را بدون تغییر حفظ می‌کنند.
 

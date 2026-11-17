@@ -2,7 +2,7 @@
 
 این runbook برای اپراتور stack سیگنالو است: deploy، migrate، backup/restore، بررسی صف، DLQ، retry/timeout، log، rotate secret، scale worker و چک‌لیست incident. همه دستورها از ریشه‌ی repo و روی همان hostی اجرا می‌شوند که Compose بالا است.
 
-> این سند فقط عملیات single-instance فعلی را پوشش می‌دهد. HA، autoscaling API، PITR/WAL و backup Redis خارج از دامنه‌اند (بخش ۱۷).
+> این سند فقط عملیات single-instance فعلی را پوشش می‌دهد. HA، autoscaling API، PITR/WAL و backup Redis خارج از دامنه‌اند (بخش ۱۸).
 
 ## ۱. دامنه و پیش‌فرض‌ها
 
@@ -604,6 +604,7 @@ Limit ... rows=20 actual time=0.058..0.073
 
 | بازه | کار |
 |---|---|
+| هر PR | پس از افزودن remote: اجرای workflow `CI` و سبز شدن check `ci-success`؛ جزئیات در [`SAAS_CI_FA.md`](SAAS_CI_FA.md) |
 | هر deploy | `docker compose config --quiet`، health، بررسی portها و headerها؛ اگر dependency تغییر کرده، audit دوباره |
 | ماهانه | `npm --prefix apps/api audit --omit=dev` و `npm --prefix apps/web audit --omit=dev`؛ بررسی لاگ‌های خطای 5xx و 429 |
 | هر فصل | بازبینی API keyهای فعال، rotate `JWT_ACCESS_SECRET`، revoke refresh tokenهای قدیمی، restore-test، بررسی cert و dependency update |
@@ -658,7 +659,28 @@ curl -k -sS -o /dev/null -D - -H 'Content-Type: application/json' \
 4. **بررسی log:** با `requestId` و `jobId`، بازه‌ی incident را در API/worker/nginx بررسی کنید. هیچ token، cookie، key، password یا payload حساس را در ticket کپی نکنید.
 5. **ثبت incident:** زمان شروع/کشف، منبع، credentialهای revoke‌شده، secretهای rotate‌شده، داده‌ی در معرض خطر و اقدامات بعدی را ثبت کنید. اگر داده‌ی کاربر در خطر است، تصمیم اطلاع‌رسانی را با owner بگیرید.
 
-## ۱۷. خارج از scope
+## ۱۷. CI و security gate (T66)
+
+راهنمای کامل CI، jobها، cache/artifact، branch protection و محدودیت remote: [`SAAS_CI_FA.md`](SAAS_CI_FA.md). فایل workflow: [`../../.github/workflows/ci.yml`](../../.github/workflows/ci.yml).
+
+- jobهای مستقل: `python` (legacy/SaaS/contract)، `python-integration` (Redis واقعی)، `api` (Postgres/Redis + migrate/seed/auth e2e)، `web`، `audit` و `e2e` (Playwright + Compose). aggregator نهایی `ci-success` است.
+- `audit` فقط runtime dependencyهای High/Critical را gate می‌کند؛ Moderateهای dev مطابق T65 فقط informational هستند.
+- secret scan سبک روی فایل‌های tracked، private key header و کلید کامل `sgk_<prefix>_<secret>` را پیدا می‌کند و فقط نام فایل را چاپ می‌کند.
+- هیچ secret یا `infra/.env` در workflow نیست؛ `infra/.env` فقط داخل runner E2E ساخته می‌شود و artifact آپلود نمی‌شود.
+- **وضعیت فعلی:** repo remote ندارد و T66 در حالت **Prepared / External verification blocked** است. GitHub Actions و branch protection واقعی اجرا/تأیید نشده‌اند. پس از افزودن remote و سبز شدن اولین PR، check `ci-success` را required کنید.
+- **هشدار:** فعال‌سازی «Require a pull request before merging» commit مستقیم روی `main` را مسدود می‌کند؛ این تصمیم باید توسط مالک repo گرفته شود.
+
+معادل محلی سریع:
+
+```bash
+make test-all
+make test-db-up && make migrate-test && make test-api-auth && make test-db-down
+make test-e2e
+npm --prefix apps/api audit --omit=dev --audit-level=high
+npm --prefix apps/web audit --omit=dev --audit-level=high
+```
+
+## ۱۸. خارج از scope
 
 - HA، replica، failover و multi-region
 - autoscaling و scale افقی API (تا P2 ممنوع)
@@ -667,4 +689,4 @@ curl -k -sS -o /dev/null -D - -H 'Content-Type: application/json' \
 - backup رمزنگاری‌شده‌ی خودکار یا upload به object storage به‌عنوان بخشی از این repo
 - certbot/renewal خودکار
 - Prometheus/Grafana/ELK/Sentry و alerting سنگین
-- CI pipeline (T66) و OpenAPI (T67)
+- OpenAPI (T67)
