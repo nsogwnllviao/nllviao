@@ -1,11 +1,6 @@
 import { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import {
-  PaymentStatus,
-  SubscriptionStatus,
-  type Payment,
-  type Plan,
-} from '@prisma/client';
+import { PaymentStatus, type Payment, type Plan } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { PlansService } from '../plans/plans.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
@@ -31,6 +26,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
     currency: 'IRT',
     isActive: true,
     createdAt: new Date('2026-11-17T00:00:00Z'),
+    updatedAt: new Date('2026-11-17T00:00:00Z'),
     ...overrides,
   };
 }
@@ -40,6 +36,8 @@ function makePayment(overrides: Partial<Payment> = {}): Payment {
     id: PAYMENT_ID,
     userId: USER_ID,
     planId: 'pro',
+    planName: 'Pro',
+    subscriptionId: null,
     provider: 'zarinpal',
     authority: AUTHORITY,
     refId: null,
@@ -47,6 +45,8 @@ function makePayment(overrides: Partial<Payment> = {}): Payment {
     currency: 'IRT',
     status: PaymentStatus.PENDING,
     paidAt: null,
+    refundedAt: null,
+    refundReason: null,
     createdAt: new Date('2026-11-17T10:00:00Z'),
     updatedAt: new Date('2026-11-17T10:00:00Z'),
     ...overrides,
@@ -56,8 +56,10 @@ function makePayment(overrides: Partial<Payment> = {}): Payment {
 interface TxMock {
   payment: {
     updateMany: jest.Mock;
+    update: jest.Mock;
     findUnique: jest.Mock;
   };
+  subscription: { findUnique: jest.Mock };
 }
 
 interface PrismaMock {
@@ -111,7 +113,18 @@ describe('PaymentsService', () => {
     tx = {
       payment: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        findUnique: jest.fn().mockResolvedValue({ refId: null }),
+        update: jest.fn().mockResolvedValue({}),
+        findUnique: jest.fn().mockResolvedValue({
+          id: PAYMENT_ID,
+          userId: USER_ID,
+          planId: 'pro',
+          status: PaymentStatus.PAID,
+          subscriptionId: null,
+          refId: '201',
+        }),
+      },
+      subscription: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'subscription-1' }),
       },
     };
 
@@ -146,7 +159,9 @@ describe('PaymentsService', () => {
     };
 
     subscriptionsService = {
-      activatePaidPlanInTransaction: jest.fn().mockResolvedValue({}),
+      activatePaidPlanInTransaction: jest
+        .fn()
+        .mockResolvedValue({ id: 'subscription-1' }),
     };
 
     provider = {
@@ -239,27 +254,17 @@ describe('PaymentsService', () => {
       expect(prisma.payment.create).not.toHaveBeenCalled();
     });
 
-    it('rejects checkout when the same plan is already active', async () => {
+    it('allows a checkout for the same active paid plan as a renewal', async () => {
       plansService.getById.mockResolvedValue(makePlan());
-      prisma.subscription.findFirst.mockResolvedValue({
-        id: 'subscription-1',
-        userId: USER_ID,
-        planId: 'pro',
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: new Date(),
-        currentPeriodEnd: new Date(Date.now() + 86_400_000),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        plan: makePlan(),
+      prisma.payment.create.mockResolvedValue(makePayment({ authority: null }));
+
+      await expect(
+        service.createCheckout(USER_ID, 'pro'),
+      ).resolves.toMatchObject({
+        payment: { status: PaymentStatus.PENDING, amountToman: 190000 },
       });
 
-      const error = await captureHttpError(
-        service.createCheckout(USER_ID, 'pro'),
-      );
-
-      expect(error.status).toBe(409);
-      expect(error.body).toMatchObject({ code: 'PLAN_ALREADY_ACTIVE' });
-      expect(prisma.payment.create).not.toHaveBeenCalled();
+      expect(prisma.payment.create).toHaveBeenCalled();
     });
 
     it('creates a pending payment and returns the provider redirect', async () => {
@@ -292,6 +297,7 @@ describe('PaymentsService', () => {
         data: {
           userId: USER_ID,
           planId: 'pro',
+          planName: 'Pro',
           provider: 'zarinpal',
           amountToman: 190000,
           currency: 'IRT',
@@ -357,7 +363,11 @@ describe('PaymentsService', () => {
 
     it('returns success for an already-paid payment without verifying again', async () => {
       prisma.payment.findUnique.mockResolvedValue(
-        makePayment({ status: PaymentStatus.PAID, refId: '201' }),
+        makePayment({
+          status: PaymentStatus.PAID,
+          refId: '201',
+          subscriptionId: 'subscription-1',
+        }),
       );
 
       await expect(service.handleCallback(AUTHORITY, 'OK')).resolves.toEqual({
@@ -452,14 +462,22 @@ describe('PaymentsService', () => {
       });
       expect(
         subscriptionsService.activatePaidPlanInTransaction,
-      ).toHaveBeenCalledWith(tx, USER_ID, 'pro');
+      ).toHaveBeenCalledWith(tx, USER_ID, 'pro', 30);
+      expect(tx.payment.update).toHaveBeenCalledWith({
+        where: { id: PAYMENT_ID },
+        data: { subscriptionId: 'subscription-1' },
+      });
     });
 
     it('does not activate twice for a concurrent duplicate callback', async () => {
       prisma.payment.findUnique.mockResolvedValue(makePayment());
       tx.payment.updateMany.mockResolvedValue({ count: 0 });
       tx.payment.findUnique.mockResolvedValue({
+        id: PAYMENT_ID,
+        userId: USER_ID,
+        planId: 'pro',
         status: PaymentStatus.PAID,
+        subscriptionId: 'subscription-1',
         refId: '201',
       });
 

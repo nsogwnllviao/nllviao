@@ -8,5 +8,6 @@ export interface SubscriptionSummary {
   status: SubscriptionStatus;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
+  planName: string;
   plan: PlanSummary;
 }

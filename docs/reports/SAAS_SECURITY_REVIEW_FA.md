@@ -165,7 +165,11 @@
 - **symbol در URL provider:** host ثابت است؛ امکان SSRF به host دلخواه نیست، اما path/query در provider تحت تأثیر symbol است. محدودکردن pattern تغییر contract v1 است. owner: Security/Contract، target P2.
 - **invalid API key pre-auth load:** تلاش‌های `X-API-Key` نامعتبر قبل از throttler با `401` رد می‌شوند و در بررسی دستی ۱۳۰ درخواست هیچ `429` نگرفتند. secret تصادفی ۲۵۶ بیتی brute-force را غیرعملی می‌کند؛ pre-auth rate limit/`limit_req` در P2. owner: Security/Ops.
 - **rate limit fail-open:** در قطعی Redis، محدودیت موقتاً اعمال نمی‌شود؛ تصمیم آگاهانه T61 و authorization مستقل است. owner: Security/Ops.
-- **نبود 2FA/email verification/password reset:** خارج از دامنه T65 و طبق پلن.
+- **2FA/WebAuthn/SSO:** هنوز پیاده‌سازی نشده است. Email verification، email change، password reset و session revocation اضافه شده‌اند (نگاه کنید به `SAAS_PROFILE_FA.md`)، اما ادمین‌ها فقط با رمز وارد می‌شوند؛ 2FA ادمین اولویت امنیتی بعدی است.
+- **هزینه‌ی DB lookup در JwtAuthGuard:** برای بستن فوری کاربر disabled/deleted، هر درخواست JWT یک کوئری ایندکس‌شده روی `users` می‌زند. در مقیاس MVP پذیرفته شده است؛ در صورت فشار بالا می‌توان با cache کوتاه/denylist جایگزین کرد و باید latency را اندازه‌گیری کرد.
+- **refund فقط ثبت داخلی:** پول واقعی از API جابه‌جا نمی‌شود و اشتراک به‌طور خودکار لغو نمی‌شود؛ عملیات مالی باید در درگاه/فرایند مالی انجام و در پنل ثبت شود.
+- **حذف نهایی حساب خودکار نیست:** درخواست حذف، حساب را غیرفعال و تاریخچه مالی را حفظ می‌کند؛ anonymize/hard delete فرایند دستی و خارج از این فاز است.
+- **SMTP secret:** رمز SMTP در env است و نباید در log یا image باشد؛ `MAIL_MODE=log` در production reject می‌شود.
 - **single API instance:** scheduler/consumer تک‌نمونه‌ای است؛ این محدودیت امنیتی جدید نیست و در T53 ثبت شده است.
 - **Python dependency audit:** pip-audit نصب نبود و requirements lock ندارد؛ نتیجه «اجرا نشد» است.
 - **Trivy/Snyk/image signing:** در T65 الزامی نبود و اجرا نشد.

@@ -32,6 +32,7 @@ import { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { CreatePaymentDto } from './dto/create-payment.dto';
+import { ListPaymentsQueryDto } from './dto/list-payments-query.dto';
 import { PaymentsService } from './payments.service';
 import type { CheckoutResponse, PaymentSummary } from './payments.types';
 
@@ -158,6 +159,47 @@ export class PaymentsController {
     response.redirect(
       HttpStatus.FOUND,
       this.paymentsService.buildWebRedirect(result),
+    );
+  }
+
+  @Get()
+  @ApiAuth()
+  @ApiOperation({
+    summary: 'List payment history',
+    description:
+      'Returns the current user payments, newest first, with a stable cursor for pagination.',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    description: 'Maximum number of payments to return (1-100).',
+    example: 20,
+  })
+  @ApiQuery({
+    name: 'cursor',
+    required: false,
+    description: 'Cursor returned by the previous page.',
+  })
+  @ApiOkResponse({ description: 'Payment history page.' })
+  @ApiStandardErrors()
+  async listPayments(
+    @CurrentUser() currentUser: AuthenticatedUser | undefined,
+    @Query() query: ListPaymentsQueryDto,
+  ): Promise<{
+    payments: PaymentSummary[];
+    nextCursor: string | null;
+  }> {
+    if (!currentUser) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'authentication required',
+      });
+    }
+
+    return this.paymentsService.listForUser(
+      currentUser.id,
+      query.limit,
+      query.cursor,
     );
   }
 

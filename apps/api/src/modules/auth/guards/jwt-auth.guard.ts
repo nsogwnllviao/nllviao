@@ -1,12 +1,14 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
+import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { ACCESS_TOKEN_TYPE, IS_PUBLIC_KEY } from '../auth.constants';
 import type { AccessTokenPayload } from '../auth.types';
 
@@ -15,6 +17,7 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwtService: JwtService,
     private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -50,6 +53,22 @@ export class JwtAuthGuard implements CanActivate {
       payload.email.length === 0
     ) {
       throw this.unauthorized();
+    }
+
+    const account = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { disabledAt: true, deletionRequestedAt: true },
+    });
+
+    if (!account) {
+      throw this.unauthorized();
+    }
+
+    if (account.disabledAt !== null || account.deletionRequestedAt !== null) {
+      throw new ForbiddenException({
+        code: 'ACCOUNT_DISABLED',
+        message: 'account is disabled',
+      });
     }
 
     request.user = {

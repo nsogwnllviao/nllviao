@@ -79,21 +79,24 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
 
     initiate.mockReset();
     verify.mockReset();
-    authorityCounter += 1;
 
-    initiate.mockImplementation(() =>
-      Promise.resolve({
+    initiate.mockImplementation(() => {
+      authorityCounter += 1;
+
+      return Promise.resolve({
         authority: `S${String(authorityCounter).padStart(35, '0')}`,
         redirectUrl: `https://sandbox.zarinpal.com/pg/StartPay/S${String(
           authorityCounter,
         ).padStart(35, '0')}`,
+      });
+    });
+    verify.mockImplementation(() =>
+      Promise.resolve({
+        ok: true,
+        code: 100,
+        refId: `ref-${authorityCounter}`,
       }),
     );
-    verify.mockResolvedValue({
-      ok: true,
-      code: 100,
-      refId: `ref-${authorityCounter}`,
-    });
   });
 
   afterAll(async () => {
@@ -218,6 +221,62 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
     });
 
     expect(active).toHaveLength(1);
+  });
+
+  it('renews the same active plan by extending the period exactly once', async () => {
+    const firstCheckout = await checkout();
+    const firstPayment = await prisma.payment.findUniqueOrThrow({
+      where: { id: firstCheckout.body.payment.id as string },
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/payments/callback')
+      .query({ Authority: firstPayment.authority, Status: 'OK' });
+
+    const firstActive = await prisma.subscription.findFirstOrThrow({
+      where: { userId, status: SubscriptionStatus.ACTIVE },
+    });
+    const firstEnd = firstActive.currentPeriodEnd.getTime();
+
+    const renewalCheckout = await checkout();
+    expect(renewalCheckout.status).toBe(201);
+
+    const renewalPayment = await prisma.payment.findUniqueOrThrow({
+      where: { id: renewalCheckout.body.payment.id as string },
+    });
+
+    const renewalCallback = await request(app.getHttpServer())
+      .get('/api/payments/callback')
+      .query({ Authority: renewalPayment.authority, Status: 'OK' });
+
+    expect(renewalCallback.status).toBe(302);
+    expect(renewalCallback.headers.location).toContain('payment=success');
+
+    const active = await prisma.subscription.findMany({
+      where: { userId, status: SubscriptionStatus.ACTIVE },
+    });
+    expect(active).toHaveLength(1);
+    expect(active[0]?.id).toBe(firstActive.id);
+    expect(active[0]?.currentPeriodEnd.getTime()).toBeGreaterThanOrEqual(
+      firstEnd + 29 * 24 * 60 * 60 * 1000,
+    );
+
+    const paidRenewal = await prisma.payment.findUniqueOrThrow({
+      where: { id: renewalPayment.id },
+    });
+    expect(paidRenewal.status).toBe(PaymentStatus.PAID);
+    expect(paidRenewal.subscriptionId).toBe(firstActive.id);
+
+    await request(app.getHttpServer())
+      .get('/api/payments/callback')
+      .query({ Authority: renewalPayment.authority, Status: 'OK' });
+
+    const afterReplay = await prisma.subscription.findUniqueOrThrow({
+      where: { id: firstActive.id },
+    });
+    expect(afterReplay.currentPeriodEnd.getTime()).toBe(
+      active[0]?.currentPeriodEnd.getTime(),
+    );
   });
 
   it('marks a NOK callback canceled without activating a plan', async () => {

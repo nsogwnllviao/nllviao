@@ -90,17 +90,20 @@ export function PlanCard({
   const isFree = plan.id === "free";
   const isFeatured = plan.id === "pro" && !isCurrent;
   const isDark = isFeatured;
-  const isBusy = !isCurrent && isActivating;
-  const buttonLabel = isCurrent
-    ? messages.plansCurrentButton
-    : isBusy
-      ? isFree
-        ? messages.plansActivating
-        : messages.plansRedirecting
-      : isFree
-        ? messages.plansActivateFree
-        : messages.plansBuyPaid;
-  const disabled = isCurrent || isDisabled || isActivating;
+  const isRenewal = isCurrent && !isFree && plan.priceToman > 0;
+  const isBusy = isActivating;
+  const buttonLabel = isRenewal
+    ? messages.plansRenewPaid
+    : isCurrent
+      ? messages.plansCurrentButton
+      : isBusy
+        ? isFree
+          ? messages.plansActivating
+          : messages.plansRedirecting
+        : isFree
+          ? messages.plansActivateFree
+          : messages.plansBuyPaid;
+  const disabled = (isCurrent && !isRenewal) || isDisabled || isActivating;
   const titleId = `plan-${plan.id}-title`;
   const paidNoteId = `plan-${plan.id}-paid-note`;
 
@@ -116,11 +119,13 @@ export function PlanCard({
   const chipClasses = isDark
     ? "border border-white/10 bg-white/5 text-paper/80"
     : "border border-line bg-canvas/70 text-ink-soft";
-  const buttonClasses = isCurrent
-    ? "w-full cursor-not-allowed rounded-xl bg-canvas px-4 py-3 text-sm font-bold text-muted"
-    : isFeatured
-      ? "w-full rounded-xl bg-mint-400 px-4 py-3 text-sm font-bold text-ink transition-colors hover:bg-mint-300 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-      : "btn-primary w-full py-3";
+  const buttonClasses = isRenewal
+    ? "btn-primary w-full py-3"
+    : isCurrent
+      ? "w-full cursor-not-allowed rounded-xl bg-canvas px-4 py-3 text-sm font-bold text-muted"
+      : isFeatured
+        ? "w-full rounded-xl bg-mint-400 px-4 py-3 text-sm font-bold text-ink transition-colors hover:bg-mint-300 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+        : "btn-primary w-full py-3";
 
   return (
     <article

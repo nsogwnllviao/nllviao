@@ -32,6 +32,7 @@ class PredictionRequest:
     risk_profile: str = "medium"
     capital: float = 0.0
     output_dir: str | None = None
+    news_mode: str = "live"
 
 
 @dataclass
@@ -49,13 +50,19 @@ class PredictionEngine:
         self.root = Path(root or ROOT)
         self._news = MarketNewsAnalyzer(timeout=2)
 
-    def load_data(self, request: PredictionRequest) -> DataBundle:
+    def load_data(self, request: PredictionRequest, dataframe: pd.DataFrame | None = None) -> DataBundle:
         timeframe_info = validate_binance_timeframe(request.timeframe)
         if not timeframe_info["valid"]:
             raise ValueError("INVALID_TIMEFRAME")
         request.timeframe = normalize_timeframe(request.timeframe)
         requested = max(1, int(request.candle_count))
         warnings: list[str] = []
+        if dataframe is not None:
+            # Pure in-memory path used by the SaaS worker; no raw CSV is
+            # written just to feed the predictor.
+            frame = _normalise_ohlcv(dataframe)
+            source = str(getattr(dataframe, "attrs", {}).get("data_source", "memory"))
+            return DataBundle(frame.tail(requested).reset_index(drop=True), source, requested, warnings)
         if request.raw_csv:
             path = Path(request.raw_csv)
             if not path.is_absolute():
@@ -243,6 +250,12 @@ class PredictionEngine:
         return {"direction": "BULLISH" if score > .2 else "BEARISH" if score < -.2 else "NEUTRAL", "strength": abs(score), "similarity": float(1 / (1 + np.mean([x[0] for x in nearest]))) if nearest else 0.0, "nearest_count": len(nearest)}
 
     def _news_view(self, request: PredictionRequest) -> dict[str, Any]:
+        if str(getattr(request, "news_mode", "live")).lower() == "off":
+            return {
+                "available": False, "fundamental_available": False,
+                "direction": "NEUTRAL", "score": 0.0, "confidence": 0.0,
+                "items": 0, "warning": "news_disabled",
+            }
         try:
             news = self._news.score(request.symbol, request.market_type)
         except Exception as exc:
@@ -282,11 +295,12 @@ class PredictionEngine:
         targets = [current + sign * move * factor for factor in (0.4, 0.7, 1.0)]
         return {"level": label, "score": risk_score, "atr": atr, "volatility": volatility, "allocation_pct": allocation, "leverage": leverage if risk_score < .8 else 1.0, "stop_loss": float(stop), "final_target": float(targets[-1]), "take_profits": [float(x) for x in targets], "reason": "volatility_atr_trend_news_confidence_combination"}
 
-    def predict(self, request: PredictionRequest | dict[str, Any]) -> dict[str, Any]:
+    def predict(self, request: PredictionRequest | dict[str, Any],
+                dataframe: pd.DataFrame | None = None) -> dict[str, Any]:
         started = time.perf_counter()
         if isinstance(request, dict):
             request = PredictionRequest(**{k: v for k, v in request.items() if k in PredictionRequest.__dataclass_fields__})
-        data = self.load_data(request)
+        data = self.load_data(request, dataframe=dataframe)
         df = data.candles
         features, all_names = self._features(df)
         window = min(32, max(8, len(df) // 10))

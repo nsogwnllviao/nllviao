@@ -27,6 +27,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
     currency: 'IRT',
     isActive: true,
     createdAt: new Date('2026-11-12T00:00:00Z'),
+    updatedAt: new Date('2026-11-12T00:00:00Z'),
     ...overrides,
   };
 }
@@ -41,6 +42,7 @@ function makeSubscription(
     id: 'subscription-1',
     userId: USER_ID,
     planId: plan.id,
+    planName: plan.name,
     status: SubscriptionStatus.ACTIVE,
     currentPeriodStart: new Date(now.getTime() - DAY_IN_MS),
     currentPeriodEnd: new Date(now.getTime() + 29 * DAY_IN_MS),

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
@@ -44,6 +45,35 @@ const SUBSCRIPTION_EXAMPLE = {
 @Controller('subscriptions')
 export class SubscriptionsController {
   constructor(private readonly subscriptionsService: SubscriptionsService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'List subscription history',
+    description:
+      'Returns the current user subscription history, newest first. This is a read-only history; plan changes go through the existing activation and payment flows.',
+  })
+  @ApiOkResponse({ description: 'Subscription history.' })
+  @ApiStandardErrors()
+  async history(
+    @CurrentUser() currentUser: AuthenticatedUser | undefined,
+  ): Promise<{ subscriptions: SubscriptionSummary[] }> {
+    if (!currentUser) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'authentication required',
+      });
+    }
+
+    const subscriptions = await this.subscriptionsService.listHistory(
+      currentUser.id,
+    );
+
+    return {
+      subscriptions: subscriptions.map((subscription) =>
+        this.subscriptionsService.toSummary(subscription),
+      ),
+    };
+  }
 
   @Post()
   @HttpCode(HttpStatus.OK)

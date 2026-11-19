@@ -234,10 +234,14 @@ describe('Auth (e2e, real Postgres)', () => {
     expect(response.body.user).toEqual({
       id: userId,
       email,
+      displayName: null,
+      role: 'USER',
+      emailVerifiedAt: null,
       createdAt: expect.any(String),
     });
     expect(response.body.subscription).toEqual({
       id: expect.any(String),
+      planName: 'Free',
       status: 'ACTIVE',
       currentPeriodStart: expect.any(String),
       currentPeriodEnd: expect.any(String),

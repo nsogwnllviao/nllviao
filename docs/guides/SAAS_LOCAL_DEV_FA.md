@@ -999,3 +999,12 @@ WEB_PUBLIC_URL=https://localhost
 - `apps/api/src/modules/payments/payments.service.spec.ts`: checkout، idempotency، NOK، verify ناموفق و فعال‌سازی تک‌باره.
 - `apps/api/test/payments.e2e-spec.ts` با provider جعلی و Postgres واقعی: checkout، callback، رسید، replay و عدم فعال‌سازی در لغو.
 - `npm --prefix apps/web run test` پیام‌های callback، قیمت تومانی و checkout صفحه پلن‌ها را پوشش می‌دهد.
+
+## ۳۱. پروفایل، ادمین و ایمیل (نسخه جدید)
+
+- بعد از `make up` یک کاربر از `/register` بسازید، سپس اولین ادمین را با `make admin-grant EMAIL=user@example.com` ارتقا دهید. `make admin-list` و `make admin-revoke EMAIL=...` هم موجودند.
+- مسیرهای کاربر: `/profile`، `/profile/security`، `/profile/subscription`، `/profile/payments`، `/profile/api-keys`؛ مسیرهای auth: `/forgot-password`، `/reset-password`، `/verify-email`، `/confirm-email-change`.
+- مسیرهای ادمین: `/admin`، `/admin/users`، `/admin/users/[id]`، `/admin/subscriptions`، `/admin/payments`، `/admin/plans`، `/admin/jobs`، `/admin/audit`، `/admin/operations`.
+- ایمیل: `MAIL_MODE` پیش‌فرض `disabled` است. Compose سرویس API را با `NODE_ENV=production` اجرا می‌کند و حالت `log` را رد می‌کند. برای ایمیل واقعی `MAIL_MODE=smtp` و `SMTP_*` را تنظیم کنید (مثلاً Mailpit روی `mailpit:1025`). حالت `log` فقط برای اجرای host-side با `NODE_ENV=development` است و فایل‌های دارای توکن را در `data/mail-outbox` می‌نویسد. در تست‌ها fake mailer استفاده می‌شود و توکن در log چاپ نمی‌شود.
+- `seed.sql` از این نسخه `ON CONFLICT DO NOTHING` است؛ تغییرات پلن از پنل ادمین با `make migrate` پاک نمی‌شوند.
+- E2E ادمین/پروفایل از داده‌ی seed‌شده استفاده می‌کند: `e2e-admin@example.com / E2eAdminPassword123!` و `e2e-customer@example.com / E2eCustomerPassword123!` (فقط disposable E2E). `make test-e2e` این داده را از overlay می‌سازد.

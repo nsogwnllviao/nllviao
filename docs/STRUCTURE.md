@@ -17,7 +17,9 @@
 | `cost_model` | مدل هزینه (کارمزد، اسپرد، لغزش) |
 | `robustness` | امتیاز پایداری و دسته‌بندی متریک‌ها |
 | `ranking` | رتبه‌بندی نتایج استراتژی‌ها |
-| `strategy_registry` / `strategy_research` | رجیستری و منابع تحقیق استراتژی‌ها |
+| `strategy_registry` / `strategy_research` | رجیستری و منابع تحقیق استراتژی‌های بک‌تست |
+| `strategy_catalog` | کاتالوگ واحد ۱۵ استراتژی اجرایی، timeframe و preset |
+| `strategy_charts` | چارت‌های اختیاری price/equity/drawdown برای بک‌تست legacy |
 | `timeframe_registry` | تایم‌فریم‌های استاندارد Binance |
 | `chart_artifacts` | یافتن امن چارت‌های PNG تولیدشده |
 
@@ -68,6 +70,9 @@
 | `contracts/v1` | تنها منبع قرارداد wire بین NestJS، Python worker و Next.js؛ schemaها، fixtureهای معتبر و نامعتبر |
 | `infra/` | Compose اصلی و E2E، Dockerfileهای api/web/worker، nginx/TLS و راه‌اندازی data plane |
 | `src/signalo/saas` | worker مصرف‌کننده Redis Streams، مدل‌های Pydantic قرارداد، result builder، logging JSON، settings و healthcheck |
+| `src/signalo/strategy_core.py` | اجرای pure استراتژی‌های legacy بدون فایل/PNG برای worker |
+| `src/signalo/strategy_result_builder.py` | ساخت `forecast.v1` توسعه‌یافته با `strategy` و overlay چارت |
+| `apps/api/src/modules/strategies` | کاتالوگ `GET /api/strategies` از `config/strategy_catalog.json` |
 | `tests/saas` | تست‌های unit، contract و integration (Redis واقعی) برای worker و قرارداد |
 
 ### مسیرهای بحرانی SaaS
@@ -76,7 +81,7 @@
 2. **ساخت job**: `POST /api/forecast` → `MeteringService.assertQuota` و insert job/ledger (رزرو سهمیه) در یک transaction → commit → publish `JobMessage v1` در `forecast:jobs`؛ در صورت خرابی Redis، job با `published_at=NULL` می‌ماند و `JobPublisherSweeper` آن را دوباره publish می‌کند.
 3. **اجرای job**: worker با `XREADGROUP` از `forecast:jobs` می‌خواند → `RUNNING` را در `forecast:results` می‌نویسد → محاسبه pure در حافظه → `OK/ERROR` را می‌نویسد → `XACK` فقط بعد از نوشتن موفق نتیجه.
 4. **ثبت نتیجه**: consumer Nest با group جداگانه `forecast-api` از `forecast:results` می‌خواند → schema/version را validate می‌کند → `forecast_results` را upsert و job را `DONE/FAILED` می‌کند → بعد از commit موفق `XACK`؛ پیام خراب یا نسخه ناشناخته به `forecast:dlq` و سپس ACK می‌رود. خطای `retryable=true` در T62 همان job را با `attempt+1` و `nextAttemptAt` به `QUEUED` برمی‌گرداند؛ نتیجه attempt قدیمی ignore و ACK می‌شود. در پایان نهایی `FAILED` (و همچنین `CONTRACT_ERROR`) ردیف `usage_ledger` در همان transaction حذف و سهمیه آزاد می‌شود؛ retryهای میانی رزرو را نگه می‌دارند.
-5. **نمایش نتیجه**: `apps/web` با polling روی `GET /api/forecast/:jobId` نتیجه JSON v1 را می‌گیرد و چارت را با dynamic import و `ssr:false` از `series` می‌سازد.
+5. **نمایش نتیجه**: `apps/web` با polling روی `GET /api/forecast/:jobId` نتیجه JSON v1 را می‌گیرد و چارت را با dynamic import و `ssr:false` از `series` و در حالت استراتژی از `chart` overlay می‌سازد. هر دو مسیر بدون PNG و بدون فایل‌سیستم کار می‌کنند.
 6. **انقضا**: `JobsTimeoutSweeper` jobهای `QUEUED/RUNNING` قدیمی‌تر از `FORECAST_JOB_TIMEOUT_SECONDS` را `EXPIRED` می‌کند و ردیف `usage_ledger` را در همان transaction آزاد می‌کند؛ نتیجه دیررس ignore و ACK می‌شود.
 7. **API Key**: `POST /api/api-keys` یک key با فرمت `sgk_<prefix>_<secret>` می‌سازد و secret را فقط یک‌بار برمی‌گرداند؛ مدیریت key (`POST`/`GET`/`DELETE` روی `/api/api-keys`) فقط با JWT است و `X-API-Key` در این routeها `403` می‌گیرد تا key لو رفته نتواند key جدید بسازد. `DELETE` فقط key همان کاربر را revoke می‌کند. در دیتابیس فقط `prefix` و `secretHash` (SHA-256) ذخیره می‌شود. جدول `api_keys` با migration `apps/api/prisma/migrations/20261116105001_add_api_keys` ساخته می‌شود و `X-API-Key` روی سایر routeهای محافظت‌شده همان `{ id, email }` را در `request.user` می‌گذارد.
 8. **Rate limit**: `ApiThrottlerGuard` بعد از `AuthGuard` اجرا می‌شود تا `request.user` آماده باشد؛ tracker برای درخواست احراز هویت‌شده `user:<id>` و برای routeهای عمومی `ip:<ip>` است. شمارنده‌ها با `RedisThrottlerStorage` روی کلاینت مشترک `RedisService` ذخیره می‌شوند و در قطعی Redis به‌صورت fail-open اجازهٔ عبور می‌دهند. `HealthController` با `@SkipThrottle()` خارج شده است.

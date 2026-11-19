@@ -6,6 +6,7 @@ import { ModelsTable } from "@/components/forecast/models-table";
 import { PriceCard } from "@/components/forecast/price-card";
 import { RiskCard } from "@/components/forecast/risk-card";
 import { SignalCard } from "@/components/forecast/signal-card";
+import { StrategyCard } from "@/components/forecast/strategy-card";
 import { WarningsList } from "@/components/forecast/warnings-list";
 import { ChartIcon } from "@/components/ui/icons";
 import { messages } from "@/lib/messages";
@@ -32,6 +33,7 @@ export function ForecastResultView({ result }: { result: ForecastResult }) {
   return (
     <div className="space-y-6">
       <div className="grid gap-4 lg:grid-cols-2">
+        {result.strategy ? <StrategyCard result={result} /> : null}
         <PriceCard result={result} />
         <SignalCard result={result} />
         <RiskCard result={result} />

@@ -34,6 +34,20 @@ describe('ResultContractValidator', () => {
     expect(result.ok).toBe(true);
   });
 
+  it('accepts a strategy forecast result with chart overlays', () => {
+    const result = validator.validate({
+      schemaVersion: 'result.v1',
+      jobId: '00000000-0000-4000-8000-000000000001',
+      status: 'OK',
+      attempt: 0,
+      producedAt: '2026-11-12T12:00:10Z',
+      durationMs: 10,
+      result: readFixture('forecast-result.strategy.json'),
+    });
+
+    expect(result.ok).toBe(true);
+  });
+
   it('rejects an unknown schema version', () => {
     const result = validator.validate({
       ...readFixture('result-envelope.running.json'),

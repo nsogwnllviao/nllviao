@@ -65,6 +65,33 @@ beforeEach(() => {
       return Promise.resolve(usage);
     }
 
+    if (path === "/strategies") {
+      return Promise.resolve({
+        strategies: [
+          {
+            id: "technicalview_no_ai",
+            name: "Technical View (No AI)",
+            family: "technicalview",
+            description: "Rule-based technical view.",
+            timeframes: ["1h", "4h", "1d"],
+            defaultTimeframe: "4h",
+            chartProfile: "full",
+            useMl: false,
+          },
+          {
+            id: "scalp_vwap_pullback",
+            name: "Scalp — VWAP Pullback",
+            family: "scalp",
+            description: "Strict session-VWAP pullback.",
+            timeframes: ["5m", "15m"],
+            defaultTimeframe: "5m",
+            chartProfile: "full",
+            useMl: false,
+          },
+        ],
+      });
+    }
+
     if (path === "/forecast") {
       return Promise.resolve(created);
     }
@@ -421,5 +448,51 @@ describe("ForecastForm", () => {
     expect(usageRequests).toBe(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(forecastCalls()).toHaveLength(0);
+  });
+
+  it("submits a catalog strategy with its default timeframe", async () => {
+    const user = await renderLoadedForm();
+
+    await user.click(
+      screen.getByRole("button", { name: messages.forecastModeStrategy }),
+    );
+
+    await screen.findByLabelText(messages.forecastStrategySelect);
+    expect(screen.getByLabelText(messages.forecastTimeframe)).toHaveValue(
+      "4h",
+    );
+
+    await user.selectOptions(
+      screen.getByLabelText(messages.forecastStrategySelect),
+      "scalp_vwap_pullback",
+    );
+    expect(screen.getByLabelText(messages.forecastTimeframe)).toHaveValue(
+      "5m",
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: messages.forecastSubmit }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.push).toHaveBeenCalledWith("/forecast/job-1");
+    });
+
+    const calls = forecastCalls();
+    expect(calls).toHaveLength(1);
+
+    const payload = JSON.parse(String(calls[0][1].body)) as Record<
+      string,
+      unknown
+    >;
+
+    expect(payload).toMatchObject({
+      market: "crypto",
+      symbol: "BTCUSDT",
+      timeframe: "5m",
+      strategy: "scalp_vwap_pullback",
+    });
+    expect(payload.analysis).toEqual(["technical", "indicator"]);
+    expect(payload.method).toEqual(["ml"]);
   });
 });

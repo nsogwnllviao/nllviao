@@ -16,3 +16,11 @@ export interface SessionResult {
   accessToken: string;
   refreshToken: string;
 }
+
+export interface SessionSummary {
+  id: string;
+  userAgent: string | null;
+  createdAt: Date;
+  lastUsedAt: Date;
+  current: boolean;
+}

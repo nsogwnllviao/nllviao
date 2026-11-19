@@ -6,10 +6,6 @@ from pathlib import Path
 from typing import Any
 import numpy as np
 import pandas as pd
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
 from .lifecycle import annotate_lifecycle
 from .manual_signal import classify_manual_signal, ACTIONABLE
 from .models import TradeSignal, RunMeta
@@ -103,6 +99,11 @@ def render_chart(df, signal, meta, levels=None, vwap=None, title_extra=""):
       - Historical and preparation signals never receive active trade projections.
     Index mapping: plot_df is last chart_n rows; global idx → local x = idx - offset.
     """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
     ensure_dir(Path(meta.chart_path).parent)
     path = Path(meta.chart_path)
     chart_n = min(meta.chart_candles, len(df))
@@ -460,7 +461,7 @@ def render_chart(df, signal, meta, levels=None, vwap=None, title_extra=""):
     return path
 
 
-def build_output_bundle(df, signal, symbol, timeframe, strategy_name, strategy_version, analysis_candles, chart_candles, data_source, output_dir, levels=None, vwap=None, extra_json=None, write_chart=True, write_csv=True):
+def build_output_bundle(df, signal, symbol, timeframe, strategy_name, strategy_version, analysis_candles, chart_candles, data_source, output_dir, levels=None, vwap=None, extra_json=None, write_chart=True, write_csv=True, write_json=True):
     if str(signal.status.value if hasattr(signal.status, "value") else signal.status) == "PENDING_ENTRY" and signal.entry_index is None:
         # A detector may keep a provisional confirmation close for internal
         # risk math; it must not leak as an executable entry to the user.
@@ -473,7 +474,9 @@ def build_output_bundle(df, signal, symbol, timeframe, strategy_name, strategy_v
         "is_active_opportunity": bool(manual_signal["is_actionable"]),
         "presentation_mode": manual_signal["classification"].lower(),
     }
-    out_dir = ensure_dir(Path(output_dir))
+    out_dir = Path(output_dir)
+    if write_json or write_csv or write_chart:
+        ensure_dir(out_dir)
     run_id = make_run_id(symbol, timeframe, strategy_name)
     ts = datetime.now(timezone.utc).isoformat()
     chart_n = min(chart_candles, len(df))
@@ -503,7 +506,7 @@ def build_output_bundle(df, signal, symbol, timeframe, strategy_name, strategy_v
         "closed_candles_used": closed_candles_used,
         "note": "The current candle is still forming; its OHLCV values and derived signal can change until close." if open_candle_included else "No current forming candle was included.",
     }
-    json_path = save_json(meta, signal, output_extra)
+    json_path = save_json(meta, signal, output_extra) if write_json else None
     csv_path = None
     chart_path = None
     if write_csv:
@@ -515,7 +518,7 @@ def build_output_bundle(df, signal, symbol, timeframe, strategy_name, strategy_v
     return {
         "run_id": run_id,
         "run_dir": str(out_dir),
-        "json_path": str(json_path),
+        "json_path": str(json_path) if json_path else "",
         "csv_path": str(csv_path) if csv_path else "",
         "chart_path": str(chart_path) if chart_path else "",
         "signal": signal.to_dict(),

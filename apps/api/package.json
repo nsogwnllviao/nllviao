@@ -32,6 +32,10 @@
     "test:e2e:auth": "jest --config ./test/jest-auth-e2e.json --runInBand",
     "pretypecheck": "npm run prisma:generate",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "admin:grant": "ts-node --transpile-only scripts/grant-admin.ts grant",
+    "admin:revoke": "ts-node --transpile-only scripts/grant-admin.ts revoke",
+    "admin:list": "ts-node --transpile-only scripts/grant-admin.ts list",
+    "seed:e2e-admin": "ts-node --transpile-only scripts/seed-e2e-admin.ts",
     "dlq:requeue": "ts-node --transpile-only scripts/requeue-dlq.ts"
   },
   "dependencies": {
@@ -53,6 +57,7 @@
     "cookie-parser": "^1.4.7",
     "helmet": "^8.3.0",
     "ioredis": "^5.11.1",
+    "nodemailer": "^6.10.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -71,6 +76,7 @@
     "@types/express": "^5.0.6",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.19.1",
+    "@types/nodemailer": "^6.4.24",
     "@types/supertest": "^6.0.3",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",

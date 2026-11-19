@@ -11,6 +11,7 @@ export interface ChartCandlePoint {
   high: number;
   low: number;
   close: number;
+  volume: number;
 }
 
 export interface ChartLinePoint {
@@ -24,6 +25,11 @@ export interface PriceChartData {
   ema26: ChartLinePoint[];
   bbUpper: ChartLinePoint[];
   bbLower: ChartLinePoint[];
+  rsi14: ChartLinePoint[];
+  macd: ChartLinePoint[];
+  macdSignal: ChartLinePoint[];
+  macdHistogram: ChartLinePoint[];
+  vwap: ChartLinePoint[];
 }
 
 function isValidTime(value: number): boolean {
@@ -43,7 +49,9 @@ function isValidCandle(candle: ForecastCandle): boolean {
     isValidNumber(candle.close) &&
     isValidNumber(candle.volume) &&
     candle.volume >= 0 &&
-    candle.high >= candle.low
+    candle.high >= candle.low &&
+    candle.high >= Math.max(candle.open, candle.close) &&
+    candle.low <= Math.min(candle.open, candle.close)
   );
 }
 
@@ -61,6 +69,7 @@ export function mapCandles(candles: ForecastCandle[]): ChartCandlePoint[] {
       high: candle.high,
       low: candle.low,
       close: candle.close,
+      volume: candle.volume,
     });
   }
 
@@ -93,5 +102,10 @@ export function mapPriceChartData(series: ForecastSeries): PriceChartData {
     ema26: mapIndicator(series.indicators.ema26),
     bbUpper: mapIndicator(series.indicators.bbUpper),
     bbLower: mapIndicator(series.indicators.bbLower),
+    rsi14: mapIndicator(series.indicators.rsi14 ?? []),
+    macd: mapIndicator(series.indicators.macd ?? []),
+    macdSignal: mapIndicator(series.indicators.macdSignal ?? []),
+    macdHistogram: mapIndicator(series.indicators.macdHistogram ?? []),
+    vwap: mapIndicator(series.indicators.vwap ?? []),
   };
 }

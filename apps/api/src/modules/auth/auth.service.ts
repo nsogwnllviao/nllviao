@@ -1,19 +1,38 @@
+import { randomUUID } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { Prisma } from '@prisma/client';
+import { AuthTokenPurpose, Prisma } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
+import {
+  emailChangeEmail,
+  emailChangedEmail,
+  passwordChangedEmail,
+  passwordResetEmail,
+  verificationEmail,
+} from '../mail/templates';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { UsersService } from '../users/users.service';
 import { PublicUser } from '../users/users.types';
 import { ACCESS_TOKEN_TYPE } from './auth.constants';
-import { AccessTokenPayload, SessionResult } from './auth.types';
+import {
+  AccessTokenPayload,
+  SessionResult,
+  SessionSummary,
+} from './auth.types';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { AuthTokenService } from './services/auth-token.service';
 import { PasswordHasher } from './services/password-hasher.service';
 import { generateRefreshToken, hashRefreshToken } from './utils/refresh-token';
 
@@ -40,9 +59,26 @@ function invalidRefreshToken(): UnauthorizedException {
   });
 }
 
+function accountDisabled(): ForbiddenException {
+  return new ForbiddenException({
+    code: 'ACCOUNT_DISABLED',
+    message: 'account is disabled',
+  });
+}
+
+function emailTaken(): ConflictException {
+  return new ConflictException({
+    code: 'EMAIL_TAKEN',
+    message: 'email is already registered',
+  });
+}
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly refreshTokenTtlDays: number;
+  private readonly webPublicUrl: string;
+  private readonly requireVerifiedEmail: boolean;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -50,14 +86,20 @@ export class AuthService {
     private readonly subscriptionsService: SubscriptionsService,
     private readonly passwordHasher: PasswordHasher,
     private readonly jwtService: JwtService,
+    private readonly mailService: MailService,
+    private readonly authTokenService: AuthTokenService,
     config: ConfigService,
   ) {
     this.refreshTokenTtlDays = config.getOrThrow<number>(
       'REFRESH_TOKEN_TTL_DAYS',
     );
+    this.webPublicUrl = config.getOrThrow<string>('WEB_PUBLIC_URL');
+    this.requireVerifiedEmail = config.getOrThrow<boolean>(
+      'REQUIRE_VERIFIED_EMAIL',
+    );
   }
 
-  async register(dto: RegisterDto): Promise<SessionResult> {
+  async register(dto: RegisterDto, userAgent?: string): Promise<SessionResult> {
     const email = dto.email.trim().toLowerCase();
     const passwordHash = await this.passwordHasher.hash(dto.password);
 
@@ -73,7 +115,21 @@ export class AuthService {
         return created;
       });
 
-      return await this.issueSession(user);
+      const session = await this.issueSession(user, userAgent);
+
+      // Verification is deliberately non-blocking. A mail failure must never
+      // roll back a successfully created account.
+      if (this.mailService.configured) {
+        await this.sendVerificationEmail(user).catch((error: unknown) => {
+          this.logger.warn(
+            `verification_mail_failed userId=${user.id} errorName=${
+              error instanceof Error ? error.name : 'UnknownError'
+            }`,
+          );
+        });
+      }
+
+      return session;
     } catch (error) {
       if (isUniqueConstraintError(error)) {
         throw new ConflictException({
@@ -86,7 +142,7 @@ export class AuthService {
     }
   }
 
-  async login(dto: LoginDto): Promise<SessionResult> {
+  async login(dto: LoginDto, userAgent?: string): Promise<SessionResult> {
     const email = dto.email.trim().toLowerCase();
     const user = await this.usersService.findAuthByEmail(email);
 
@@ -103,10 +159,22 @@ export class AuthService {
       throw invalidCredentials();
     }
 
-    return this.issueSession(this.usersService.toPublicUser(user));
+    if (user.disabledAt !== null) {
+      throw accountDisabled();
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    return this.issueSession(this.usersService.toPublicUser(user), userAgent);
   }
 
-  async refresh(rawToken: string | undefined): Promise<SessionResult> {
+  async refresh(
+    rawToken: string | undefined,
+    userAgent?: string,
+  ): Promise<SessionResult> {
     if (!rawToken) {
       throw invalidRefreshToken();
     }
@@ -129,6 +197,10 @@ export class AuthService {
         throw invalidRefreshToken();
       }
 
+      if (stored.user.disabledAt !== null) {
+        throw accountDisabled();
+      }
+
       const revoked = await transaction.refreshToken.updateMany({
         where: {
           id: stored.id,
@@ -147,6 +219,8 @@ export class AuthService {
       await transaction.refreshToken.create({
         data: {
           userId: stored.userId,
+          sessionId: stored.sessionId,
+          userAgent: userAgent ?? stored.userAgent,
           tokenHash: hashRefreshToken(nextRefreshToken),
           expiresAt: this.refreshExpiry(now),
         },
@@ -177,9 +251,432 @@ export class AuthService {
     });
   }
 
-  private async issueSession(user: PublicUser): Promise<SessionResult> {
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+    currentRawToken?: string,
+  ): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user || user.disabledAt !== null) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'authentication required',
+      });
+    }
+
+    const matches = await this.passwordHasher.verify(
+      user.passwordHash,
+      currentPassword,
+    );
+
+    if (!matches) {
+      throw invalidCredentials();
+    }
+
+    const samePassword = await this.passwordHasher.verify(
+      user.passwordHash,
+      newPassword,
+    );
+
+    if (samePassword) {
+      throw new BadRequestException({
+        code: 'PASSWORD_UNCHANGED',
+        message: 'new password must be different',
+      });
+    }
+
+    const passwordHash = await this.passwordHasher.hash(newPassword);
+    const now = new Date();
+    const currentTokenHash = currentRawToken
+      ? hashRefreshToken(currentRawToken)
+      : null;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash },
+      });
+
+      await tx.refreshToken.updateMany({
+        where: {
+          userId: user.id,
+          revokedAt: null,
+          ...(currentTokenHash ? { tokenHash: { not: currentTokenHash } } : {}),
+        },
+        data: { revokedAt: now },
+      });
+    });
+
+    await this.mailService
+      .send(passwordChangedEmail(user.email))
+      .catch(() => undefined);
+  }
+
+  async requestPasswordReset(emailInput: string): Promise<void> {
+    const email = emailInput.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+
+    // Never reveal whether the account exists.
+    if (!user || user.disabledAt !== null) {
+      return;
+    }
+
+    try {
+      const token = await this.authTokenService.issue(
+        user.id,
+        AuthTokenPurpose.PASSWORD_RESET,
+      );
+      await this.mailService.send(
+        passwordResetEmail(this.webPublicUrl, user.email, token),
+      );
+    } catch (error) {
+      // The endpoint still returns 202 to prevent enumeration.
+      this.logger.warn(
+        `password_reset_mail_failed userId=${user.id} errorName=${
+          error instanceof Error ? error.name : 'UnknownError'
+        }`,
+      );
+    }
+  }
+
+  async resetPassword(rawToken: string, newPassword: string): Promise<void> {
+    const user = await this.prisma.$transaction(async (tx) => {
+      const token = await this.authTokenService.consume(
+        tx,
+        rawToken,
+        AuthTokenPurpose.PASSWORD_RESET,
+      );
+      const passwordHash = await this.passwordHasher.hash(newPassword);
+      const target = await tx.user.findUnique({
+        where: { id: token.userId },
+        select: { id: true, email: true, disabledAt: true },
+      });
+
+      if (!target) {
+        throw new BadRequestException({
+          code: 'INVALID_TOKEN',
+          message: 'token is invalid or expired',
+        });
+      }
+
+      if (target.disabledAt !== null) {
+        throw accountDisabled();
+      }
+
+      await tx.user.update({
+        where: { id: target.id },
+        data: { passwordHash },
+      });
+
+      await tx.refreshToken.updateMany({
+        where: { userId: target.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+
+      return target;
+    });
+
+    await this.mailService
+      .send(passwordChangedEmail(user.email))
+      .catch(() => undefined);
+  }
+
+  async requestEmailVerification(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        displayName: true,
+        emailVerifiedAt: true,
+        disabledAt: true,
+      },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'authentication required',
+      });
+    }
+
+    if (user.disabledAt !== null) {
+      throw accountDisabled();
+    }
+
+    if (user.emailVerifiedAt !== null) {
+      return;
+    }
+
+    if (!this.mailService.configured) {
+      throw new ServiceUnavailableException({
+        code: 'EMAIL_NOT_CONFIGURED',
+        message: 'email delivery is not configured',
+      });
+    }
+
+    await this.sendVerificationEmail(user);
+  }
+
+  async verifyEmail(rawToken: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const token = await this.authTokenService.consume(
+        tx,
+        rawToken,
+        AuthTokenPurpose.EMAIL_VERIFICATION,
+      );
+
+      await tx.user.updateMany({
+        where: { id: token.userId, emailVerifiedAt: null },
+        data: { emailVerifiedAt: new Date() },
+      });
+    });
+  }
+
+  async requestEmailChange(
+    userId: string,
+    currentPassword: string,
+    newEmailInput: string,
+  ): Promise<void> {
+    const newEmail = newEmailInput.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+
+    if (!user || user.disabledAt !== null) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'authentication required',
+      });
+    }
+
+    const matches = await this.passwordHasher.verify(
+      user.passwordHash,
+      currentPassword,
+    );
+
+    if (!matches) {
+      throw invalidCredentials();
+    }
+
+    if (newEmail === user.email) {
+      throw new BadRequestException({
+        code: 'EMAIL_UNCHANGED',
+        message: 'new email must be different',
+      });
+    }
+
+    const existing = await this.prisma.user.findUnique({
+      where: { email: newEmail },
+      select: { id: true },
+    });
+
+    if (existing) {
+      throw emailTaken();
+    }
+
+    const token = await this.authTokenService.issue(
+      user.id,
+      AuthTokenPurpose.EMAIL_CHANGE,
+      { newEmail },
+    );
+
+    await this.mailService.send(
+      emailChangeEmail(this.webPublicUrl, newEmail, token),
+    );
+  }
+
+  async confirmEmailChange(rawToken: string): Promise<void> {
+    let result: { oldEmail: string; newEmail: string };
+
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const token = await this.authTokenService.consume(
+          tx,
+          rawToken,
+          AuthTokenPurpose.EMAIL_CHANGE,
+        );
+
+        if (!token.newEmail) {
+          throw new BadRequestException({
+            code: 'INVALID_TOKEN',
+            message: 'token is invalid or expired',
+          });
+        }
+
+        const user = await tx.user.findUnique({
+          where: { id: token.userId },
+          select: { id: true, email: true, disabledAt: true },
+        });
+
+        if (!user) {
+          throw new BadRequestException({
+            code: 'INVALID_TOKEN',
+            message: 'token is invalid or expired',
+          });
+        }
+
+        if (user.disabledAt !== null) {
+          throw accountDisabled();
+        }
+
+        const existing = await tx.user.findUnique({
+          where: { email: token.newEmail },
+          select: { id: true },
+        });
+
+        if (existing && existing.id !== user.id) {
+          throw emailTaken();
+        }
+
+        await tx.user.update({
+          where: { id: user.id },
+          data: {
+            email: token.newEmail,
+            emailVerifiedAt: new Date(),
+          },
+        });
+
+        await tx.refreshToken.updateMany({
+          where: { userId: user.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+
+        return { oldEmail: user.email, newEmail: token.newEmail };
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        throw emailTaken();
+      }
+
+      throw error;
+    }
+
+    await this.mailService
+      .send(
+        emailChangedEmail(result.oldEmail, result.oldEmail, result.newEmail),
+      )
+      .catch(() => undefined);
+  }
+
+  async listSessions(
+    userId: string,
+    currentRawToken?: string,
+  ): Promise<SessionSummary[]> {
+    const now = new Date();
+    const tokens = await this.prisma.refreshToken.findMany({
+      where: {
+        userId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        tokenHash: true,
+        sessionId: true,
+        userAgent: true,
+        createdAt: true,
+      },
+    });
+
+    const currentHash = currentRawToken
+      ? hashRefreshToken(currentRawToken)
+      : null;
+    const groups = new Map<string, SessionSummary>();
+
+    for (const token of tokens) {
+      const existing = groups.get(token.sessionId);
+
+      if (!existing) {
+        groups.set(token.sessionId, {
+          id: token.sessionId,
+          userAgent: token.userAgent,
+          createdAt: token.createdAt,
+          lastUsedAt: token.createdAt,
+          current: currentHash !== null && token.tokenHash === currentHash,
+        });
+        continue;
+      }
+
+      if (token.createdAt.getTime() < existing.createdAt.getTime()) {
+        existing.createdAt = token.createdAt;
+      }
+
+      if (token.createdAt.getTime() > existing.lastUsedAt.getTime()) {
+        existing.lastUsedAt = token.createdAt;
+        existing.userAgent = token.userAgent ?? existing.userAgent;
+      }
+
+      if (currentHash !== null && token.tokenHash === currentHash) {
+        existing.current = true;
+      }
+    }
+
+    return [...groups.values()].sort(
+      (left, right) => right.lastUsedAt.getTime() - left.lastUsedAt.getTime(),
+    );
+  }
+
+  async revokeSession(userId: string, sessionId: string): Promise<void> {
+    const result = await this.prisma.refreshToken.updateMany({
+      where: { userId, sessionId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'session not found',
+      });
+    }
+  }
+
+  async revokeAllSessions(userId: string): Promise<void> {
+    await this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  requiresVerifiedEmail(): boolean {
+    return this.requireVerifiedEmail;
+  }
+
+  canDeliverEmail(): boolean {
+    return this.mailService.configured;
+  }
+
+  private async sendVerificationEmail(user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+  }): Promise<void> {
+    if (!this.mailService.configured) {
+      return;
+    }
+
+    const token = await this.authTokenService.issue(
+      user.id,
+      AuthTokenPurpose.EMAIL_VERIFICATION,
+    );
+
+    await this.mailService.send(
+      verificationEmail(this.webPublicUrl, user.email, token),
+    );
+  }
+
+  private async issueSession(
+    user: PublicUser,
+    userAgent?: string,
+  ): Promise<SessionResult> {
     const accessToken = await this.signAccessToken(user);
-    const refreshToken = await this.createRefreshToken(user.id);
+    const refreshToken = await this.createRefreshToken(
+      user.id,
+      undefined,
+      userAgent,
+    );
 
     return { user, accessToken, refreshToken };
   }
@@ -194,12 +691,18 @@ export class AuthService {
     return this.jwtService.signAsync(payload);
   }
 
-  private async createRefreshToken(userId: string): Promise<string> {
+  private async createRefreshToken(
+    userId: string,
+    sessionId: string | undefined,
+    userAgent?: string,
+  ): Promise<string> {
     const rawToken = generateRefreshToken();
 
     await this.prisma.refreshToken.create({
       data: {
         userId,
+        sessionId: sessionId ?? randomUUID(),
+        userAgent: userAgent?.slice(0, 255) ?? null,
         tokenHash: hashRefreshToken(rawToken),
         expiresAt: this.refreshExpiry(new Date()),
       },

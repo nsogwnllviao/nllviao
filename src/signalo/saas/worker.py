@@ -20,6 +20,9 @@ from signalo.forecast_core import (
     compute_forecast,
     load_candles,
 )
+from signalo.core.strategy_catalog import get_strategy
+from signalo.strategy_core import run_strategy
+from signalo.strategy_result_builder import build_strategy_result
 from signalo.saas.contracts import (
     ContractError,
     DlqEntry,
@@ -84,6 +87,16 @@ def _classify_error(exc: BaseException) -> tuple[str, str, bool]:
                 "insufficient or invalid input data for forecast",
                 False,
             )
+        if "UNKNOWN_STRATEGY" in text or "INVALID_STRATEGY" in text:
+            return ("INVALID_STRATEGY", "unknown or disabled strategy", False)
+        if "STRATEGY_TIMEFRAME_UNSUPPORTED" in text:
+            return (
+                "STRATEGY_TIMEFRAME_UNSUPPORTED",
+                "strategy does not support the requested timeframe",
+                False,
+            )
+        if "RESULT_TOO_LARGE" in text:
+            return ("RESULT_TOO_LARGE", "strategy result exceeds the maximum allowed size", False)
         return ("COMPUTE_ERROR", "forecast computation failed", True)
     return ("COMPUTE_ERROR", "forecast computation failed", True)
 
@@ -323,21 +336,63 @@ class Worker:
                 else None
             )
             df, data_source = load_candles(params, fixture_csv=fixture_csv)
-            legacy = compute_forecast(
-                df,
-                params,
-                data_source=data_source,
-                run_id=job.jobId,
-            )
             duration_ms = _elapsed_ms(started)
-            result = build_forecast_result(
-                legacy,
-                df,
-                request,
-                duration_ms=duration_ms,
-                series_limit=self.settings.result_series_limit,
-                max_bytes=self.settings.max_result_bytes,
-            )
+            if request.strategy:
+                strategy = get_strategy(request.strategy)
+                if request.timeframe.value not in strategy["timeframes"]:
+                    raise ValueError("STRATEGY_TIMEFRAME_UNSUPPORTED")
+                htf_df = None
+                if strategy["family"] == "alirezastrategy" and fixture_csv is None:
+                    try:
+                        htf_name = (
+                            "12h" if request.timeframe.value == "4h"
+                            else "1d" if request.timeframe.value == "12h"
+                            else "1w"
+                        )
+                        htf_params = ForecastParams(
+                            market=request.market.value,
+                            symbol=request.symbol,
+                            timeframe=htf_name,
+                            candles=min(1000, max(300, request.candles // 2)),
+                            session=request.session.value,
+                            news_mode="off",
+                        )
+                        htf_df, _ = load_candles(htf_params)
+                    except Exception:
+                        # The pure Alireza engine can resample from LTF candles.
+                        htf_df = None
+                run = run_strategy(
+                    request.strategy,
+                    df,
+                    timeframe=request.timeframe.value,
+                    market=request.market.value,
+                    symbol=request.symbol,
+                    data_source=data_source,
+                    htf_df=htf_df,
+                    news_mode=self.settings.news_mode,
+                )
+                result = build_strategy_result(
+                    run,
+                    request,
+                    duration_ms=duration_ms,
+                    series_limit=self.settings.result_series_limit,
+                    max_bytes=self.settings.max_result_bytes,
+                )
+            else:
+                legacy = compute_forecast(
+                    df,
+                    params,
+                    data_source=data_source,
+                    run_id=job.jobId,
+                )
+                result = build_forecast_result(
+                    legacy,
+                    df,
+                    request,
+                    duration_ms=duration_ms,
+                    series_limit=self.settings.result_series_limit,
+                    max_bytes=self.settings.max_result_bytes,
+                )
             envelope = ResultEnvelope(
                 schemaVersion="result.v1",
                 jobId=job.jobId,

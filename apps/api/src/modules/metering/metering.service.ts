@@ -1,11 +1,14 @@
 import {
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { JobStatus, Plan, Prisma } from '@prisma/client';
+import { JobStatus, Plan, Prisma, SubscriptionStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import type { SubscriptionWithPlan } from '../subscriptions/subscriptions.types';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { QuotaContext, QuotaRequest, UsageSummary } from './metering.types';
 
@@ -66,14 +69,23 @@ export class MeteringService {
     userId: string,
     request: QuotaRequest,
   ): Promise<QuotaContext> {
-    const locked = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM "users" WHERE id = ${userId}::uuid FOR UPDATE
+    const locked = await tx.$queryRaw<
+      Array<{ id: string; disabled_at: Date | null }>
+    >`
+      SELECT id, disabled_at FROM "users" WHERE id = ${userId}::uuid FOR UPDATE
     `;
 
     if (locked.length === 0) {
       throw new UnauthorizedException({
         code: 'UNAUTHORIZED',
         message: 'authentication required',
+      });
+    }
+
+    if (locked[0]?.disabled_at) {
+      throw new ForbiddenException({
+        code: 'ACCOUNT_DISABLED',
+        message: 'account is disabled',
       });
     }
 
@@ -176,9 +188,56 @@ export class MeteringService {
   }
 
   async getUsage(userId: string): Promise<UsageSummary> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { disabledAt: true },
+    });
+
+    if (!user || user.disabledAt !== null) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'authentication required',
+      });
+    }
+
     const subscription =
       await this.subscriptionsService.ensureActiveSubscription(userId);
 
+    return this.computeUsageForSubscription(userId, subscription);
+  }
+
+  /**
+   * Admin variant. Read-only: it must never create a free subscription as a
+   * side effect of inspecting a disabled or deleted account.
+   */
+  async getUsageForAdmin(userId: string): Promise<UsageSummary> {
+    const active = await this.prisma.subscription.findFirst({
+      where: { userId, status: SubscriptionStatus.ACTIVE },
+      include: { plan: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    const subscription =
+      active ??
+      (await this.prisma.subscription.findFirst({
+        where: { userId },
+        include: { plan: true },
+        orderBy: { createdAt: 'desc' },
+      }));
+
+    if (!subscription) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'subscription not found',
+      });
+    }
+
+    return this.computeUsageForSubscription(userId, subscription);
+  }
+
+  private async computeUsageForSubscription(
+    userId: string,
+    subscription: SubscriptionWithPlan,
+  ): Promise<UsageSummary> {
     const now = new Date();
     const dayStart = startOfUtcDay(now);
 

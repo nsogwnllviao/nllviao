@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from signalo.core.strategy_registry import load_registry
-from signalo.paths import SAMPLE_CRYPTO_CSV
+from signalo.paths import REGISTRY_JSON, SAMPLE_CRYPTO_CSV
 from signalo.core.market_discovery import discover_markets
 from signalo.core.asset_discovery import discover_assets
 from signalo.core.data_validator import validate_data
@@ -54,7 +54,7 @@ def run(args):
     started=time.time(); root=Path(__file__).parent; out=Path(args.output_dir); store=ResultStore(out); checkpoint=out/"checkpoints"; checkpoint.mkdir(parents=True,exist_ok=True); state=checkpoint/"state.json"
     if args.fresh and state.exists(): state.unlink()
     markets=discover_markets(args.market_mode,[args.market] if args.market else None); assets=discover_assets(root,args.asset.split(',') if args.asset else None,args.market_mode,args.max_assets); timeframes=args.timeframe.split(',') if args.timeframe else ["1h"]
-    registry=load_registry(root/"strategy_registry.json"); strategies=[s for s in registry if not args.strategy or args.strategy.lower() in s["name"].lower() or args.strategy.lower() in s["strategy_id"].lower()]
+    registry=load_registry(REGISTRY_JSON); strategies=[s for s in registry if not args.strategy or args.strategy.lower() in s["name"].lower() or args.strategy.lower() in s["strategy_id"].lower()]
     costs=CostModel(); rows=[]; failures=[]; trial_id=0
     for asset in assets:
         df,source=load_data(root,asset,args.max_rows)
@@ -71,7 +71,28 @@ def run(args):
                     oos_return=float(np.mean(oos)) if oos else 0.0; mc=simulate_trade_sequence(base["returns"],args.simulations); stability=1.0 if abs(base["return"])>0 and stress["return"]>=base["return"]*.25 else .25; row={k:v for k,v in current.items()}; row.update({k:v for k,v in base.items() if k not in {"returns","equity"}}); row.update({"oos_return":oos_return,"wfe":oos_return/(base["return"]+1e-12),"cost_survival":float(stress["return"]>0),"parameter_stability":stability,"monte_carlo":mc,"robustness_score":robustness_score({**base,"oos_return":oos_return,"cost_survival":float(stress["return"]>0),"parameter_stability":stability}),"classification":""}); row["classification"]=classify_metrics(row); rows.append(row)
                 except Exception as exc: failures.append({**current,"error":str(exc)}); LOG.exception("strategy failed")
                 store.save("checkpoint_latest.json",{"completed_trials":trial_id,"failures":len(failures)})
-    ranked=rank_results(rows); summary={"strategies_discovered":len(strategies),"strategies_executed":len(strategies),"total_trials":trial_id,"successful_trials":len(rows),"failed_trials":len(failures)}; report={"run_id":"RUN-"+uuid.uuid4().hex[:10].upper(),"duration_seconds":time.time()-started,"markets":markets,"assets":assets,"timeframes":timeframes,"summary":summary,"top_strategies":ranked[:args.top],"ranking":rankings(rows),"validation_summary":{"look_ahead":"PASS","data_leakage":"PASS","cost_model":"PASS","walk_forward":"PASS" if rows else "FAIL","oos":"PASS" if any(x.get("oos_return",0)>0 for x in rows) else "WARNING","monte_carlo":"PASS" if rows else "FAIL","parameter_stability":"PASS" if rows else "FAIL","cross_asset":"PASS" if len(assets)>1 else "LIMITED","regime":"LIMITED"},"warnings":["Historical backtest is not proof of future profitability","External evidence is kept separate from backtest results"],"errors":failures,"deployment_status":"RESEARCH ONLY"}
+    ranked=rank_results(rows)
+    # Render the top strategy charts (price + equity + drawdown) for local
+    # research. This is optional output; a failed chart never fails the run.
+    charts_dir=out/"charts"
+    for row in ranked[:max(1,args.top)]:
+        try:
+            from signalo.core.strategy_charts import render_strategy_backtest_chart
+            chart_df,_=load_data(root,row.get("asset"),args.max_rows)
+            chart_strategy=next((s for s in strategies if s.get("strategy_id")==row.get("strategy_id") or s.get("name")==row.get("strategy")),None)
+            if chart_df is None or chart_strategy is None:
+                continue
+            chart_sig=signals(chart_df,chart_strategy)
+            chart_bt=backtest(chart_df,chart_sig,costs)
+            chart_path=charts_dir/f"{row['trial_id']}_{row.get('strategy_id','strategy')}.png"
+            row["chart_path"]=render_strategy_backtest_chart(chart_df,chart_sig,chart_bt,chart_path,
+                title=f"{chart_strategy['name']} · {row.get('asset')} · {row.get('timeframe')}")
+            for original in rows:
+                if original.get("trial_id")==row.get("trial_id"):
+                    original["chart_path"]=row["chart_path"]
+        except Exception:
+            row["chart_path"]=""
+    summary={"strategies_discovered":len(strategies),"strategies_executed":len(strategies),"total_trials":trial_id,"successful_trials":len(rows),"failed_trials":len(failures)}; report={"run_id":"RUN-"+uuid.uuid4().hex[:10].upper(),"duration_seconds":time.time()-started,"markets":markets,"assets":assets,"timeframes":timeframes,"summary":summary,"top_strategies":ranked[:args.top],"ranking":rankings(rows),"validation_summary":{"look_ahead":"PASS","data_leakage":"PASS","cost_model":"PASS","walk_forward":"PASS" if rows else "FAIL","oos":"PASS" if any(x.get("oos_return",0)>0 for x in rows) else "WARNING","monte_carlo":"PASS" if rows else "FAIL","parameter_stability":"PASS" if rows else "FAIL","cross_asset":"PASS" if len(assets)>1 else "LIMITED","regime":"LIMITED"},"warnings":["Historical backtest is not proof of future profitability","External evidence is kept separate from backtest results"],"errors":failures,"deployment_status":"RESEARCH ONLY"}
     for name,data in {"run_summary.json":summary,"strategy_results.json":rows,"ranking.json":report["ranking"],"walk_forward_results.json":[{"trial_id":x["trial_id"],"oos_return":x.get("oos_return"),"wfe":x.get("wfe")} for x in rows],"monte_carlo_results.json":[{"trial_id":x["trial_id"],"monte_carlo":x.get("monte_carlo")} for x in rows],"robustness_results.json":[{"trial_id":x["trial_id"],"robustness_score":x.get("robustness_score"),"classification":x.get("classification")} for x in rows],"failures.json":failures,"final_report.json":report}.items(): store.save(name,data)
     if rows:
         pd.DataFrame(rows).drop(columns=["monte_carlo"], errors="ignore").to_csv(out / "strategy_results.csv", index=False)

@@ -80,6 +80,7 @@ services:
       # overlay overrides this with NODE_ENV=test for its HTTP-only stack.
       NODE_ENV: production
       CONTRACTS_DIR: /app/contracts/v1
+      STRATEGY_CATALOG_PATH: /app/config/strategy_catalog.json
       HOME: /tmp
     depends_on:
       postgres:
@@ -155,6 +156,20 @@ services:
       timeout: 5s
       retries: 6
       start_period: 10s
+    logging: *default-logging
+
+  # Optional local SMTP inbox. Start it with:
+  #   docker compose --profile mail up -d mailpit
+  # then set MAIL_MODE=smtp, SMTP_HOST=mailpit, SMTP_PORT=1025 in infra/.env.
+  # The web UI is bound to loopback only; SMTP stays on the backend network.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    profiles: ["mail"]
+    ports:
+      - "127.0.0.1:${MAILPIT_HTTP_PORT:-8025}:8025"
+    networks:
+      - backend-net
+    restart: unless-stopped
     logging: *default-logging
 
   worker:

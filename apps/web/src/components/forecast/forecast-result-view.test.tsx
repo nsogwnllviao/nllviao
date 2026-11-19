@@ -4,6 +4,7 @@ import type { ForecastResult } from "@/lib/contracts";
 import { messages } from "@/lib/messages";
 import { ForecastResultView } from "./forecast-result-view";
 import resultFixture from "../../../../../contracts/v1/fixtures/forecast-result.valid.json";
+import strategyFixture from "../../../../../contracts/v1/fixtures/forecast-result.strategy.json";
 
 vi.mock("@/components/charts/price-chart", () => ({
   PriceChart: () => <div data-testid="price-chart" />,
@@ -112,6 +113,23 @@ describe("ForecastResultView", () => {
     expect(screen.getByText(messages.forecastChartEmpty)).toBeInTheDocument();
     expect(screen.queryByTestId("price-chart")).not.toBeInTheDocument();
     expect(screen.getAllByText(messages.notAvailable).length).toBeGreaterThan(0);
+  });
+
+  it("renders the strategy summary and entry orders", async () => {
+    const strategyResult = strategyFixture as ForecastResult;
+
+    render(<ForecastResultView result={strategyResult} />);
+
+    expect(
+      screen.getByRole("heading", {
+        name: strategyResult.strategy?.name ?? "",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(messages.forecastStrategyCardTitle)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: messages.forecastStrategyEntryOrders }),
+    ).toBeInTheDocument();
+    expect(await screen.findByTestId("price-chart")).toBeInTheDocument();
   });
 
   it("shows an unknown warning code as-is", () => {

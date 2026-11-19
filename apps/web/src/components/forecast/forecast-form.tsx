@@ -25,6 +25,8 @@ import type {
   ForecastMarket,
   ForecastMethod,
   ForecastTimeframe,
+  StrategiesResponse,
+  StrategySummary,
   UsageSummary,
 } from "@/lib/contracts";
 import { messages } from "@/lib/messages";
@@ -42,6 +44,7 @@ const TIMEFRAMES: ForecastTimeframe[] = [
   "30m",
   "1h",
   "4h",
+  "12h",
   "1d",
 ];
 
@@ -76,7 +79,10 @@ interface FieldErrors {
   analysis?: string;
   method?: string;
   candles?: string;
+  strategy?: string;
 }
+
+type ForecastMode = "forecast" | "strategy";
 
 function getPlanLabel(planId: string): string {
   if (planId === "free") {
@@ -141,6 +147,11 @@ export function ForecastForm() {
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [usageLoading, setUsageLoading] = useState(true);
   const [usageError, setUsageError] = useState<string | null>(null);
+  const [mode, setMode] = useState<ForecastMode>("forecast");
+  const [strategies, setStrategies] = useState<StrategySummary[]>([]);
+  const [strategiesLoading, setStrategiesLoading] = useState(true);
+  const [strategiesError, setStrategiesError] = useState<string | null>(null);
+  const [strategyId, setStrategyId] = useState("");
   const [market, setMarket] = useState<ForecastMarket>("crypto");
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState<ForecastTimeframe>("4h");
@@ -161,6 +172,8 @@ export function ForecastForm() {
   const timeframeErrorId = useId();
   const analysisErrorId = useId();
   const methodErrorId = useId();
+  const strategyIdValue = useId();
+  const strategyErrorId = useId();
 
   const fetchUsage = useCallback(async () => {
     usageController.current?.abort();
@@ -206,8 +219,48 @@ export function ForecastForm() {
     };
   }, [fetchUsage]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void (async () => {
+      try {
+        const response = await apiFetch<StrategiesResponse>("/strategies", {
+          signal: controller.signal,
+        });
+        const list = Array.isArray(response?.strategies)
+          ? response.strategies.filter(
+              (item) => typeof item?.id === "string" && item.id.length > 0,
+            )
+          : [];
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setStrategies(list);
+        setStrategyId((current) => current || list[0]?.id || "");
+      } catch {
+        if (!controller.signal.aborted) {
+          setStrategiesError(messages.forecastStrategyLoadError);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setStrategiesLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
   const maxCandles = usage?.maxCandles ?? 0;
   const planLabel = usage ? getPlanLabel(usage.planId) : "";
+  const selectedStrategy = strategies.find((item) => item.id === strategyId);
+  const strategyTimeframes = selectedStrategy?.timeframes ?? TIMEFRAMES;
+  const availableTimeframes =
+    mode === "strategy" ? strategyTimeframes : TIMEFRAMES;
 
   function clearError(field: keyof FieldErrors) {
     setErrors((current) => {
@@ -228,6 +281,33 @@ export function ForecastForm() {
   function handleTimeframeChange(event: ChangeEvent<HTMLSelectElement>) {
     setTimeframe(event.target.value as ForecastTimeframe);
     clearError("timeframe");
+  }
+
+  function handleModeChange(nextMode: ForecastMode) {
+    setMode(nextMode);
+    clearError("strategy");
+    clearError("timeframe");
+
+    if (nextMode === "strategy") {
+      const next = strategies.find((item) => item.id === strategyId) ?? strategies[0];
+      if (next) {
+        setStrategyId(next.id);
+        setTimeframe(next.defaultTimeframe);
+      }
+    }
+  }
+
+  function handleStrategyChange(event: ChangeEvent<HTMLSelectElement>) {
+    const nextId = event.target.value;
+    const next = strategies.find((item) => item.id === nextId);
+
+    setStrategyId(nextId);
+    clearError("strategy");
+
+    if (next) {
+      setTimeframe(next.defaultTimeframe);
+      clearError("timeframe");
+    }
   }
 
   function handleSymbolChange(event: ChangeEvent<HTMLInputElement>) {
@@ -274,16 +354,25 @@ export function ForecastForm() {
       nextErrors.market = messages.forecastOptionInvalid;
     }
 
-    if (!TIMEFRAMES.includes(timeframe)) {
-      nextErrors.timeframe = messages.forecastOptionInvalid;
+    if (!availableTimeframes.includes(timeframe)) {
+      nextErrors.timeframe =
+        mode === "strategy"
+          ? messages.forecastStrategyInvalidTimeframe
+          : messages.forecastOptionInvalid;
     }
 
-    if (analysis.length === 0) {
-      nextErrors.analysis = messages.forecastAnalysisRequired;
-    }
+    if (mode === "strategy") {
+      if (!selectedStrategy) {
+        nextErrors.strategy = messages.forecastStrategyRequired;
+      }
+    } else {
+      if (analysis.length === 0) {
+        nextErrors.analysis = messages.forecastAnalysisRequired;
+      }
 
-    if (method.length === 0) {
-      nextErrors.method = messages.forecastMethodRequired;
+      if (method.length === 0) {
+        nextErrors.method = messages.forecastMethodRequired;
+      }
     }
 
     const rawCandles = candles.trim();
@@ -329,9 +418,12 @@ export function ForecastForm() {
       market,
       symbol: symbol.trim(),
       timeframe,
-      analysis,
-      method,
+      analysis: analysis.length > 0 ? analysis : ["technical"],
+      method: method.length > 0 ? method : ["ml"],
       candles: Number(candles),
+      ...(mode === "strategy" && selectedStrategy
+        ? { strategy: selectedStrategy.id }
+        : {}),
     };
 
     try {
@@ -411,6 +503,77 @@ export function ForecastForm() {
         </p>
       ) : null}
 
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        {(
+          [
+            { value: "forecast", label: messages.forecastModeForecast },
+            { value: "strategy", label: messages.forecastModeStrategy },
+          ] as const
+        ).map((option) => {
+          const selected = mode === option.value;
+
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => {
+                handleModeChange(option.value);
+              }}
+              className={`rounded-xl border px-4 py-3 text-sm font-bold transition-colors ${
+                selected
+                  ? "border-ink bg-ink text-mint-200"
+                  : "border-line bg-white/60 text-ink-soft hover:border-line-strong"
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {mode === "strategy" ? (
+        <div className="space-y-2 rounded-2xl border border-line bg-canvas/40 p-4">
+          <label htmlFor={strategyIdValue} className="field-label">
+            {messages.forecastStrategySelect}
+          </label>
+          {strategiesLoading ? (
+            <p className="text-sm text-muted">{messages.forecastStrategyLoading}</p>
+          ) : strategiesError ? (
+            <p role="alert" className="text-sm font-medium text-red-700">
+              {strategiesError}
+            </p>
+          ) : (
+            <select
+              id={strategyIdValue}
+              name="strategy"
+              value={strategyId}
+              onChange={handleStrategyChange}
+              aria-invalid={errors.strategy ? true : undefined}
+              aria-describedby={errors.strategy ? strategyErrorId : undefined}
+              className={getSelectClasses(Boolean(errors.strategy))}
+            >
+              {strategies.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {selectedStrategy ? (
+            <div className="space-y-1 text-xs leading-6 text-muted">
+              <p>{selectedStrategy.description}</p>
+              <p>{messages.forecastStrategyTimeframeHint(strategyTimeframes.join(" · "))}</p>
+            </div>
+          ) : null}
+          {errors.strategy ? (
+            <p id={strategyErrorId} className="text-sm font-medium text-red-700">
+              {errors.strategy}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-3 border-b border-line pb-5">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-100 text-mint-800">
@@ -471,7 +634,7 @@ export function ForecastForm() {
               aria-describedby={errors.timeframe ? timeframeErrorId : undefined}
               className={getSelectClasses(Boolean(errors.timeframe))}
             >
-              {TIMEFRAMES.map((value) => (
+              {availableTimeframes.map((value) => (
                 <option key={value} value={value}>
                   {value}
                 </option>
@@ -502,6 +665,12 @@ export function ForecastForm() {
         />
       </div>
 
+      {mode === "strategy" ? (
+        <div className="rounded-2xl border border-line bg-canvas/40 p-4 text-sm leading-7 text-muted">
+          استراتژی انتخاب‌شده با قوانین خودش اجرا می‌شود؛ تحلیل‌ها و روش ML/DL در این حالت
+          اعمال نمی‌شوند و overlayهای چارت از خروجی همان استراتژی ساخته می‌شوند.
+        </div>
+      ) : (
       <div className="grid gap-8 border-t border-line pt-7 sm:grid-cols-2">
         <fieldset
           aria-describedby={errors.analysis ? analysisErrorId : undefined}
@@ -605,6 +774,7 @@ export function ForecastForm() {
           ) : null}
         </fieldset>
       </div>
+      )}
 
       <div className="grid items-end gap-5 border-t border-line pt-7 sm:grid-cols-[minmax(0,1fr)_auto]">
         <FormField

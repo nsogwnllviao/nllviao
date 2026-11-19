@@ -12,6 +12,8 @@ export interface PaymentSummary {
   refId: string | null;
   paidAt: Date | null;
   createdAt: Date;
+  planName: string;
+  subscriptionId: string | null;
   plan: PlanSummary;
 }
 

@@ -79,6 +79,39 @@ test.describe("forecast", () => {
     await expect(dailyUsage).toHaveAttribute("aria-valuenow", /^[1-9]\d*$/);
   });
 
+  test("runs a catalog strategy and renders its chart overlays", async ({
+    page,
+  }) => {
+    await registerUser(page);
+    await page.goto("/forecast/new");
+
+    await expect(page.getByLabel(messages.forecastSymbol)).toHaveValue(
+      "BTCUSDT",
+    );
+
+    await page
+      .getByRole("button", { name: messages.forecastModeStrategy })
+      .click();
+    await page
+      .getByLabel(messages.forecastStrategySelect)
+      .selectOption("technicalview_no_ai");
+
+    await page
+      .getByRole("button", { name: messages.forecastSubmit, exact: true })
+      .click();
+
+    await expect(page).toHaveURL(JOB_ID_PATTERN);
+    await expect(
+      page.getByText(messages.jobStatusDone, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Technical View (No AI)" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("img", { name: messages.forecastChartAriaLabel }),
+    ).toBeVisible();
+  });
+
   test("shows the not-found state for an unknown forecast id", async ({
     page,
   }) => {

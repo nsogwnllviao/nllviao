@@ -122,13 +122,16 @@ export class JobsService {
 
     return {
       jobs: jobs.map((job) => {
-        const { symbol, timeframe } = readJobRequestSummary(job.paramsJson);
+        const { symbol, timeframe, strategy } = readJobRequestSummary(
+          job.paramsJson,
+        );
 
         return {
           id: job.id,
           status: job.status,
           symbol,
           timeframe,
+          strategy,
           createdAt: job.createdAt,
           finishedAt: job.finishedAt,
           errorCode: job.errorCode,

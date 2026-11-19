@@ -27,6 +27,47 @@ enum PaymentStatus {
   PAID
   FAILED
   CANCELED
+  REFUNDED
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum AuthTokenPurpose {
+  EMAIL_VERIFICATION
+  EMAIL_CHANGE
+  PASSWORD_RESET
+}
+
+enum AdminAuditAction {
+  USER_ROLE_CHANGED
+  USER_DISABLED
+  USER_ENABLED
+  USER_PROFILE_UPDATED
+  USER_VERIFICATION_RESENT
+  USER_PASSWORD_RESET_SENT
+  USER_SESSIONS_REVOKED
+  USER_API_KEYS_REVOKED
+  USER_DELETION_CANCELED
+  SUBSCRIPTION_GRANTED
+  SUBSCRIPTION_EXTENDED
+  SUBSCRIPTION_CANCELED
+  PAYMENT_REFUNDED
+  PLAN_CREATED
+  PLAN_UPDATED
+  JOB_RETRIED
+  DLQ_REPLAYED
+}
+
+enum AdminAuditTarget {
+  USER
+  SUBSCRIPTION
+  PAYMENT
+  PLAN
+  JOB
+  QUEUE
 }
 
 model User {
@@ -36,13 +77,23 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  role                UserRole  @default(USER)
+  disabledAt          DateTime? @map("disabled_at") @db.Timestamptz(6)
+  displayName         String?   @map("display_name") @db.VarChar(80)
+  emailVerifiedAt     DateTime? @map("email_verified_at") @db.Timestamptz(6)
+  lastLoginAt         DateTime? @map("last_login_at") @db.Timestamptz(6)
+  deletionRequestedAt DateTime? @map("deletion_requested_at") @db.Timestamptz(6)
+
   refreshTokens RefreshToken[]
+  authTokens    AuthToken[]
   subscriptions Subscription[]
   jobs          Job[]
   usageLedger   UsageLedger[]
   apiKeys       ApiKey[]
   payments      Payment[]
 
+  @@index([role])
+  @@index([createdAt(sort: Desc)])
   @@map("users")
 }
 
@@ -65,6 +116,8 @@ model ApiKey {
 model RefreshToken {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @map("user_id") @db.Uuid
+  sessionId String    @default(uuid()) @map("session_id") @db.Uuid
+  userAgent String?   @map("user_agent") @db.VarChar(255)
   tokenHash String    @unique @map("token_hash") @db.VarChar(128)
   expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
   revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
@@ -73,7 +126,25 @@ model RefreshToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, sessionId])
   @@map("refresh_tokens")
+}
+
+model AuthToken {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  purpose   AuthTokenPurpose
+  tokenHash String           @unique @map("token_hash") @db.VarChar(64)
+  newEmail  String?          @map("new_email") @db.VarChar(320)
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("auth_tokens")
 }
 
 model Plan {
@@ -89,6 +160,7 @@ model Plan {
   currency          String   @default("IRT") @db.VarChar(3)
   isActive          Boolean  @default(true) @map("is_active")
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   subscriptions Subscription[]
   payments      Payment[]
@@ -100,17 +172,20 @@ model Subscription {
   id                 String             @id @default(uuid()) @db.Uuid
   userId             String             @map("user_id") @db.Uuid
   planId             String             @map("plan_id") @db.VarChar(32)
+  planName           String?            @map("plan_name") @db.VarChar(64)
   status             SubscriptionStatus
   currentPeriodStart DateTime           @map("current_period_start") @db.Timestamptz(6)
   currentPeriodEnd   DateTime           @map("current_period_end") @db.Timestamptz(6)
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan Plan @relation(fields: [planId], references: [id])
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     Plan      @relation(fields: [planId], references: [id])
+  payments Payment[]
 
   @@index([userId])
   @@index([status, currentPeriodEnd])
+  @@index([planId, status])
   @@map("subscriptions")
 }
 
@@ -170,23 +245,47 @@ model UsageLedger {
 }
 
 model Payment {
-  id          String        @id @default(uuid()) @db.Uuid
-  userId      String        @map("user_id") @db.Uuid
-  planId      String        @map("plan_id") @db.VarChar(32)
-  provider    String        @default("zarinpal") @db.VarChar(32)
-  authority   String?       @unique @db.VarChar(64)
-  refId       String?       @map("ref_id") @db.VarChar(64)
-  amountToman Int           @map("amount_toman")
-  currency    String        @default("IRT") @db.VarChar(3)
-  status      PaymentStatus @default(PENDING)
-  paidAt      DateTime?     @map("paid_at") @db.Timestamptz(6)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  planId         String        @map("plan_id") @db.VarChar(32)
+  planName       String?       @map("plan_name") @db.VarChar(64)
+  subscriptionId String?       @map("subscription_id") @db.Uuid
+  provider       String        @default("zarinpal") @db.VarChar(32)
+  authority      String?       @unique @db.VarChar(64)
+  refId          String?       @map("ref_id") @db.VarChar(64)
+  amountToman    Int           @map("amount_toman")
+  currency       String        @default("IRT") @db.VarChar(3)
+  status         PaymentStatus @default(PENDING)
+  paidAt         DateTime?     @map("paid_at") @db.Timestamptz(6)
+  refundedAt     DateTime?     @map("refunded_at") @db.Timestamptz(6)
+  refundReason   String?       @map("refund_reason") @db.VarChar(500)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan Plan @relation(fields: [planId], references: [id])
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan         Plan          @relation(fields: [planId], references: [id])
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([status, createdAt])
+  @@index([createdAt(sort: Desc)])
+  @@index([subscriptionId])
   @@map("payments")
+}
+
+model AdminAuditLog {
+  id          String           @id @default(uuid()) @db.Uuid
+  actorUserId String?          @map("actor_user_id") @db.Uuid
+  actorEmail  String           @map("actor_email") @db.VarChar(320)
+  action      AdminAuditAction
+  targetType  AdminAuditTarget @map("target_type")
+  targetId    String?          @map("target_id") @db.VarChar(64)
+  metadata    Json?            @db.JsonB
+  requestId   String?          @map("request_id") @db.VarChar(128)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@index([targetType, targetId, createdAt(sort: Desc)])
+  @@map("admin_audit_logs")
 }

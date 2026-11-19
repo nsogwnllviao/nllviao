@@ -51,6 +51,8 @@ class TechnicalViewRequest:
     capital: float = 0.0
     use_ml: bool = True
     save_chart: bool = True
+    save_report: bool | None = None
+    simple_chart: bool = False
 
 
 def _slug(text: str) -> str:
@@ -522,7 +524,8 @@ def _detect_context(df: pd.DataFrame, timeframe: str) -> dict[str, Any]:
 
 
 def _draw_chart(df: pd.DataFrame, chart_count: int, symbol: str, timeframe: str,
-                context: dict[str, Any], prediction: dict[str, Any], source: str, path: Path) -> None:
+                context: dict[str, Any], prediction: dict[str, Any], source: str, path: Path,
+                simple: bool = False) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -561,21 +564,22 @@ def _draw_chart(df: pd.DataFrame, chart_count: int, symbol: str, timeframe: str,
     for key in ("supports", "resistances"):
         all_y.extend(float(item["price"]) for item in chart_levels[key])
     channel_validation = context.get("channel_validation") or {}
-    ch = context.get("channel") if channel_validation.get("valid") else None
+    ch = context.get("channel") if channel_validation.get("valid") and not simple else None
     if ch:
         for xg in (start_global, len(df)-1, len(df)+future):
             center = ch["slope"] * (xg - ch["start_index"]) + ch["intercept"]
             all_y.extend((center - ch["spread"], center, center + ch["spread"]))
-    ob_ctx = context.get("order_block")
+    ob_ctx = context.get("order_block") if not simple else None
     if ob_ctx and float(ob_ctx["high"]) >= band_low and float(ob_ctx["low"]) <= band_high:
         all_y.extend((float(ob_ctx["low"]), float(ob_ctx["high"])))
     # Fibonacci is never drawn in TechnicalView, so it never influences the
     # price axis either.  Only LEGs whose two anchors are both inside the
     # viewport may extend the price axis; a LEG that starts before the window is
     # clipped instead of stretching the whole chart.
-    for item in context.get("legs") or []:
-        if int(item.get("start_index", -1)) >= start_global and int(item.get("end_index", -1)) <= len(df) - 1:
-            all_y.extend((float(item["leg_low"]), float(item["leg_high"])))
+    if not simple:
+        for item in context.get("legs") or []:
+            if int(item.get("start_index", -1)) >= start_global and int(item.get("end_index", -1)) <= len(df) - 1:
+                all_y.extend((float(item["leg_low"]), float(item["leg_high"])))
     all_y.append(pred_end)
     price_range = max(max(all_y) - min(all_y), abs(current) * 1e-5)
     pad = max(price_range * 0.09, abs(current) * 0.001)
@@ -594,20 +598,21 @@ def _draw_chart(df: pd.DataFrame, chart_count: int, symbol: str, timeframe: str,
 
     # Mark confirmed two-left/two-right swing pivots across the complete analysis data,
     # while showing markers only where their candles are actually in the viewport.
-    for idx in context["swing_highs"]:
-        if start_global <= idx < len(df):
-            local = idx - start_global
-            pivot_y = float(df.high.iloc[idx])
-            ax.scatter(local, pivot_y, marker="v", s=48, color="#fb923c", edgecolors="#111827", zorder=9)
-            ax.annotate("SH", (local, pivot_y), xytext=(0, 7), textcoords="offset points",
-                        ha="center", color="#fdba74", fontsize=7)
-    for idx in context["swing_lows"]:
-        if start_global <= idx < len(df):
-            local = idx - start_global
-            pivot_y = float(df.low.iloc[idx])
-            ax.scatter(local, pivot_y, marker="^", s=48, color="#38bdf8", edgecolors="#111827", zorder=9)
-            ax.annotate("SL", (local, pivot_y), xytext=(0, -13), textcoords="offset points",
-                        ha="center", color="#7dd3fc", fontsize=7)
+    if not simple:
+        for idx in context["swing_highs"]:
+            if start_global <= idx < len(df):
+                local = idx - start_global
+                pivot_y = float(df.high.iloc[idx])
+                ax.scatter(local, pivot_y, marker="v", s=48, color="#fb923c", edgecolors="#111827", zorder=9)
+                ax.annotate("SH", (local, pivot_y), xytext=(0, 7), textcoords="offset points",
+                            ha="center", color="#fdba74", fontsize=7)
+        for idx in context["swing_lows"]:
+            if start_global <= idx < len(df):
+                local = idx - start_global
+                pivot_y = float(df.low.iloc[idx])
+                ax.scatter(local, pivot_y, marker="^", s=48, color="#38bdf8", edgecolors="#111827", zorder=9)
+                ax.annotate("SL", (local, pivot_y), xytext=(0, -13), textcoords="offset points",
+                            ha="center", color="#7dd3fc", fontsize=7)
 
     # Latest confirmed support/resistance are found over all analysis candles, not the chart slice.
     for key, label, color in (
@@ -647,7 +652,7 @@ def _draw_chart(df: pd.DataFrame, chart_count: int, symbol: str, timeframe: str,
     # confirmed price floor and a confirmed price ceiling; nothing about it is
     # hidden by an advisory gate, and no Fibonacci level is drawn here.
     drawn_legs = 0
-    for leg_item in (context.get("legs") or []):
+    for leg_item in ([] if simple else (context.get("legs") or [])):
         coordinates = _leg_chart_coordinates(leg_item, start_global, total_candles=len(df))
         if not coordinates:
             continue
@@ -720,7 +725,7 @@ def _draw_chart(df: pd.DataFrame, chart_count: int, symbol: str, timeframe: str,
     # nothing valid found -> nothing drawn (no placeholder banner)
 
     # Custom spinning-top OB rule from alirezastrategy.strategy_rules, search depth=50 LTF bars.
-    ob = context.get("order_block")
+    ob = None if simple else context.get("order_block")
     if ob and not (float(ob["high"]) >= band_low and float(ob["low"]) <= band_high):
         ob = None  # block is far from the visible candles: report it in the footer only
     if ob:
@@ -737,7 +742,7 @@ def _draw_chart(df: pd.DataFrame, chart_count: int, symbol: str, timeframe: str,
 
     # Flag detection is an optional independent pattern; no separate "lag" algorithm
     # exists in the source, so it is intentionally not inferred or drawn.
-    flag = context.get("flag")
+    flag = None if simple else context.get("flag")
     if flag and context.get("flag_validation", {}).get("valid") and flag.get("state") == "CONFIRMED" and flag["end_index"] >= start_global:
         x1, x2 = flag["start_index"]-start_global, flag["end_index"]-start_global
         pole_x, pole_y = flag["pole_end_index"]-start_global, flag["pole_end"]
@@ -868,8 +873,8 @@ def _simple_prediction_text(result: dict[str, Any]) -> str:
 def run_technical_view(request: TechnicalViewRequest | dict[str, Any]) -> dict[str, Any]:
     if isinstance(request, dict):
         request = TechnicalViewRequest(**request)
-    if not 15 <= int(request.chart_candles) <= 50:
-        raise ValueError("تعداد کندل قابل‌نمایش باید بین 15 و 50 باشد")
+    if not 15 <= int(request.chart_candles) <= 300:
+        raise ValueError("تعداد کندل قابل‌نمایش باید بین 15 و 300 باشد")
     if int(request.analysis_candles) < int(request.chart_candles):
         raise ValueError("تعداد کندل تحلیل باید حداقل برابر تعداد کندل‌های نمودار باشد")
     tf_validation = validate_binance_timeframe(request.timeframe)
@@ -943,12 +948,15 @@ def run_technical_view(request: TechnicalViewRequest | dict[str, Any]) -> dict[s
     out_dir = Path(request.output_dir) if request.output_dir else OUTPUTS_DIR / "technicalview"
     if not out_dir.is_absolute():
         out_dir = PROJECT_ROOT / out_dir
-    out_dir.mkdir(parents=True, exist_ok=True)
+    save_report = bool(request.save_chart if request.save_report is None else request.save_report)
+    if request.save_chart or save_report:
+        out_dir.mkdir(parents=True, exist_ok=True)
     filename = (f"{_slug(symbol)}_{_slug(request.timeframe)}_view{len(df.tail(request.chart_candles))}_"
                 f"analyzed{len(df)}_{stamp}.png")
     output_path = out_dir / filename
     if request.save_chart:
-        _draw_chart(df, int(request.chart_candles), symbol, request.timeframe, context, prediction, source, output_path)
+        _draw_chart(df, int(request.chart_candles), symbol, request.timeframe, context, prediction, source,
+                    output_path, simple=bool(request.simple_chart))
 
     summary = _simple_prediction_text(prediction)
     report = {
@@ -1007,7 +1015,8 @@ def run_technical_view(request: TechnicalViewRequest | dict[str, Any]) -> dict[s
         "generated_at_utc": stamp,
     }
     report_path = output_path.with_suffix(".json")
-    report["report_path"] = str(report_path)
-    # Exclude fitted sklearn models by persisting only their public output fields (predict already omits model objects).
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    report["report_path"] = str(report_path) if save_report else ""
+    if save_report:
+        # Exclude fitted sklearn models by persisting only their public output fields (predict already omits model objects).
+        report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     return report

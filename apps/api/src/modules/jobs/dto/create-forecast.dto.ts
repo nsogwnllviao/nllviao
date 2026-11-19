@@ -7,6 +7,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -113,6 +114,21 @@ export class CreateForecastDto {
   })
   @IsIn(FORECAST_SESSIONS)
   session: ForecastSession = 'utc';
+
+  @ApiPropertyOptional({
+    description:
+      'Optional catalog strategy id. When present the worker runs this strategy instead of the ML forecast ensemble.',
+    type: 'string',
+    minLength: 1,
+    maxLength: 64,
+    example: 'technicalview_no_ai',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  strategy?: string;
 }
 
 export class ListJobsQueryDto {

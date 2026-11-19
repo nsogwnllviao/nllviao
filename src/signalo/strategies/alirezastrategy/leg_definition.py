@@ -695,9 +695,16 @@ def detect_legs(
     min_duration_bars = max(2, int(c.get("leg_min_duration_bars", 2)))
     min_directional_candle_ratio = max(0.0, min(1.0, float(c.get("leg_min_directional_candle_ratio", 0.0))))
 
-    extremes = confirmed_price_extremes(df, pivot_left, pivot_right, "body")
-    body_high = np.maximum(o, closes)
-    body_low = np.minimum(o, closes)
+    price_basis = str(c.get("leg_price_basis", "body")).lower()
+    if price_basis not in {"body", "wick"}:
+        price_basis = "body"
+    extremes = confirmed_price_extremes(df, pivot_left, pivot_right, price_basis)
+    if price_basis == "wick":
+        body_high = h
+        body_low = l
+    else:
+        body_high = np.maximum(o, closes)
+        body_low = np.minimum(o, closes)
     atr_value = _atr(df, int(c.get("atr_period", 14)))
 
 

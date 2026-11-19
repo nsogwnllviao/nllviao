@@ -29,18 +29,22 @@ def _atr(df: pd.DataFrame, period: int = 14) -> float:
     return float(value) if pd.notna(value) else float(tr.mean() or 0.0)
 
 
-def _body_extremes(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+def _body_extremes(df: pd.DataFrame, price_basis: str = "body") -> tuple[np.ndarray, np.ndarray]:
+    if str(price_basis).lower() == "wick":
+        return df["high"].astype(float).to_numpy(), df["low"].astype(float).to_numpy()
     body = df[["open", "close"]].astype(float)
     return body.max(axis=1).to_numpy(), body.min(axis=1).to_numpy()
 
 
-def _pivots(df: pd.DataFrame, left: int = 2, right: int = 2) -> tuple[list[int], list[int]]:
-    points = confirmed_swing_points(df, left, right, "body")
+def _pivots(df: pd.DataFrame, left: int = 2, right: int = 2,
+            price_basis: str = "body") -> tuple[list[int], list[int]]:
+    points = confirmed_swing_points(df, left, right, price_basis)
     return ([int(item["index"]) for item in points["swing_highs"]],
             [int(item["index"]) for item in points["swing_lows"]])
 
 
-def _candidate_metrics(df: pd.DataFrame, start: int, end: int, direction: str, atr: float) -> dict[str, Any]:
+def _candidate_metrics(df: pd.DataFrame, start: int, end: int, direction: str, atr: float,
+                       price_basis: str = "body") -> dict[str, Any]:
     closes = df.close.astype(float).iloc[start:end+1].to_numpy()
     signed = 1.0 if direction == "BULLISH" else -1.0
     net = signed * float(closes[-1] - closes[0]) if len(closes) > 1 else 0.0
@@ -48,7 +52,7 @@ def _candidate_metrics(df: pd.DataFrame, start: int, end: int, direction: str, a
     directionality = net / travel if travel > 0 else 0.0
     candle_moves = signed * np.diff(closes)
     directional_ratio = float(np.mean(candle_moves > 0)) if len(candle_moves) else 0.0
-    body_high, body_low = _body_extremes(df)
+    body_high, body_low = _body_extremes(df, price_basis)
     displacement = abs(float(body_high[end] if direction == "BULLISH" else body_low[end]) -
                        float(body_low[start] if direction == "BULLISH" else body_high[start]))
     size_atr = displacement / atr if atr > 0 else 0.0
@@ -83,6 +87,9 @@ def detect_secondary_leg(df: pd.DataFrame, htf_direction: str, config: dict[str,
     first and then longest span.
     """
     c = config or {}
+    price_basis = str(c.get("leg_price_basis", "body")).lower()
+    if price_basis not in {"body", "wick"}:
+        price_basis = "body"
     left = max(1, int(c.get("leg_pivot_left", 2)))
     right = max(1, int(c.get("leg_pivot_right", 2)))
     # Deprecated compatibility key; the independent validator now sees all
@@ -92,14 +99,14 @@ def detect_secondary_leg(df: pd.DataFrame, htf_direction: str, config: dict[str,
     min_dir = max(0.0, float(c.get("leg_min_directionality_ratio", 0.0)))
     if htf_direction not in {"BULLISH", "BEARISH"}:
         return {"valid": False, "status": "INVALID", "reason": "htf_direction_unavailable", "detector_source": "secondary_zigzag_atr"}
-    swing_points = confirmed_swing_points(df, left, right, "body")
+    swing_points = confirmed_swing_points(df, left, right, price_basis)
     highs_by_index = {int(item["index"]): item for item in swing_points["swing_highs"]}
     lows_by_index = {int(item["index"]): item for item in swing_points["swing_lows"]}
     hs, ls = list(highs_by_index), list(lows_by_index)
     direction = htf_direction
     ends = hs if direction == "BULLISH" else ls
     starts = ls if direction == "BULLISH" else hs
-    body_high, body_low = _body_extremes(df)
+    body_high, body_low = _body_extremes(df, price_basis)
     bullish = direction == "BULLISH"
     atr = _atr(df, int(c.get("atr_period", 14)))
     candidates: list[dict[str, Any]] = []
@@ -111,7 +118,7 @@ def detect_secondary_leg(df: pd.DataFrame, htf_direction: str, config: dict[str,
             # Same floor-to-ceiling requirement as the canonical definition.
             if not travels_between_floor_and_ceiling(body_low, body_high, start, end, bullish):
                 continue
-            metrics = _candidate_metrics(df, start, end, direction, atr)
+            metrics = _candidate_metrics(df, start, end, direction, atr, price_basis)
             if metrics["net_progress"] <= 0 or metrics["directionality_ratio"] < min_dir:
                 continue
             if min_atr > 0 and metrics["size_atr"] < min_atr:
@@ -221,11 +228,17 @@ def reconcile_leg(existing: dict[str, Any] | None, secondary: dict[str, Any] | N
             "matched_candidate": best_match["candidate"]}
 
 
-def validate_leg_anchors(df: pd.DataFrame, leg: dict[str, Any] | None) -> dict[str, Any]:
-    """Verify confirmed body-based swing indices and exact open/close anchors."""
+def validate_leg_anchors(df: pd.DataFrame, leg: dict[str, Any] | None,
+                         config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Verify confirmed swing indices and exact body/wick anchors."""
+    price_basis = str((config or {}).get("leg_price_basis", "body")).lower()
+    if price_basis not in {"body", "wick"}:
+        price_basis = "body"
+    anchor_basis = "WICK_TO_WICK" if price_basis == "wick" else "BODY_TO_BODY"
+
     def reject(reason: str) -> dict[str, Any]:
         return {"valid": False, "status": "REJECTED", "reason": reason,
-                "anchor_basis": "BODY_TO_BODY"}
+                "anchor_basis": anchor_basis}
 
     if not leg or not leg.get("valid"):
         return reject("no_valid_primary_leg")
@@ -259,8 +272,8 @@ def validate_leg_anchors(df: pd.DataFrame, leg: dict[str, Any] | None) -> dict[s
             return reject("non_finite_anchor_candle")
         if ((rows[:, 2] > rows[:, [0, 3]].min(axis=1)) | (rows[:, 1] < rows[:, [0, 3]].max(axis=1))).any():
             return reject("inconsistent_anchor_candle_ohlc")
-        body_high, body_low = _body_extremes(df)
-        confirmed_points = confirmed_swing_points(df, left, right, "body")
+        body_high, body_low = _body_extremes(df, price_basis)
+        confirmed_points = confirmed_swing_points(df, left, right, price_basis)
         confirmed_highs = {int(item["index"]): item for item in confirmed_points["swing_highs"]}
         confirmed_lows = {int(item["index"]): item for item in confirmed_points["swing_lows"]}
         range_origin = bool(leg.get("origin_is_range_extreme"))
@@ -305,7 +318,7 @@ def validate_leg_anchors(df: pd.DataFrame, leg: dict[str, Any] | None) -> dict[s
     if abs(supplied_leg_low-expected_leg_low) > tolerance or abs(supplied_leg_high-expected_leg_high) > tolerance:
         return reject("leg_body_range_does_not_match_indexed_candles")
     return {"valid": True, "status": "VALIDATED", "reason": "active_current_leg_with_confirmed_origin_and_exact_body_range" if active_current else ("confirmed_endpoint_and_exact_body_range_origin" if range_origin and not start_pivot else "confirmed_body_pivots_and_exact_open_close_anchors"),
-            "anchor_basis": "BODY_TO_BODY", "direction": direction,
+            "anchor_basis": anchor_basis, "direction": direction,
             "start_index": start, "end_index": end,
             "start_time": timestamps.iloc[start].isoformat(), "end_time": timestamps.iloc[end].isoformat(),
             "start_confirmed_at_index": start + right, "end_confirmed_at_index": (len(df) - 1 if active_current else end + right),

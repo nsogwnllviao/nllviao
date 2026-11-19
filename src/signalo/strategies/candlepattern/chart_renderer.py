@@ -12,12 +12,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
-from matplotlib.lines import Line2D
 
 from .geometry import atr
 
@@ -384,6 +378,13 @@ def _label_pattern(ax, df, pattern, chart_start, chart_end, color, y_slot=0, x_n
 
 
 def render_chart(df, patterns, symbol, timeframe, shown_count, data_source, ai, path):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+    from matplotlib.lines import Line2D
+
     shown = df.tail(int(shown_count)).reset_index(drop=True)
     chart_start = len(df) - len(shown)
     chart_end = len(df) - 1

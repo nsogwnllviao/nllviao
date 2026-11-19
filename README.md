@@ -38,6 +38,16 @@ make test-e2e                 # Playwright از nginx تا worker
 
 `make test-all` شامل API و E2E نیست؛ این دو جداگانه اجرا می‌شوند. گزارش پذیرش MVP و نتایج gateها: [`docs/reports/SAAS_LAYER_REPORT_FA.md`](docs/reports/SAAS_LAYER_REPORT_FA.md). گزارش امنیتی T65: [`docs/reports/SAAS_SECURITY_REVIEW_FA.md`](docs/reports/SAAS_SECURITY_REVIEW_FA.md). قرارداد wire: [`contracts/README.md`](contracts/README.md). workflow CI و راهنمای branch protection: [`docs/guides/SAAS_CI_FA.md`](docs/guides/SAAS_CI_FA.md) (pipeline آماده شده است؛ اجرای GitHub و branch protection نیازمند remote است).
 
+پنل ادمین و پروفایل کاربر نیز اضافه شده‌اند: راهنمای ادمین در [`docs/guides/SAAS_ADMIN_FA.md`](docs/guides/SAAS_ADMIN_FA.md) و پروفایل/امنیت حساب در [`docs/guides/SAAS_PROFILE_FA.md`](docs/guides/SAAS_PROFILE_FA.md). اولین ادمین را بعد از ثبت‌نام با `make admin-grant EMAIL=...` بسازید.
+
+### استراتژی‌ها در SaaS
+
+`GET /api/strategies` کاتالوگ استراتژی‌های اجراشدنی را برمی‌گرداند و
+`POST /api/forecast` با فیلد اختیاری `strategy` همان مسیر job/worker را برای
+استراتژی‌های موجود اجرا می‌کند. خروجی همچنان `forecast.v1` است اما دو بلوک
+اختیاری `strategy` و `chart` دارد؛ چارت وب از همین JSON بدون PNG ساخته می‌شود.
+راهنمای overlayها: [`docs/guides/STRATEGY_CHARTS_FA.md`](docs/guides/STRATEGY_CHARTS_FA.md).
+
 بخش‌های بعدی همین README مسیر legacy را بدون تغییر حفظ می‌کنند.
 
 ## ساختار پروژه (legacy)
@@ -119,6 +129,7 @@ pytest tests/test_smoke.py -q      # تست دودکش سرتاسری (کند، 
 | `config/fasttest_config.yaml` | بازارها، تایم‌فریم‌ها، هزینه‌ها، واک‌فوروارد |
 | `config/management_config.json` | تنظیمات موتور مالی |
 | `config/strategy_registry.json` | رجیستری استراتژی‌های بک‌تست |
+| `config/strategy_catalog.json` | کاتالوگ واحد ۱۵ استراتژی اجرایی SaaS / personal runner |
 | `config/knowledge_base/` | قوانین دانش مالی/بازار |
 
 ## داکیومنت‌ها

@@ -28,6 +28,9 @@ vi.mock("@/lib/api-client", async (importOriginal) => {
 const user: PublicUser = {
   id: "user-1",
   email: "user@example.com",
+  displayName: null,
+  role: "USER",
+  emailVerifiedAt: "2026-01-01T00:00:00.000Z",
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
@@ -62,6 +65,7 @@ const freeSubscription: SubscriptionSummary = {
   status: "ACTIVE",
   currentPeriodStart: "2026-11-15T00:00:00.000Z",
   currentPeriodEnd: "2026-12-15T00:00:00.000Z",
+  planName: "Free",
   plan: freePlan,
 };
 
@@ -70,6 +74,7 @@ const proSubscription: SubscriptionSummary = {
   status: "ACTIVE",
   currentPeriodStart: "2026-11-01T00:00:00.000Z",
   currentPeriodEnd: "2026-12-01T00:00:00.000Z",
+  planName: "Pro",
   plan: proPlan,
 };
 
@@ -182,6 +187,16 @@ describe("PlansContent", () => {
     expect(mocks.apiFetch).toHaveBeenCalledWith("/me/usage", {
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it("offers a 30-day renewal for the current paid plan", async () => {
+    mockLoad({ subscription: proSubscription });
+
+    render(<PlansContent />);
+
+    expect(
+      await screen.findByRole("button", { name: messages.plansRenewPaid }),
+    ).toBeEnabled();
   });
 
   it("activates the free plan, refreshes usage, and updates the current plan", async () => {

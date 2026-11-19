@@ -51,6 +51,18 @@ describe('validateEnv', () => {
       FORECAST_RETENTION_MAX_BATCHES: 20,
       THROTTLE_ENABLED: true,
       ENABLE_SWAGGER: false,
+      MAIL_MODE: 'disabled',
+      MAIL_FROM: 'no-reply@signalo.local',
+      MAIL_OUTBOX_DIR: 'data/mail-outbox',
+      SMTP_HOST: '',
+      SMTP_PORT: 587,
+      SMTP_SECURE: false,
+      SMTP_USER: '',
+      SMTP_PASSWORD: '',
+      EMAIL_VERIFICATION_TTL_MINUTES: 1440,
+      EMAIL_CHANGE_TTL_MINUTES: 60,
+      PASSWORD_RESET_TTL_MINUTES: 60,
+      REQUIRE_VERIFIED_EMAIL: false,
     });
   });
 
@@ -124,6 +136,18 @@ describe('validateEnv', () => {
       FORECAST_RETENTION_MAX_BATCHES: 20,
       THROTTLE_ENABLED: true,
       ENABLE_SWAGGER: true,
+      MAIL_MODE: 'disabled',
+      MAIL_FROM: 'no-reply@signalo.local',
+      MAIL_OUTBOX_DIR: 'data/mail-outbox',
+      SMTP_HOST: '',
+      SMTP_PORT: 587,
+      SMTP_SECURE: false,
+      SMTP_USER: '',
+      SMTP_PASSWORD: '',
+      EMAIL_VERIFICATION_TTL_MINUTES: 1440,
+      EMAIL_CHANGE_TTL_MINUTES: 60,
+      PASSWORD_RESET_TTL_MINUTES: 60,
+      REQUIRE_VERIFIED_EMAIL: false,
     });
   });
 

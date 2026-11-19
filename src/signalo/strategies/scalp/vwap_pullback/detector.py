@@ -23,10 +23,34 @@ DEFAULT_PARAMS = {
     "max_signal_age_bars": 7,
 }
 
-def detect_vwap_pullback(df: pd.DataFrame, params: dict | None = None) -> TradeSignal:
-    p = {**DEFAULT_PARAMS, **(params or {})}
+RELAXED_PARAMS = {
+    **DEFAULT_PARAMS,
+    "roc_period": 6,
+    "pullback_atr_mult": 0.60,
+    "min_trend_bars": 4,
+    "momentum_threshold": 0.045,
+    "min_rr": 1.25,
+    "sl_atr_mult": 0.95,
+    "tp_rr": 1.65,
+    "min_risk_pct": 0.30,
+    "trend_align_ratio": 0.62,
+    "min_body_atr_ratio": 0.28,
+    "volume_mult": 1.05,
+    "max_signal_age_bars": 10,
+}
+
+
+def _params(params: dict | None, preset: str = "strict") -> dict:
+    base = RELAXED_PARAMS if str(preset).lower() == "relaxed" else DEFAULT_PARAMS
+    return {**base, **(params or {})}
+
+
+def detect_vwap_pullback(df: pd.DataFrame, params: dict | None = None,
+                         preset: str = "strict") -> TradeSignal:
+    p = _params(params, preset)
+    relaxed = str(preset).lower() == "relaxed"
     signal = TradeSignal(strategy_params=p)
-    if len(df) < 50:
+    if len(df) < (45 if relaxed else 50):
         signal.status = DetectionStatus.NO_SIGNAL
         signal.reason = "insufficient_history"
         return signal
@@ -68,10 +92,18 @@ def detect_vwap_pullback(df: pd.DataFrame, params: dict | None = None) -> TradeS
     elif below >= look * align and vwap_slope <= 0 and roc_last < -mom_th:
         trend = "down"
     else:
-        # almost no soft bias in STRICT version
-        signal.status = DetectionStatus.NO_SIGNAL
-        signal.reason = "no_clear_trend_and_momentum"
-        return signal
+        # The strict package rejects soft trends.  The relaxed preset keeps the
+        # archived behaviour: a mild bias is allowed when price and ROC agree.
+        if relaxed and close > v_last and roc_last > mom_th * 0.5:
+            trend = "up"
+            signal.warnings.append("mild_soft_trend_up")
+        elif relaxed and close < v_last and roc_last < -mom_th * 0.5:
+            trend = "down"
+            signal.warnings.append("mild_soft_trend_down")
+        else:
+            signal.status = DetectionStatus.NO_SIGNAL
+            signal.reason = "no_clear_trend_and_momentum"
+            return signal
 
     dist = abs(close - v_last)
     if dist > atr_last * float(p["pullback_atr_mult"]):
@@ -86,36 +118,42 @@ def detect_vwap_pullback(df: pd.DataFrame, params: dict | None = None) -> TradeS
     min_body = float(p["min_body_atr_ratio"])
     confirming = []
 
+    touch_buffer = 0.18 if relaxed else 0.10
+    stop_factor = 0.50 if relaxed else 0.45
     if trend == "up":
-        if low > v_last + atr_last * 0.10:
+        if low > v_last + atr_last * touch_buffer:
             signal.signal = SignalType.WAIT
             signal.status = DetectionStatus.WAITING
             signal.direction = "long"
             signal.reason = "pullback_not_touched_vwap"
             return signal
-        if close < v_last or body_atr_ratio < min_body or close <= open_ or roc_last <= 0:
+        weak_close = (close <= open_ and roc_last <= 0) if relaxed else (close <= open_ or roc_last <= 0)
+        if close < v_last or body_atr_ratio < min_body or weak_close:
             signal.status = DetectionStatus.NO_SIGNAL
             signal.reason = "weak_bullish_confirmation"
             return signal
-        confirming = ["uptrend", "pullback_to_vwap", "strong_bullish_close"]
+        confirming = ["uptrend", "pullback_to_vwap",
+                      "bullish_close" if relaxed else "strong_bullish_close"]
         direction = "long"
         entry = close
-        stop = min(low, v_last) - atr_last * float(p["sl_atr_mult"]) * 0.45
+        stop = min(low, v_last) - atr_last * float(p["sl_atr_mult"]) * stop_factor
     else:
-        if high < v_last - atr_last * 0.10:
+        if high < v_last - atr_last * touch_buffer:
             signal.signal = SignalType.WAIT
             signal.status = DetectionStatus.WAITING
             signal.direction = "short"
             signal.reason = "pullback_not_touched_vwap"
             return signal
-        if close > v_last or body_atr_ratio < min_body or close >= open_ or roc_last >= 0:
+        weak_close = (close >= open_ and roc_last >= 0) if relaxed else (close >= open_ or roc_last >= 0)
+        if close > v_last or body_atr_ratio < min_body or weak_close:
             signal.status = DetectionStatus.NO_SIGNAL
             signal.reason = "weak_bearish_confirmation"
             return signal
-        confirming = ["downtrend", "pullback_to_vwap", "strong_bearish_close"]
+        confirming = ["downtrend", "pullback_to_vwap",
+                      "bearish_close" if relaxed else "strong_bearish_close"]
         direction = "short"
         entry = close
-        stop = max(high, v_last) + atr_last * float(p["sl_atr_mult"]) * 0.45
+        stop = max(high, v_last) + atr_last * float(p["sl_atr_mult"]) * stop_factor
 
     # volume filter
     if float(p.get("volume_mult", 0)) > 0 and "volume" in df.columns:

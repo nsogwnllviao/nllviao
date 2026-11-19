@@ -89,13 +89,17 @@ export function ForecastResultContent({ jobId }: { jobId: string }) {
                   aria-hidden="true"
                   className="h-1.5 w-1.5 rounded-full bg-mint-500"
                 />
-                {messages.forecastResultEyebrow}
+                {result?.strategy
+                  ? messages.forecastStrategyResultEyebrow
+                  : messages.forecastResultEyebrow}
               </p>
               <h1
                 id="forecast-result-title"
                 className="text-3xl font-black tracking-tight text-ink sm:text-4xl"
               >
-                {messages.forecastResult}
+                {result?.strategy
+                  ? messages.forecastStrategyResult
+                  : messages.forecastResult}
               </h1>
             </div>
 

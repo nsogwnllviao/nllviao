@@ -1,10 +1,12 @@
 const NODE_ENV_VALUES = ['development', 'test', 'production'] as const;
 const LOG_LEVEL_VALUES = ['error', 'warn', 'log', 'debug', 'verbose'] as const;
 const BILLING_MODE_VALUES = ['disabled', 'manual', 'zarinpal'] as const;
+const MAIL_MODE_VALUES = ['disabled', 'log', 'smtp'] as const;
 
 export type NodeEnv = (typeof NODE_ENV_VALUES)[number];
 export type LogLevel = (typeof LOG_LEVEL_VALUES)[number];
 export type BillingMode = (typeof BILLING_MODE_VALUES)[number];
+export type MailMode = (typeof MAIL_MODE_VALUES)[number];
 
 const DEFAULT_NODE_ENV: NodeEnv = 'development';
 const DEFAULT_PORT = 3001;
@@ -40,6 +42,15 @@ const DEFAULT_FORECAST_RETENTION_BATCH_SIZE = 500;
 const DEFAULT_FORECAST_RETENTION_MAX_BATCHES = 20;
 const DEFAULT_THROTTLE_ENABLED = true;
 const DEFAULT_ENABLE_SWAGGER = false;
+const DEFAULT_MAIL_MODE: MailMode = 'disabled';
+const DEFAULT_MAIL_FROM = 'no-reply@signalo.local';
+const DEFAULT_MAIL_OUTBOX_DIR = 'data/mail-outbox';
+const DEFAULT_SMTP_PORT = 587;
+const DEFAULT_SMTP_SECURE = false;
+const DEFAULT_EMAIL_VERIFICATION_TTL_MINUTES = 1440;
+const DEFAULT_EMAIL_CHANGE_TTL_MINUTES = 60;
+const DEFAULT_PASSWORD_RESET_TTL_MINUTES = 60;
+const DEFAULT_REQUIRE_VERIFIED_EMAIL = false;
 
 const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
 const FORECAST_STREAM_MAX_LENGTH = 128;
@@ -83,6 +94,18 @@ export interface EnvConfig {
   FORECAST_RETENTION_MAX_BATCHES: number;
   THROTTLE_ENABLED: boolean;
   ENABLE_SWAGGER: boolean;
+  MAIL_MODE: MailMode;
+  MAIL_FROM: string;
+  MAIL_OUTBOX_DIR: string;
+  SMTP_HOST: string;
+  SMTP_PORT: number;
+  SMTP_SECURE: boolean;
+  SMTP_USER: string;
+  SMTP_PASSWORD: string;
+  EMAIL_VERIFICATION_TTL_MINUTES: number;
+  EMAIL_CHANGE_TTL_MINUTES: number;
+  PASSWORD_RESET_TTL_MINUTES: number;
+  REQUIRE_VERIFIED_EMAIL: boolean;
 }
 
 function isOneOf<T extends string>(
@@ -532,6 +555,94 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const mailModeRaw =
+    readOptionalString(config, 'MAIL_MODE') ?? DEFAULT_MAIL_MODE;
+  const mailMode = isOneOf(mailModeRaw, MAIL_MODE_VALUES)
+    ? mailModeRaw
+    : (() => {
+        errors.push('MAIL_MODE must be one of disabled, log, smtp');
+        return DEFAULT_MAIL_MODE;
+      })();
+
+  if (nodeEnv === 'production' && mailMode === 'log') {
+    errors.push('MAIL_MODE must not be log when NODE_ENV=production');
+  }
+
+  const mailFrom = readBoundedString(
+    config,
+    'MAIL_FROM',
+    DEFAULT_MAIL_FROM,
+    320,
+    errors,
+  );
+
+  const mailOutboxDir = readBoundedString(
+    config,
+    'MAIL_OUTBOX_DIR',
+    DEFAULT_MAIL_OUTBOX_DIR,
+    512,
+    errors,
+  );
+
+  const smtpHost = readOptionalBoundedString(config, 'SMTP_HOST', 255, errors);
+  const smtpUser = readOptionalBoundedString(config, 'SMTP_USER', 255, errors);
+  const smtpPassword = readOptionalBoundedString(
+    config,
+    'SMTP_PASSWORD',
+    512,
+    errors,
+  );
+
+  if (mailMode === 'smtp' && smtpHost.length === 0) {
+    errors.push('SMTP_HOST is required when MAIL_MODE=smtp');
+  }
+
+  const smtpPort = readBoundedInteger(
+    config,
+    'SMTP_PORT',
+    DEFAULT_SMTP_PORT,
+    1,
+    65535,
+    errors,
+  );
+  const smtpSecure = readStrictBoolean(
+    config,
+    'SMTP_SECURE',
+    DEFAULT_SMTP_SECURE,
+    errors,
+  );
+
+  const emailVerificationTtlMinutes = readBoundedInteger(
+    config,
+    'EMAIL_VERIFICATION_TTL_MINUTES',
+    DEFAULT_EMAIL_VERIFICATION_TTL_MINUTES,
+    5,
+    10080,
+    errors,
+  );
+  const emailChangeTtlMinutes = readBoundedInteger(
+    config,
+    'EMAIL_CHANGE_TTL_MINUTES',
+    DEFAULT_EMAIL_CHANGE_TTL_MINUTES,
+    5,
+    1440,
+    errors,
+  );
+  const passwordResetTtlMinutes = readBoundedInteger(
+    config,
+    'PASSWORD_RESET_TTL_MINUTES',
+    DEFAULT_PASSWORD_RESET_TTL_MINUTES,
+    5,
+    1440,
+    errors,
+  );
+  const requireVerifiedEmail = readStrictBoolean(
+    config,
+    'REQUIRE_VERIFIED_EMAIL',
+    DEFAULT_REQUIRE_VERIFIED_EMAIL,
+    errors,
+  );
+
   const forecastRetryEnabled = readStrictBoolean(
     config,
     'FORECAST_RETRY_ENABLED',
@@ -665,5 +776,17 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     FORECAST_RETENTION_MAX_BATCHES: forecastRetentionMaxBatches,
     THROTTLE_ENABLED: throttleEnabled,
     ENABLE_SWAGGER: enableSwagger,
+    MAIL_MODE: mailMode,
+    MAIL_FROM: mailFrom,
+    MAIL_OUTBOX_DIR: mailOutboxDir,
+    SMTP_HOST: smtpHost,
+    SMTP_PORT: smtpPort,
+    SMTP_SECURE: smtpSecure,
+    SMTP_USER: smtpUser,
+    SMTP_PASSWORD: smtpPassword,
+    EMAIL_VERIFICATION_TTL_MINUTES: emailVerificationTtlMinutes,
+    EMAIL_CHANGE_TTL_MINUTES: emailChangeTtlMinutes,
+    PASSWORD_RESET_TTL_MINUTES: passwordResetTtlMinutes,
+    REQUIRE_VERIFIED_EMAIL: requireVerifiedEmail,
   };
 }

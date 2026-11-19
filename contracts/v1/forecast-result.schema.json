@@ -72,6 +72,7 @@
             "30m",
             "1h",
             "4h",
+            "12h",
             "1d"
           ]
         },
@@ -291,6 +292,111 @@
               }
             },
             "bbLower": {
+              "type": "array",
+              "maxItems": 300,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "time",
+                  "value"
+                ],
+                "properties": {
+                  "time": {
+                    "type": "integer",
+                    "description": "Unix timestamp in seconds."
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "rsi14": {
+              "type": "array",
+              "maxItems": 300,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "time",
+                  "value"
+                ],
+                "properties": {
+                  "time": {
+                    "type": "integer",
+                    "description": "Unix timestamp in seconds."
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "macd": {
+              "type": "array",
+              "maxItems": 300,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "time",
+                  "value"
+                ],
+                "properties": {
+                  "time": {
+                    "type": "integer",
+                    "description": "Unix timestamp in seconds."
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "macdSignal": {
+              "type": "array",
+              "maxItems": 300,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "time",
+                  "value"
+                ],
+                "properties": {
+                  "time": {
+                    "type": "integer",
+                    "description": "Unix timestamp in seconds."
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "macdHistogram": {
+              "type": "array",
+              "maxItems": 300,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "time",
+                  "value"
+                ],
+                "properties": {
+                  "time": {
+                    "type": "integer",
+                    "description": "Unix timestamp in seconds."
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "vwap": {
               "type": "array",
               "maxItems": 300,
               "items": {
@@ -668,6 +774,978 @@
           }
         }
       }
+    },
+    "strategy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StrategyInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "chart": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ChartOverlay"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "ChartBoundaryLine": {
+      "additionalProperties": false,
+      "properties": {
+        "startTime": {
+          "title": "Starttime",
+          "type": "integer"
+        },
+        "startPrice": {
+          "title": "Startprice",
+          "type": "number"
+        },
+        "endTime": {
+          "title": "Endtime",
+          "type": "integer"
+        },
+        "endPrice": {
+          "title": "Endprice",
+          "type": "number"
+        },
+        "type": {
+          "default": "line",
+          "maxLength": 32,
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "startTime",
+        "startPrice",
+        "endTime",
+        "endPrice"
+      ],
+      "title": "ChartBoundaryLine",
+      "type": "object"
+    },
+    "ChartFibonacci": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "default": "",
+          "maxLength": 32,
+          "title": "Direction",
+          "type": "string"
+        },
+        "anchor": {
+          "$ref": "#/$defs/ChartFibonacciAnchor"
+        },
+        "levels": {
+          "items": {
+            "$ref": "#/$defs/ChartFibonacciLevel"
+          },
+          "maxItems": 10,
+          "title": "Levels",
+          "type": "array"
+        },
+        "goldenZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChartGoldenZone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "anchor",
+        "levels"
+      ],
+      "title": "ChartFibonacci",
+      "type": "object"
+    },
+    "ChartFibonacciAnchor": {
+      "additionalProperties": false,
+      "properties": {
+        "startTime": {
+          "title": "Starttime",
+          "type": "integer"
+        },
+        "endTime": {
+          "title": "Endtime",
+          "type": "integer"
+        },
+        "startPrice": {
+          "title": "Startprice",
+          "type": "number"
+        },
+        "endPrice": {
+          "title": "Endprice",
+          "type": "number"
+        }
+      },
+      "required": [
+        "startTime",
+        "endTime",
+        "startPrice",
+        "endPrice"
+      ],
+      "title": "ChartFibonacciAnchor",
+      "type": "object"
+    },
+    "ChartFibonacciLevel": {
+      "additionalProperties": false,
+      "properties": {
+        "ratio": {
+          "title": "Ratio",
+          "type": "number"
+        },
+        "price": {
+          "title": "Price",
+          "type": "number"
+        }
+      },
+      "required": [
+        "ratio",
+        "price"
+      ],
+      "title": "ChartFibonacciLevel",
+      "type": "object"
+    },
+    "ChartGoldenZone": {
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "title": "Low",
+          "type": "number"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "ChartGoldenZone",
+      "type": "object"
+    },
+    "ChartLevel": {
+      "additionalProperties": false,
+      "properties": {
+        "price": {
+          "title": "Price",
+          "type": "number"
+        },
+        "kind": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "touches": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Touches"
+        }
+      },
+      "required": [
+        "price",
+        "kind",
+        "label"
+      ],
+      "title": "ChartLevel",
+      "type": "object"
+    },
+    "ChartLine": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "tone": {
+          "default": "level",
+          "enum": [
+            "bullish",
+            "bearish",
+            "neutral",
+            "entry",
+            "stop",
+            "target",
+            "support",
+            "resistance",
+            "level",
+            "warning",
+            "prediction"
+          ],
+          "title": "Tone",
+          "type": "string"
+        },
+        "style": {
+          "default": "solid",
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ],
+          "title": "Style",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/ChartPoint"
+          },
+          "maxItems": 300,
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "points"
+      ],
+      "title": "ChartLine",
+      "type": "object"
+    },
+    "ChartMarker": {
+      "additionalProperties": false,
+      "properties": {
+        "time": {
+          "title": "Time",
+          "type": "integer"
+        },
+        "position": {
+          "default": "aboveBar",
+          "enum": [
+            "aboveBar",
+            "belowBar",
+            "inBar"
+          ],
+          "title": "Position",
+          "type": "string"
+        },
+        "shape": {
+          "default": "circle",
+          "enum": [
+            "circle",
+            "square",
+            "arrowUp",
+            "arrowDown"
+          ],
+          "title": "Shape",
+          "type": "string"
+        },
+        "tone": {
+          "default": "level",
+          "enum": [
+            "bullish",
+            "bearish",
+            "neutral",
+            "entry",
+            "stop",
+            "target",
+            "support",
+            "resistance",
+            "level",
+            "warning",
+            "prediction"
+          ],
+          "title": "Tone",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time"
+      ],
+      "title": "ChartMarker",
+      "type": "object"
+    },
+    "ChartOrderBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "startTime": {
+          "title": "Starttime",
+          "type": "integer"
+        },
+        "endTime": {
+          "title": "Endtime",
+          "type": "integer"
+        },
+        "low": {
+          "title": "Low",
+          "type": "number"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        },
+        "label": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "tone": {
+          "default": "warning",
+          "enum": [
+            "bullish",
+            "bearish",
+            "neutral",
+            "entry",
+            "stop",
+            "target",
+            "support",
+            "resistance",
+            "level",
+            "warning",
+            "prediction"
+          ],
+          "title": "Tone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "startTime",
+        "endTime",
+        "low",
+        "high",
+        "label"
+      ],
+      "title": "ChartOrderBlock",
+      "type": "object"
+    },
+    "ChartOverlay": {
+      "additionalProperties": false,
+      "properties": {
+        "priceLines": {
+          "items": {
+            "$ref": "#/$defs/ChartPriceLine"
+          },
+          "maxItems": 20,
+          "title": "Pricelines",
+          "type": "array"
+        },
+        "levels": {
+          "items": {
+            "$ref": "#/$defs/ChartLevel"
+          },
+          "maxItems": 20,
+          "title": "Levels",
+          "type": "array"
+        },
+        "zones": {
+          "items": {
+            "$ref": "#/$defs/ChartZone"
+          },
+          "maxItems": 20,
+          "title": "Zones",
+          "type": "array"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/ChartSegment"
+          },
+          "maxItems": 40,
+          "title": "Segments",
+          "type": "array"
+        },
+        "markers": {
+          "items": {
+            "$ref": "#/$defs/ChartMarker"
+          },
+          "maxItems": 60,
+          "title": "Markers",
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/ChartLine"
+          },
+          "maxItems": 6,
+          "title": "Lines",
+          "type": "array"
+        },
+        "patterns": {
+          "items": {
+            "$ref": "#/$defs/ChartPattern"
+          },
+          "maxItems": 20,
+          "title": "Patterns",
+          "type": "array"
+        },
+        "fibonacci": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChartFibonacci"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "orderBlock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChartOrderBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "items": {
+            "$ref": "#/$defs/ChartLine"
+          },
+          "maxItems": 3,
+          "title": "Channel",
+          "type": "array"
+        },
+        "prediction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChartPrediction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ChartOverlay",
+      "type": "object"
+    },
+    "ChartPattern": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "direction": {
+          "default": "",
+          "maxLength": 32,
+          "title": "Direction",
+          "type": "string"
+        },
+        "status": {
+          "default": "",
+          "maxLength": 32,
+          "title": "Status",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "startTime": {
+          "title": "Starttime",
+          "type": "integer"
+        },
+        "endTime": {
+          "title": "Endtime",
+          "type": "integer"
+        },
+        "keyPoints": {
+          "items": {
+            "$ref": "#/$defs/ChartPatternKeyPoint"
+          },
+          "maxItems": 30,
+          "title": "Keypoints",
+          "type": "array"
+        },
+        "boundaryLines": {
+          "items": {
+            "$ref": "#/$defs/ChartBoundaryLine"
+          },
+          "maxItems": 10,
+          "title": "Boundarylines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "startTime",
+        "endTime"
+      ],
+      "title": "ChartPattern",
+      "type": "object"
+    },
+    "ChartPatternKeyPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "time": {
+          "title": "Time",
+          "type": "integer"
+        },
+        "price": {
+          "title": "Price",
+          "type": "number"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time",
+        "price"
+      ],
+      "title": "ChartPatternKeyPoint",
+      "type": "object"
+    },
+    "ChartPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "time": {
+          "title": "Time",
+          "type": "integer"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "time",
+        "value"
+      ],
+      "title": "ChartPoint",
+      "type": "object"
+    },
+    "ChartPrediction": {
+      "additionalProperties": false,
+      "properties": {
+        "time": {
+          "title": "Time",
+          "type": "integer"
+        },
+        "price": {
+          "title": "Price",
+          "type": "number"
+        },
+        "direction": {
+          "default": "",
+          "maxLength": 32,
+          "title": "Direction",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time",
+        "price",
+        "label"
+      ],
+      "title": "ChartPrediction",
+      "type": "object"
+    },
+    "ChartPriceLine": {
+      "additionalProperties": false,
+      "properties": {
+        "price": {
+          "title": "Price",
+          "type": "number"
+        },
+        "title": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "tone": {
+          "default": "level",
+          "enum": [
+            "bullish",
+            "bearish",
+            "neutral",
+            "entry",
+            "stop",
+            "target",
+            "support",
+            "resistance",
+            "level",
+            "warning",
+            "prediction"
+          ],
+          "title": "Tone",
+          "type": "string"
+        },
+        "style": {
+          "default": "solid",
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ],
+          "title": "Style",
+          "type": "string"
+        },
+        "axisLabel": {
+          "default": true,
+          "title": "Axislabel",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "price",
+        "title"
+      ],
+      "title": "ChartPriceLine",
+      "type": "object"
+    },
+    "ChartSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "startTime": {
+          "title": "Starttime",
+          "type": "integer"
+        },
+        "startPrice": {
+          "title": "Startprice",
+          "type": "number"
+        },
+        "endTime": {
+          "title": "Endtime",
+          "type": "integer"
+        },
+        "endPrice": {
+          "title": "Endprice",
+          "type": "number"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Label",
+          "type": "string"
+        },
+        "tone": {
+          "default": "level",
+          "enum": [
+            "bullish",
+            "bearish",
+            "neutral",
+            "entry",
+            "stop",
+            "target",
+            "support",
+            "resistance",
+            "level",
+            "warning",
+            "prediction"
+          ],
+          "title": "Tone",
+          "type": "string"
+        },
+        "style": {
+          "default": "solid",
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ],
+          "title": "Style",
+          "type": "string"
+        }
+      },
+      "required": [
+        "startTime",
+        "startPrice",
+        "endTime",
+        "endPrice"
+      ],
+      "title": "ChartSegment",
+      "type": "object"
+    },
+    "ChartZone": {
+      "additionalProperties": false,
+      "properties": {
+        "startTime": {
+          "title": "Starttime",
+          "type": "integer"
+        },
+        "endTime": {
+          "title": "Endtime",
+          "type": "integer"
+        },
+        "low": {
+          "title": "Low",
+          "type": "number"
+        },
+        "high": {
+          "title": "High",
+          "type": "number"
+        },
+        "label": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "tone": {
+          "default": "neutral",
+          "enum": [
+            "bullish",
+            "bearish",
+            "neutral",
+            "entry",
+            "stop",
+            "target",
+            "support",
+            "resistance",
+            "level",
+            "warning",
+            "prediction"
+          ],
+          "title": "Tone",
+          "type": "string"
+        },
+        "opacity": {
+          "default": 0.12,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Opacity",
+          "type": "number"
+        }
+      },
+      "required": [
+        "startTime",
+        "endTime",
+        "low",
+        "high",
+        "label"
+      ],
+      "title": "ChartZone",
+      "type": "object"
+    },
+    "StrategyEntryOrder": {
+      "additionalProperties": false,
+      "properties": {
+        "price": {
+          "title": "Price",
+          "type": "number"
+        },
+        "riskFraction": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Riskfraction"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "orderType": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ordertype"
+        }
+      },
+      "required": [
+        "price"
+      ],
+      "title": "StrategyEntryOrder",
+      "type": "object"
+    },
+    "StrategyInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "family": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Family",
+          "type": "string"
+        },
+        "status": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Status",
+          "type": "string"
+        },
+        "actionability": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Actionability",
+          "type": "string"
+        },
+        "direction": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Direction",
+          "type": "string"
+        },
+        "setupState": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Setupstate",
+          "type": "string"
+        },
+        "confidencePct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidencepct"
+        },
+        "riskReward": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Riskreward"
+        },
+        "entryOrders": {
+          "items": {
+            "$ref": "#/$defs/StrategyEntryOrder"
+          },
+          "maxItems": 10,
+          "title": "Entryorders",
+          "type": "array"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Reasons",
+          "type": "array"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "family",
+        "status",
+        "actionability",
+        "direction",
+        "setupState"
+      ],
+      "title": "StrategyInfo",
+      "type": "object"
     }
   }
 }

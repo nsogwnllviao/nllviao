@@ -55,16 +55,16 @@ describe("chart-data", () => {
         high: 110,
         low: 90,
         close: 105,
+        volume: 10,
       },
     ]);
-    expect(mapped[0]).not.toHaveProperty("volume");
   });
 
   it("sorts candles ascending and keeps the last duplicate timestamp", () => {
     const mapped = mapCandles([
-      makeCandle({ time: 1730003600, close: 200 }),
-      makeCandle({ time: 1730000000, close: 100 }),
-      makeCandle({ time: 1730003600, close: 250 }),
+      makeCandle({ time: 1730003600, open: 190, high: 205, low: 185, close: 200 }),
+      makeCandle({ time: 1730000000, open: 95, high: 105, low: 90, close: 100 }),
+      makeCandle({ time: 1730003600, open: 240, high: 255, low: 235, close: 250 }),
     ]);
 
     expect(mapped.map((candle) => candle.time)).toEqual([
@@ -125,6 +125,40 @@ describe("chart-data", () => {
 
     expect(mapped.map((candle) => candle.time)).toEqual([1730014400]);
     expect(indicators).toEqual([]);
+  });
+
+  it("rejects candles whose open or close is outside the high-low range", () => {
+    const mapped = mapCandles([
+      makeCandle({ time: 1730000000, close: 120, high: 110, low: 90 }),
+      makeCandle({ time: 1730003600, open: 80, high: 110, low: 90 }),
+      makeCandle({ time: 1730007200 }),
+    ]);
+
+    expect(mapped.map((candle) => candle.time)).toEqual([1730007200]);
+  });
+
+  it("maps optional RSI, MACD and VWAP indicator arrays", () => {
+    const mapped = mapPriceChartData(
+      makeSeries({
+        indicators: {
+          ema12: [],
+          ema26: [],
+          bbUpper: [],
+          bbLower: [],
+          rsi14: [makeIndicator({ value: 55 })],
+          macd: [makeIndicator({ value: 1.2 })],
+          macdSignal: [makeIndicator({ value: 1.1 })],
+          macdHistogram: [makeIndicator({ value: 0.1 })],
+          vwap: [makeIndicator({ value: 101 })],
+        },
+      }),
+    );
+
+    expect(mapped.rsi14).toHaveLength(1);
+    expect(mapped.macd).toHaveLength(1);
+    expect(mapped.macdSignal).toHaveLength(1);
+    expect(mapped.macdHistogram).toHaveLength(1);
+    expect(mapped.vwap).toHaveLength(1);
   });
 
   it("rejects non-positive and non-integer timestamps", () => {

@@ -1,6 +1,11 @@
+export type UserRole = "USER" | "ADMIN";
+
 export interface PublicUser {
   id: string;
   email: string;
+  displayName: string | null;
+  role: UserRole;
+  emailVerifiedAt: string | null;
   createdAt: string;
 }
 
@@ -41,6 +46,7 @@ export interface JobListItem {
   status: JobStatus;
   symbol: string | null;
   timeframe: string | null;
+  strategy?: string | null;
   createdAt: string;
   finishedAt: string | null;
   errorCode: string | null;
@@ -59,6 +65,7 @@ export type ForecastTimeframe =
   | "30m"
   | "1h"
   | "4h"
+  | "12h"
   | "1d";
 
 export type ForecastAnalysis =
@@ -88,7 +95,12 @@ export interface PlanSummary {
   currency: string;
 }
 
-export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "CANCELED";
+export type PaymentStatus =
+  | "PENDING"
+  | "PAID"
+  | "FAILED"
+  | "CANCELED"
+  | "REFUNDED";
 
 export interface CheckoutPayment {
   id: string;
@@ -111,6 +123,8 @@ export interface PaymentSummary {
   refId: string | null;
   paidAt: string | null;
   createdAt: string;
+  planName: string;
+  subscriptionId: string | null;
   plan: PlanSummary;
 }
 
@@ -119,6 +133,7 @@ export interface SubscriptionSummary {
   status: SubscriptionStatus;
   currentPeriodStart: string;
   currentPeriodEnd: string;
+  planName: string;
   plan: PlanSummary;
 }
 
@@ -145,6 +160,22 @@ export interface CreateForecastRequest {
   analysis: ForecastAnalysis[];
   method: ForecastMethod[];
   candles: number;
+  strategy?: string;
+}
+
+export interface StrategySummary {
+  id: string;
+  name: string;
+  family: string;
+  description: string;
+  timeframes: ForecastTimeframe[];
+  defaultTimeframe: ForecastTimeframe;
+  chartProfile: string;
+  useMl: boolean;
+}
+
+export interface StrategiesResponse {
+  strategies: StrategySummary[];
 }
 
 export interface CreateForecastResponse {
@@ -217,6 +248,11 @@ export interface ForecastSeries {
     ema26: ForecastIndicatorPoint[];
     bbUpper: ForecastIndicatorPoint[];
     bbLower: ForecastIndicatorPoint[];
+    rsi14?: ForecastIndicatorPoint[];
+    macd?: ForecastIndicatorPoint[];
+    macdSignal?: ForecastIndicatorPoint[];
+    macdHistogram?: ForecastIndicatorPoint[];
+    vwap?: ForecastIndicatorPoint[];
   };
 }
 
@@ -290,6 +326,167 @@ export interface ForecastWarning {
   message: string;
 }
 
+export type ChartTone =
+  | "bullish"
+  | "bearish"
+  | "neutral"
+  | "entry"
+  | "stop"
+  | "target"
+  | "support"
+  | "resistance"
+  | "level"
+  | "warning"
+  | "prediction";
+
+export type ChartStyle = "solid" | "dashed" | "dotted";
+
+export interface StrategyEntryOrder {
+  price: number;
+  riskFraction?: number | null;
+  status?: string | null;
+  orderType?: string | null;
+}
+
+export interface ForecastStrategyInfo {
+  id: string;
+  name: string;
+  family: string;
+  status: string;
+  actionability: string;
+  direction: string;
+  setupState: string;
+  confidencePct?: number | null;
+  riskReward?: number | null;
+  entryOrders: StrategyEntryOrder[];
+  reasons: string[];
+  warnings: string[];
+}
+
+export interface ChartPriceLine {
+  price: number;
+  title: string;
+  tone: ChartTone;
+  style: ChartStyle;
+  axisLabel: boolean;
+}
+
+export interface ChartLevel {
+  price: number;
+  kind: string;
+  label: string;
+  touches?: number | null;
+}
+
+export interface ChartPoint {
+  time: number;
+  value: number;
+}
+
+export interface ChartZone {
+  startTime: number;
+  endTime: number;
+  low: number;
+  high: number;
+  label: string;
+  tone: ChartTone;
+  opacity: number;
+}
+
+export interface ChartSegment {
+  startTime: number;
+  startPrice: number;
+  endTime: number;
+  endPrice: number;
+  label: string;
+  tone: ChartTone;
+  style: ChartStyle;
+}
+
+export interface ChartMarker {
+  time: number;
+  position: "aboveBar" | "belowBar" | "inBar";
+  shape: "circle" | "square" | "arrowUp" | "arrowDown";
+  tone: ChartTone;
+  text: string;
+}
+
+export interface ChartLine {
+  id: string;
+  label: string;
+  tone: ChartTone;
+  style: ChartStyle;
+  points: ChartPoint[];
+}
+
+export interface ChartPatternKeyPoint {
+  time: number;
+  price: number;
+  label: string;
+}
+
+export interface ChartBoundaryLine {
+  startTime: number;
+  startPrice: number;
+  endTime: number;
+  endPrice: number;
+  type: string;
+}
+
+export interface ChartPattern {
+  id: string;
+  name: string;
+  direction: string;
+  status: string;
+  confidence?: number | null;
+  startTime: number;
+  endTime: number;
+  keyPoints: ChartPatternKeyPoint[];
+  boundaryLines: ChartBoundaryLine[];
+}
+
+export interface ChartFibonacci {
+  direction: string;
+  anchor: {
+    startTime: number;
+    endTime: number;
+    startPrice: number;
+    endPrice: number;
+  };
+  levels: Array<{ ratio: number; price: number }>;
+  goldenZone?: { low: number; high: number } | null;
+}
+
+export interface ChartOrderBlock {
+  startTime: number;
+  endTime: number;
+  low: number;
+  high: number;
+  label: string;
+  tone: ChartTone;
+}
+
+export interface ChartPrediction {
+  time: number;
+  price: number;
+  direction: string;
+  label: string;
+}
+
+export interface ChartOverlay {
+  priceLines: ChartPriceLine[];
+  levels: ChartLevel[];
+  zones: ChartZone[];
+  segments: ChartSegment[];
+  markers: ChartMarker[];
+  lines: ChartLine[];
+  patterns: ChartPattern[];
+  fibonacci?: ChartFibonacci | null;
+  orderBlock?: ChartOrderBlock | null;
+  channel: ChartLine[];
+  prediction?: ChartPrediction | null;
+}
+
 export interface ForecastResult {
   schemaVersion: "forecast.v1";
   meta: ForecastMeta;
@@ -302,6 +499,8 @@ export interface ForecastResult {
   models: ForecastModels;
   qualityGate: ForecastQualityGate;
   warnings: ForecastWarning[];
+  strategy?: ForecastStrategyInfo;
+  chart?: ChartOverlay;
 }
 
 export interface ForecastRequestSummary {
@@ -312,6 +511,7 @@ export interface ForecastRequestSummary {
   method: ForecastMethod[];
   candles: number;
   session?: ForecastSession;
+  strategy?: string;
 }
 
 export interface ForecastJobError {

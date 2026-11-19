@@ -5,6 +5,12 @@ export const RATE_LIMITS = {
   login: 5,
   register: 3,
   forecast: 10,
+  passwordChange: 5,
+  passwordForgot: 3,
+  passwordReset: 5,
+  emailChange: 3,
+  emailVerify: 10,
+  emailVerifyResend: 3,
 } as const;
 
 /**

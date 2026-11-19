@@ -21,6 +21,9 @@ vi.mock("@/lib/api-client", () => ({
 const user: PublicUser = {
   id: "user-1",
   email: "user@example.com",
+  displayName: null,
+  role: "USER",
+  emailVerifiedAt: "2026-01-01T00:00:00.000Z",
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 

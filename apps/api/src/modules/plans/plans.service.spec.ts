@@ -15,6 +15,7 @@ const PLAN: Plan = {
   currency: 'IRT',
   isActive: true,
   createdAt: new Date('2026-11-12T00:00:00Z'),
+  updatedAt: new Date('2026-11-12T00:00:00Z'),
 };
 
 interface PrismaMock {

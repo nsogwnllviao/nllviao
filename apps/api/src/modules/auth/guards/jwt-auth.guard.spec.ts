@@ -1,4 +1,8 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
@@ -12,6 +16,10 @@ interface JwtServiceMock {
 
 interface ReflectorMock {
   getAllAndOverride: jest.Mock;
+}
+
+interface PrismaMock {
+  user: { findUnique: jest.Mock };
 }
 
 function createRequest(authorization?: string): Request {
@@ -35,15 +43,24 @@ function createGuard(): {
   guard: JwtAuthGuard;
   jwtService: JwtServiceMock;
   reflector: ReflectorMock;
+  prisma: PrismaMock;
 } {
   const jwtService: JwtServiceMock = { verifyAsync: jest.fn() };
   const reflector: ReflectorMock = { getAllAndOverride: jest.fn() };
+  const prisma: PrismaMock = {
+    user: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ disabledAt: null, deletionRequestedAt: null }),
+    },
+  };
   const guard = new JwtAuthGuard(
     jwtService as unknown as JwtService,
     reflector as unknown as Reflector,
+    prisma as never,
   );
 
-  return { guard, jwtService, reflector };
+  return { guard, jwtService, reflector, prisma };
 }
 
 function expectUnauthorized(promise: Promise<boolean>): Promise<void> {
@@ -96,6 +113,39 @@ describe('JwtAuthGuard', () => {
       id: 'user-1',
       email: 'user@example.com',
     });
+  });
+
+  it('rejects a token for a disabled or deletion-requested account', async () => {
+    for (const account of [
+      { disabledAt: new Date(), deletionRequestedAt: null },
+      { disabledAt: null, deletionRequestedAt: new Date() },
+    ]) {
+      const { guard, jwtService, prisma } = createGuard();
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-1',
+        email: 'user@example.com',
+        type: 'access',
+      });
+      prisma.user.findUnique.mockResolvedValue(account);
+
+      await expect(
+        guard.canActivate(createContext(createRequest('Bearer valid-token'))),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    }
+  });
+
+  it('rejects a token whose user no longer exists', async () => {
+    const { guard, jwtService, prisma } = createGuard();
+    jwtService.verifyAsync.mockResolvedValue({
+      sub: 'user-1',
+      email: 'user@example.com',
+      type: 'access',
+    });
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expectUnauthorized(
+      guard.canActivate(createContext(createRequest('Bearer valid-token'))),
+    );
   });
 
   it('rejects an expired or invalid token', async () => {

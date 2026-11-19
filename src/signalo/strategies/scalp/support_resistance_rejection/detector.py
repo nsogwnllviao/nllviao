@@ -32,6 +32,23 @@ DEFAULT_PARAMS = {
     "rejection_lookback_bars": 8,
 }
 
+RELAXED_PARAMS = {
+    **DEFAULT_PARAMS,
+    "cluster_tolerance_pct": 0.22,
+    "max_level_age_bars": 180,
+    "wick_body_ratio_min": 0.35,
+    "penetration_atr_max": 0.75,
+    "sl_buffer_atr": 0.30,
+    "max_signal_age_bars": 18,
+    "min_risk_pct": 0.28,
+    "rejection_lookback_bars": 14,
+}
+
+
+def _params(params: dict | None, preset: str = "strict") -> dict:
+    base = RELAXED_PARAMS if str(preset).lower() == "relaxed" else DEFAULT_PARAMS
+    return {**base, **(params or {})}
+
 
 def _compute_target(entry: float, stop: float, direction: str, opposite_price, p: dict) -> float:
     mode = p.get("tp_mode", "mid_or_opposite")
@@ -73,9 +90,11 @@ def _try_long_support(
         return None  # never reached support
     if penetrated > p["penetration_atr_max"] and c < price:
         return None  # deep break without reclaim
-    if c < price - tol * 0.5:
+    close_tol = 0.85 if p.get("_relaxed") else 0.5
+    wick_floor = 0.12 if p.get("_relaxed") else 0.2
+    if c < price - tol * close_tol:
         return None  # closed below support
-    if lower_wick / body < p["wick_body_ratio_min"] and lower_wick < atr_last * 0.2:
+    if lower_wick / body < p["wick_body_ratio_min"] and lower_wick < atr_last * wick_floor:
         return None
     roc5 = (c / float(df["close"].iloc[max(0, last - 5)]) - 1) * 100
     if roc5 < -3.0:
@@ -143,9 +162,11 @@ def _try_short_resistance(
         return None  # never reached resistance
     if penetrated > p["penetration_atr_max"] and c > price:
         return None
-    if c > price + tol * 0.5:
+    close_tol = 0.85 if p.get("_relaxed") else 0.5
+    wick_floor = 0.12 if p.get("_relaxed") else 0.2
+    if c > price + tol * close_tol:
         return None  # closed above resistance
-    if upper_wick / body < p["wick_body_ratio_min"] and upper_wick < atr_last * 0.2:
+    if upper_wick / body < p["wick_body_ratio_min"] and upper_wick < atr_last * wick_floor:
         return None
     roc5 = (c / float(df["close"].iloc[max(0, last - 5)]) - 1) * 100
     if roc5 > 3.0:
@@ -194,8 +215,11 @@ def _try_short_resistance(
     )
 
 
-def detect_sr_rejection(df: pd.DataFrame, params: dict | None = None) -> TradeSignal:
-    p = {**DEFAULT_PARAMS, **(params or {})}
+def detect_sr_rejection(df: pd.DataFrame, params: dict | None = None,
+                        preset: str = "strict") -> TradeSignal:
+    p = _params(params, preset)
+    relaxed = str(preset).lower() == "relaxed"
+    p["_relaxed"] = relaxed
     signal = TradeSignal(strategy_params=p)
     if len(df) < 50:
         signal.status = DetectionStatus.NO_SIGNAL
@@ -257,8 +281,9 @@ def detect_sr_rejection(df: pd.DataFrame, params: dict | None = None) -> TradeSi
         upper_wick = h - max(o, c)
         lower_wick = min(o, c) - l
         # only levels near this bar (avoid distant S/R false hits)
-        near_sup = [lv for lv in sup_levels if abs(lv["price"] - c) <= atr_i * 2.0 and abs(lv["price"] - l) <= atr_i * 1.25]
-        near_res = [lv for lv in res_levels if abs(lv["price"] - c) <= atr_i * 2.0 and abs(lv["price"] - h) <= atr_i * 1.25]
+        close_mult, wick_mult = (2.8, 1.6) if relaxed else (2.0, 1.25)
+        near_sup = [lv for lv in sup_levels if abs(lv["price"] - c) <= atr_i * close_mult and abs(lv["price"] - l) <= atr_i * wick_mult]
+        near_res = [lv for lv in res_levels if abs(lv["price"] - c) <= atr_i * close_mult and abs(lv["price"] - h) <= atr_i * wick_mult]
         for lv in sorted(near_sup, key=lambda x: abs(x["price"] - c)):
             cand = _try_long_support(
                 df, bar_i, lv, atr_i, o, h, l, c, body, lower_wick, res_levels, p

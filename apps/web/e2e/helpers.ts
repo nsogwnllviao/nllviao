@@ -3,6 +3,16 @@ import { messages } from "../src/lib/messages";
 
 const E2E_PASSWORD = "E2ePassword123!";
 
+export const E2E_ADMIN = {
+  email: process.env.E2E_ADMIN_EMAIL ?? "e2e-admin@example.com",
+  password: process.env.E2E_ADMIN_PASSWORD ?? "E2eAdminPassword123!",
+} as const;
+
+export const E2E_CUSTOMER = {
+  email: process.env.E2E_CUSTOMER_EMAIL ?? "e2e-customer@example.com",
+  password: process.env.E2E_CUSTOMER_PASSWORD ?? "E2eCustomerPassword123!",
+} as const;
+
 export interface E2eUser {
   email: string;
   password: string;
@@ -19,6 +29,27 @@ export function uniqueEmail(): string {
  * has replaced the register page. Each Playwright test gets a fresh context,
  * so no logout or manual cookie cleanup is required.
  */
+export async function loginUser(
+  page: Page,
+  user: { email: string; password: string },
+): Promise<void> {
+  await page.goto("/login");
+  await expect(
+    page.getByRole("heading", { name: messages.login }),
+  ).toBeVisible();
+
+  await page.getByLabel(messages.email).fill(user.email);
+  await page.getByLabel(messages.password).fill(user.password);
+  await page
+    .getByRole("button", { name: messages.login, exact: true })
+    .click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(
+    page.getByRole("heading", { name: messages.dashboard }),
+  ).toBeVisible();
+}
+
 export async function registerUser(page: Page): Promise<E2eUser> {
   const user: E2eUser = {
     email: uniqueEmail(),

@@ -163,12 +163,19 @@ export class ApiKeysService {
           select: {
             id: true,
             email: true,
+            disabledAt: true,
+            deletionRequestedAt: true,
           },
         },
       },
     });
 
-    if (!record || record.revokedAt !== null) {
+    if (
+      !record ||
+      record.revokedAt !== null ||
+      record.user.disabledAt !== null ||
+      record.user.deletionRequestedAt !== null
+    ) {
       return null;
     }
 

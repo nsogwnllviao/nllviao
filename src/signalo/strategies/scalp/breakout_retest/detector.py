@@ -35,6 +35,24 @@ DEFAULT_PARAMS = {
     "min_risk_pct": 0.30,  # floor so costs don't auto-kill every 5m setup
 }
 
+# Restored from the archived scalp_relaxed package as a preset, so the same
+# detector and tests own both behaviours.
+RELAXED_PARAMS = {
+    **DEFAULT_PARAMS,
+    "cluster_tolerance_pct": 0.22,
+    "breakout_atr_mult": 0.08,
+    "retest_window": 16,
+    "retest_tolerance_atr": 0.75,
+    "sl_buffer_atr": 0.40,
+    "max_signal_age_bars": 18,
+    "min_risk_pct": 0.28,
+}
+
+
+def _params(params: dict | None, preset: str = "strict") -> dict:
+    base = RELAXED_PARAMS if str(preset).lower() == "relaxed" else DEFAULT_PARAMS
+    return {**base, **(params or {})}
+
 
 def _atr_at(atr_s: pd.Series, idx: int, fallback_price: float) -> float:
     if idx < 0 or idx >= len(atr_s):
@@ -45,8 +63,9 @@ def _atr_at(atr_s: pd.Series, idx: int, fallback_price: float) -> float:
     return v
 
 
-def detect_breakout_retest(df: pd.DataFrame, params: dict | None = None) -> TradeSignal:
-    p = {**DEFAULT_PARAMS, **(params or {})}
+def detect_breakout_retest(df: pd.DataFrame, params: dict | None = None,
+                           preset: str = "strict") -> TradeSignal:
+    p = _params(params, preset)
     signal = TradeSignal(strategy_params=p)
     if len(df) < 50:
         signal.status = DetectionStatus.NO_SIGNAL

@@ -3,19 +3,22 @@ import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ApiKeysModule } from '../api-keys/api-keys.module';
+import { MailModule } from '../mail/mail.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthGuard } from './guards/auth.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { PasswordHasher } from './services/password-hasher.service';
+import { RolesGuard } from './guards/roles.guard';
+import { AuthTokenService } from './services/auth-token.service';
 
 @Module({
   imports: [
     UsersModule,
     SubscriptionsModule,
     ApiKeysModule,
+    MailModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
@@ -29,12 +32,19 @@ import { PasswordHasher } from './services/password-hasher.service';
   controllers: [AuthController],
   providers: [
     AuthService,
-    PasswordHasher,
+    AuthTokenService,
     JwtAuthGuard,
     {
       provide: APP_GUARD,
       useClass: AuthGuard,
     },
+    // Runs after AuthGuard so `request.user` is already populated. It only
+    // touches the database when a handler/controller declares @Roles().
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
   ],
+  exports: [AuthService, AuthTokenService],
 })
 export class AuthModule {}

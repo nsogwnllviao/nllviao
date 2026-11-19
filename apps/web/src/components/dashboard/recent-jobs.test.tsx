@@ -9,6 +9,7 @@ const job: JobListItem = {
   status: "QUEUED",
   symbol: "BTCUSDT",
   timeframe: "4h",
+  strategy: "technicalview_no_ai",
   createdAt: "2026-11-14T10:00:00.000Z",
   finishedAt: null,
   errorCode: null,
@@ -37,6 +38,9 @@ describe("RecentJobs", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("columnheader", { name: messages.jobTimeframe }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: messages.forecastStrategy }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("columnheader", { name: messages.jobStatus }),

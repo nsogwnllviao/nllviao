@@ -28,9 +28,13 @@ def run_strategy(
     slippage_pct: float = DEFAULT_SLIPPAGE_PCT,
     write_chart: bool = True,
     write_csv: bool = True,
+    write_json: bool = True,
+    preset: str = "strict",
 ) -> dict[str, Any]:
-    signal = detect_vwap_pullback(df, params)
-    p = {**DEFAULT_PARAMS, **(params or {})}
+    signal = detect_vwap_pullback(df, params, preset=preset)
+    from signalo.strategies.scalp.vwap_pullback.detector import _params
+
+    p = _params(params, preset)
     min_rr = float(p.get("min_rr", 1.2))
     signal = finalize_signal_for_execution(
         signal, df,
@@ -50,4 +54,5 @@ def run_strategy(
     kwargs["vwap"] = vwap_session(df)
     kwargs["write_chart"] = write_chart
     kwargs["write_csv"] = write_csv
+    kwargs["write_json"] = write_json
     return build_output_bundle(**kwargs)

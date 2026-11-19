@@ -213,7 +213,12 @@ describe('ApiKeysService', () => {
       id: 'key-1',
       secretHash: sha256(SECRET),
       revokedAt: null,
-      user: { id: USER_ID, email: EMAIL },
+      user: {
+        id: USER_ID,
+        email: EMAIL,
+        disabledAt: null,
+        deletionRequestedAt: null,
+      },
     });
     prisma.apiKey.update.mockResolvedValue({});
     const service = createService(prisma);
@@ -231,7 +236,14 @@ describe('ApiKeysService', () => {
         id: true,
         secretHash: true,
         revokedAt: true,
-        user: { select: { id: true, email: true } },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            disabledAt: true,
+            deletionRequestedAt: true,
+          },
+        },
       },
     });
     expect(prisma.apiKey.update).toHaveBeenCalledWith({
@@ -276,7 +288,12 @@ describe('ApiKeysService', () => {
       id: 'key-1',
       secretHash: sha256(SECRET),
       revokedAt: CREATED_AT,
-      user: { id: USER_ID, email: EMAIL },
+      user: {
+        id: USER_ID,
+        email: EMAIL,
+        disabledAt: null,
+        deletionRequestedAt: null,
+      },
     });
     const service = createService(prisma);
 
@@ -292,7 +309,12 @@ describe('ApiKeysService', () => {
       id: 'key-1',
       secretHash: sha256('f'.repeat(64)),
       revokedAt: null,
-      user: { id: USER_ID, email: EMAIL },
+      user: {
+        id: USER_ID,
+        email: EMAIL,
+        disabledAt: null,
+        deletionRequestedAt: null,
+      },
     });
     const service = createService(prisma);
 
@@ -308,7 +330,12 @@ describe('ApiKeysService', () => {
       id: 'key-1',
       secretHash: 'abcd',
       revokedAt: null,
-      user: { id: USER_ID, email: EMAIL },
+      user: {
+        id: USER_ID,
+        email: EMAIL,
+        disabledAt: null,
+        deletionRequestedAt: null,
+      },
     });
     const service = createService(prisma);
 
@@ -323,7 +350,12 @@ describe('ApiKeysService', () => {
       id: 'key-1',
       secretHash: sha256(SECRET),
       revokedAt: null,
-      user: { id: USER_ID, email: EMAIL },
+      user: {
+        id: USER_ID,
+        email: EMAIL,
+        disabledAt: null,
+        deletionRequestedAt: null,
+      },
     });
     prisma.apiKey.update.mockRejectedValue(new Error('database unavailable'));
     const service = createService(prisma);

@@ -24,6 +24,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
     currency: 'IRT',
     isActive: true,
     createdAt: new Date('2026-11-12T00:00:00Z'),
+    updatedAt: new Date('2026-11-12T00:00:00Z'),
     ...overrides,
   };
 }
@@ -35,6 +36,7 @@ function makeSubscription(plan: Plan): SubscriptionWithPlan {
     id: 'subscription-1',
     userId: USER_ID,
     planId: plan.id,
+    planName: plan.name,
     status: SubscriptionStatus.ACTIVE,
     currentPeriodStart: new Date(now.getTime() - DAY_IN_MS),
     currentPeriodEnd: new Date(now.getTime() + 29 * DAY_IN_MS),
@@ -66,6 +68,7 @@ interface TxMock {
 }
 
 interface PrismaMock {
+  user: { findUnique: jest.Mock };
   usageLedger: { count: jest.Mock };
   job: { count: jest.Mock };
 }
@@ -91,6 +94,9 @@ function createTxMock(): TxMock {
 
 function createPrismaMock(): PrismaMock {
   return {
+    user: {
+      findUnique: jest.fn().mockResolvedValue({ disabledAt: null }),
+    },
     usageLedger: { count: jest.fn().mockResolvedValue(0) },
     job: { count: jest.fn().mockResolvedValue(0) },
   };

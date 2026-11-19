@@ -53,6 +53,7 @@ COPY --chown=node:node apps/api/src ./src
 COPY --chown=node:node apps/api/scripts ./scripts
 COPY --chown=node:node apps/api/tsconfig.json ./tsconfig.json
 COPY --chown=node:node contracts/v1 /app/contracts/v1
+COPY --chown=node:node config/strategy_catalog.json /app/config/strategy_catalog.json
 
 USER node
 

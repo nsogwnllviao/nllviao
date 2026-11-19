@@ -74,7 +74,7 @@ P0 یعنی «کار می‌کند»، نه «آماده production». P1 درو
 | cache با Redis | در MVP نداریم. پلن‌ها در حافظه process کش می‌شوند و در write باطل می‌شوند. | یک API instance داریم؛ Redis cache فقط invalidation و ریسک eviction اضافه می‌کند. |
 | API Key | P1، نه P0. | MVP وب با JWT کار می‌کند؛ مصرف‌کننده خارجی API هنوز وجود ندارد. |
 | پلن پرداختی | P2؛ در MVP فقط پلن رایگان فعال می‌شد. T70 با `BILLING_MODE=zarinpal`، checkout و callback/verify زرین‌پال (sandbox پیش‌فرض) و قیمت تومانی اضافه شد. `BILLING_MODE=disabled` همچنان 501 می‌دهد. | درخواست محصول برای T70 و قیمت تومانی. |
-| `allowed_strategies` | به `allowed_analyses` و `allowed_methods` تبدیل می‌شود. | API فعلی `analysis` و `method` دارد، نه `strategy`؛ schema مرده نسازیم. |
+| `allowed_strategies` | در MVP اولیه به `allowed_analyses`/`allowed_methods` تبدیل شد؛ در T80 فیلد اختیاری `strategy` و کاتالوگ `GET /api/strategies` اضافه شد. | مسیر MVP بدون schema مرده شروع شد؛ اکنون اجرای ۱۵ استراتژی موجود از همان job/worker پشتیبانی می‌شود. |
 | `futures` و `leverage` ورودی | از قرارداد SaaS v1 حذف می‌شوند. leverage به‌صورت اطلاعاتی در نتیجه می‌ماند. | فرم MVP فیوچرز ندارد؛ کاهش سطح ریسک و ساده‌سازی قرارداد. |
 | فیلدهای Redis Stream | هر entry فقط یک فیلد `payload` دارد که JSON معتبر طبق schema است. | mapping ساده‌تر، versioning ممکن، تست قرارداد مستقیم. |
 | نام‌گذاری wire | JSON بیرونی `camelCase` است؛ ستون‌های Postgres `snake_case`. | سازگاری با TypeScript و Nest؛ map شدن در لایه persistence. |
@@ -1150,6 +1150,8 @@ make test-all
 
 **T70 — پیاده‌سازی‌شده:** `PaymentProvider` و `ZarinpalPaymentProvider` در `apps/api/src/modules/payments`، checkout و callback/verify سمت سرور، جدول `payments`، idempotency callback و رسید ساده. زرین‌پال webhook ندارد؛ callback تأییدشده معادل idempotent webhook است. قیمت‌ها به تومان شدند (`price_toman`، `pro=190000`، `currency=IRT`) و UI پلن‌ها checkout را شروع می‌کند.
 
+**T80 — پیاده‌سازی‌شده (استراتژی + چارت):** `config/strategy_catalog.json` منبع واحد ۱۵ استراتژی است؛ `GET /api/strategies` و فیلد اختیاری `strategy` در `POST /api/forecast` اضافه شد. `src/signalo/strategy_core.py` استراتژی‌ها را pure و بدون فایل اجرا می‌کند و `strategy_result_builder.py` بلوک‌های اختیاری `strategy`/`chart` را در `forecast.v1` می‌سازد. چارت وب چندپنلی (volume/RSI/MACD) و overlayهای zone/segment/marker/fibonacci/orderBlock را رندر می‌کند. مدل‌های حذف‌شدهٔ legacy با preset/alias واقعی برگشتند و `fasttest_final` مسیر رجیستری اصلاح شد. راهنما: [`../guides/STRATEGY_CHARTS_FA.md`](../guides/STRATEGY_CHARTS_FA.md).
+
 ---
 
 ## ۹. ترتیب اجرا و مسیر بحرانی
@@ -1239,3 +1241,20 @@ T53 → P1 (T60…T67)
 - coverage عددی، snapshot کل UI، chaos/load test زودهنگام
 
 هر مورد P2 فقط با یکی از این شاهدها شروع می‌شود: شکایت کاربر، incident واقعی، عدد صف/تأخیر، نیاز درآمدی، یا بدهی فنی مستند.
+
+## ADM — پنل ادمین و پروفایل کاربر (پس از MVP)
+
+این بخش پس از تحویل MVP اضافه شد و جای «admin/RBAC خارج از محدوده» را در فاز جدید می‌گیرد.
+
+| ID | کار | وضعیت |
+|---|---|---|
+| ADM-01 | نقش `USER/ADMIN`، `RolesGuard` با DB lookup، `@JwtOnly` برای `/admin` | انجام شد |
+| ADM-02 | فیلدهای پروفایل، `AuthToken`، session family، `disabledAt`/`deletionRequestedAt` | انجام شد |
+| ADM-03 | CLI `admin:grant`، `admin:revoke`، `admin:list` و bootstrap اولین ادمین | انجام شد |
+| ADM-04 | API کاربران/اشتراک/پرداخت/پلن/job/audit ادمین + UI | انجام شد |
+| ADM-05 | audit append-only و صفحه‌ی تاریخچه | انجام شد |
+| ADM-06 | پروفایل کاربر، تاریخچه اشتراک/پرداخت، تمدید ۳۰ روزه | انجام شد |
+| ADM-07 | ایمیل verification/تغییر ایمیل/reset رمز، نشست‌ها، API key UI، درخواست حذف | انجام شد |
+| ADM-08 | 2FA ادمین، hard delete/anonymize خودکار، RBAC چندنقشی (Finance/Support)، impersonation | آینده |
+
+نکته: `seed.sql` از `ON CONFLICT DO NOTHING` استفاده می‌کند؛ DB منبع حقیقت پلن‌ها است. برای جزئیات به `docs/guides/SAAS_ADMIN_FA.md` و `docs/guides/SAAS_PROFILE_FA.md` مراجعه کنید.

@@ -179,6 +179,30 @@ def run_analysis(market, symbol, timeframe, candles, focus, output_dir="fasttest
             strategy_rows.append(row)
         except Exception as exc:
             strategy_rows.append({"strategy_id": strategy.get("strategy_id"), "strategy": strategy.get("name"), "passed": False, "error": str(exc), "weight_raw": 0.0})
+    # Optional legacy research charts for the best passed strategies. These are
+    # PNG artifacts for local/CLI use only; the SaaS worker never imports them.
+    charts_dir = out / "charts"
+    chart_candidates = sorted(
+        (row for row in strategy_rows if row.get("passed")),
+        key=lambda row: (float(row.get("win_rate") or 0), float(row.get("return") or 0)),
+        reverse=True,
+    )[:5]
+    for row in chart_candidates:
+        strategy = next((item for item in registry if item.get("strategy_id") == row.get("strategy_id")), None)
+        if strategy is None:
+            continue
+        try:
+            from signalo.core.strategy_charts import render_strategy_backtest_chart
+
+            sig = signals(df, strategy)
+            bt = backtest(df, sig, cost)
+            chart_path = charts_dir / f"{strategy['strategy_id']}_{symbol}_{timeframe}.png"
+            row["chart_path"] = render_strategy_backtest_chart(
+                df, sig, bt, chart_path,
+                title=f"{strategy['name']} · {symbol} · {timeframe}",
+            )
+        except Exception:
+            row["chart_path"] = ""
     strategy_denominator = sum(x["weight_raw"] for x in strategy_rows if x.get("passed"))
     strategy_pred = float(sum(x["prediction"] * x["weight_raw"] for x in strategy_rows if x.get("passed")) / strategy_denominator) if strategy_denominator else None
     strategy_direction_return = (strategy_pred - current) / current if strategy_pred is not None else None

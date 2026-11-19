@@ -58,6 +58,9 @@ INDICATOR_COLUMNS = {
     "ema26": "ema26",
     "bbUpper": "bb_upper",
     "bbLower": "bb_lower",
+    "rsi14": "rsi14",
+    "macd": "macd",
+    "macdSignal": "macd_signal",
 }
 
 
@@ -284,7 +287,7 @@ def build_forecast_result(
         indicator_df = None
 
     indicator_points: dict[str, list[IndicatorPoint]] = {
-        key: [] for key in INDICATOR_COLUMNS
+        key: [] for key in (*INDICATOR_COLUMNS, "macdHistogram")
     }
     if indicator_df is not None:
         for time_value, position in candle_positions:
@@ -297,6 +300,12 @@ def build_forecast_result(
                     indicator_points[key].append(
                         IndicatorPoint(time=time_value, value=value)
                     )
+            macd_value = _finite(row.get("macd"))
+            signal_value = _finite(row.get("macd_signal"))
+            if macd_value is not None and signal_value is not None:
+                indicator_points["macdHistogram"].append(
+                    IndicatorPoint(time=time_value, value=macd_value - signal_value)
+                )
 
     series = ForecastSeries(
         limit=limit,
@@ -308,6 +317,10 @@ def build_forecast_result(
             ema26=indicator_points["ema26"],
             bbUpper=indicator_points["bbUpper"],
             bbLower=indicator_points["bbLower"],
+            rsi14=indicator_points["rsi14"],
+            macd=indicator_points["macd"],
+            macdSignal=indicator_points["macdSignal"],
+            macdHistogram=indicator_points["macdHistogram"],
         ),
     )
 

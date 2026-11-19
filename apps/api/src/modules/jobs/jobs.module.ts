@@ -26,6 +26,6 @@ import { ResultContractValidator } from './result-contract.validator';
       useFactory: () => new Logger('JobsModule'),
     },
   ],
-  exports: [JobsService],
+  exports: [JobsService, JobPublisherService],
 })
 export class JobsModule {}

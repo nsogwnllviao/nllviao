@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import threading
 import time
 from pathlib import Path
@@ -199,6 +200,47 @@ def _message(payload: str | None, message_id: str = "1-0") -> StreamMessage:
 
 def _statuses(streams: FakeStreams) -> list[str]:
     return [parse_result(payload).status for _, payload in streams.added]
+
+
+def test_strategy_job_publishes_running_and_strategy_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import numpy as np
+
+    index = pd.date_range("2024-01-01", periods=220, freq="h", tz="UTC")
+    close = 100 * (1 + 0.0015 * np.arange(220) + 0.012 * np.sin(np.arange(220) / 7))
+    frame = pd.DataFrame(
+        {
+            "open_time": index,
+            "open": close * 0.999,
+            "high": close * 1.008,
+            "low": close * 0.992,
+            "close": close,
+            "volume": np.linspace(10, 30, 220),
+        }
+    )
+    frame.attrs["data_source"] = "fixture"
+
+    monkeypatch.setattr(
+        worker_module,
+        "load_candles",
+        lambda params, fixture_csv=None, **kwargs: (frame, "fixture"),
+    )
+
+    payload = json.loads(JOB_PAYLOAD)
+    payload["request"]["strategy"] = "technicalview_no_ai"
+    streams = FakeStreams()
+    worker = Worker(_settings(), streams=streams)
+
+    assert worker.process_message(_message(json.dumps(payload))) is True
+
+    assert _statuses(streams) == ["RUNNING", "OK"]
+    result = parse_result(streams.added[1][1]).result
+    assert result is not None
+    assert result.strategy is not None
+    assert result.strategy.id == "technicalview_no_ai"
+    assert result.chart is not None
+    assert "matplotlib" not in sys.modules
 
 
 def test_success_publishes_running_and_ok_then_acks(

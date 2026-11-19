@@ -87,6 +87,7 @@ class Timeframe(str, Enum):
     M30 = "30m"
     H1 = "1h"
     H4 = "4h"
+    H12 = "12h"
     D1 = "1d"
 
 
@@ -167,6 +168,9 @@ class ForecastRequest(_ContractModel):
     method: list[Method] = Field(min_length=1, max_length=2)
     candles: int = Field(ge=100, le=5000)
     session: Session = Session.UTC
+    strategy: str | None = Field(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"
+    )
 
     @field_validator("analysis")
     @classmethod
@@ -260,6 +264,11 @@ class SeriesIndicators(_ContractModel):
     ema26: list[IndicatorPoint] = Field(max_length=300)
     bbUpper: list[IndicatorPoint] = Field(max_length=300)
     bbLower: list[IndicatorPoint] = Field(max_length=300)
+    rsi14: list[IndicatorPoint] = Field(default_factory=list, max_length=300)
+    macd: list[IndicatorPoint] = Field(default_factory=list, max_length=300)
+    macdSignal: list[IndicatorPoint] = Field(default_factory=list, max_length=300)
+    macdHistogram: list[IndicatorPoint] = Field(default_factory=list, max_length=300)
+    vwap: list[IndicatorPoint] = Field(default_factory=list, max_length=300)
 
 
 class ForecastSeries(_ContractModel):
@@ -347,6 +356,175 @@ class WarningItem(_ContractModel):
     message: str = Field(min_length=1, max_length=500)
 
 
+# ---------------------------------------------------------------------------
+# Strategy metadata and chart overlays (optional extensions of forecast.v1)
+# ---------------------------------------------------------------------------
+
+ChartTone = Literal[
+    "bullish", "bearish", "neutral", "entry", "stop", "target",
+    "support", "resistance", "level", "warning", "prediction",
+]
+ChartStyle = Literal["solid", "dashed", "dotted"]
+
+
+class StrategyEntryOrder(_ContractModel):
+    price: float
+    riskFraction: float | None = Field(default=None, ge=0)
+    status: str | None = Field(default=None, max_length=64)
+    orderType: str | None = Field(default=None, max_length=64)
+
+
+class StrategyInfo(_ContractModel):
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=128)
+    family: str = Field(min_length=1, max_length=64)
+    status: str = Field(min_length=1, max_length=64)
+    actionability: str = Field(min_length=1, max_length=32)
+    direction: str = Field(min_length=1, max_length=32)
+    setupState: str = Field(min_length=1, max_length=64)
+    confidencePct: float | None = Field(default=None, ge=0, le=100)
+    riskReward: float | None = Field(default=None, ge=0)
+    entryOrders: list[StrategyEntryOrder] = Field(default_factory=list, max_length=10)
+    reasons: list[str] = Field(default_factory=list, max_length=10)
+    warnings: list[str] = Field(default_factory=list, max_length=20)
+
+
+class ChartPriceLine(_ContractModel):
+    price: float
+    title: str = Field(min_length=1, max_length=64)
+    tone: ChartTone = "level"
+    style: ChartStyle = "solid"
+    axisLabel: bool = True
+
+
+class ChartLevel(_ContractModel):
+    price: float
+    kind: str = Field(min_length=1, max_length=32)
+    label: str = Field(min_length=1, max_length=64)
+    touches: int | None = Field(default=None, ge=0)
+
+
+class ChartPoint(_ContractModel):
+    time: int
+    value: float
+
+
+class ChartZone(_ContractModel):
+    startTime: int
+    endTime: int
+    low: float
+    high: float
+    label: str = Field(min_length=1, max_length=64)
+    tone: ChartTone = "neutral"
+    opacity: float = Field(default=0.12, ge=0, le=1)
+
+
+class ChartSegment(_ContractModel):
+    startTime: int
+    startPrice: float
+    endTime: int
+    endPrice: float
+    label: str = Field(default="", max_length=64)
+    tone: ChartTone = "level"
+    style: ChartStyle = "solid"
+
+
+class ChartMarker(_ContractModel):
+    time: int
+    position: Literal["aboveBar", "belowBar", "inBar"] = "aboveBar"
+    shape: Literal["circle", "square", "arrowUp", "arrowDown"] = "circle"
+    tone: ChartTone = "level"
+    text: str = Field(default="", max_length=64)
+
+
+class ChartLine(_ContractModel):
+    id: str = Field(min_length=1, max_length=64)
+    label: str = Field(min_length=1, max_length=64)
+    tone: ChartTone = "level"
+    style: ChartStyle = "solid"
+    points: list[ChartPoint] = Field(max_length=300)
+
+
+class ChartPatternKeyPoint(_ContractModel):
+    time: int
+    price: float
+    label: str = Field(default="", max_length=64)
+
+
+class ChartBoundaryLine(_ContractModel):
+    startTime: int
+    startPrice: float
+    endTime: int
+    endPrice: float
+    type: str = Field(default="line", max_length=32)
+
+
+class ChartPattern(_ContractModel):
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=128)
+    direction: str = Field(default="", max_length=32)
+    status: str = Field(default="", max_length=32)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    startTime: int
+    endTime: int
+    keyPoints: list[ChartPatternKeyPoint] = Field(default_factory=list, max_length=30)
+    boundaryLines: list[ChartBoundaryLine] = Field(default_factory=list, max_length=10)
+
+
+class ChartFibonacciAnchor(_ContractModel):
+    startTime: int
+    endTime: int
+    startPrice: float
+    endPrice: float
+
+
+class ChartFibonacciLevel(_ContractModel):
+    ratio: float
+    price: float
+
+
+class ChartGoldenZone(_ContractModel):
+    low: float
+    high: float
+
+
+class ChartFibonacci(_ContractModel):
+    direction: str = Field(default="", max_length=32)
+    anchor: ChartFibonacciAnchor
+    levels: list[ChartFibonacciLevel] = Field(max_length=10)
+    goldenZone: ChartGoldenZone | None = None
+
+
+class ChartOrderBlock(_ContractModel):
+    startTime: int
+    endTime: int
+    low: float
+    high: float
+    label: str = Field(min_length=1, max_length=64)
+    tone: ChartTone = "warning"
+
+
+class ChartPrediction(_ContractModel):
+    time: int
+    price: float
+    direction: str = Field(default="", max_length=32)
+    label: str = Field(min_length=1, max_length=64)
+
+
+class ChartOverlay(_ContractModel):
+    priceLines: list[ChartPriceLine] = Field(default_factory=list, max_length=20)
+    levels: list[ChartLevel] = Field(default_factory=list, max_length=20)
+    zones: list[ChartZone] = Field(default_factory=list, max_length=20)
+    segments: list[ChartSegment] = Field(default_factory=list, max_length=40)
+    markers: list[ChartMarker] = Field(default_factory=list, max_length=60)
+    lines: list[ChartLine] = Field(default_factory=list, max_length=6)
+    patterns: list[ChartPattern] = Field(default_factory=list, max_length=20)
+    fibonacci: ChartFibonacci | None = None
+    orderBlock: ChartOrderBlock | None = None
+    channel: list[ChartLine] = Field(default_factory=list, max_length=3)
+    prediction: ChartPrediction | None = None
+
+
 class ForecastResult(_ContractModel):
     schemaVersion: Literal["forecast.v1"]
     meta: ForecastMeta
@@ -359,6 +537,8 @@ class ForecastResult(_ContractModel):
     models: Models
     qualityGate: QualityGate
     warnings: list[WarningItem] = Field(max_length=20)
+    strategy: StrategyInfo | None = None
+    chart: ChartOverlay | None = None
 
 
 # ---------------------------------------------------------------------------

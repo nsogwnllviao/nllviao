@@ -20,6 +20,8 @@ src/signalo.egg-info/
 
 # Generated data & run outputs (reproducible; never commit)
 data/outputs/
+data/mail-outbox/
+apps/api/data/
 /results/
 /*_output/
 /*_outputs/

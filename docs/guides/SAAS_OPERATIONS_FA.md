@@ -715,3 +715,41 @@ curl -k -o /dev/null -s -w '%{http_code}\n' https://localhost/api/docs-json
 - certbot/renewal خودکار
 - Prometheus/Grafana/ELK/Sentry و alerting سنگین
 - Swagger UI سفارشی سنگین، theme یا CSP جداگانه
+
+## ۲۰. پروفایل، ادمین و SMTP
+
+### ساخت و مدیریت ادمین
+
+```bash
+make admin-grant EMAIL=admin@example.com
+make admin-list
+make admin-revoke EMAIL=admin@example.com
+```
+
+- کاربر باید از قبل ثبت‌نام کرده باشد.
+- آخرین ادمین فعال قابل revoke نیست.
+- demote/disable ادمین از پنل هم فوری اثر می‌کند؛ `RolesGuard` نقش را از DB می‌خواند.
+
+### SMTP
+
+- `MAIL_MODE=disabled` فقط برای محیطی است که ایمیل نمی‌خواهد؛ endpointهای verification/reset با `503 EMAIL_NOT_CONFIGURED` پاسخ می‌دهند.
+- `MAIL_MODE=log` فقط local؛ پیام‌ها در `MAIL_OUTBOX_DIR` با mode 600 نوشته می‌شوند. در production ممنوع است.
+- production باید `MAIL_MODE=smtp` با `SMTP_HOST/PORT/SECURE/USER/PASSWORD/MAIL_FROM` باشد.
+- شکست ارسال ایمیل در register نباید حساب را rollback کند؛ در forgot/reset پاسخ عمومی 202 حفظ می‌شود. توکن یا لینک کامل هرگز در log چاپ نمی‌شود.
+- TTLها: verification ۲۴ ساعت، email change ۱ ساعت، password reset ۱ ساعت؛ همه single-use و hash‌شده.
+
+### پشتیبانی کاربر
+
+- برای قفل حساب از `/admin/users/[id]` → disable استفاده کنید؛ JwtAuthGuard وضعیت حساب را در هر درخواست از DB می‌خواند، بنابراین refresh/API key/job و access token جاری فوراً بسته می‌شوند.
+- resend verification و trigger reset رمز، رمز یا توکن را به ادمین نشان نمی‌دهد.
+- revoke همه نشست‌ها یا همه API keyهای کاربر از تب امنیت همان صفحه انجام می‌شود.
+- درخواست حذف حساب را می‌توانید از همان صفحه لغو کنید؛ این کار حساب را دوباره فعال می‌کند.
+- refund فقط ثبت داخلی است؛ بازپرداخت واقعی باید در پنل زرین‌پال/فرایند مالی انجام شود.
+
+### تغییر رفتار seed
+
+`apps/api/prisma/seed.sql` دیگر پلن‌های موجود را overwrite نمی‌کند. از این نسخه:
+- DB منبع حقیقت پلن‌هاست.
+- تغییر قیمت/سهمیه از `/admin/plans` انجام می‌شود.
+- روی DB خالی، seed همان `free` و `pro` اولیه را می‌سازد.
+- اگر عمداً می‌خواهید پلن‌ها را به مقدار اولیه برگردانید، این کار را دستی و پس از backup انجام دهید.

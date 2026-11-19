@@ -258,15 +258,35 @@ describe('OpenAPI document (e2e)', () => {
 
   it('allows bearer or api-key on user-scoped endpoints', () => {
     for (const path of [
-      '/api/me',
       '/api/me/usage',
       '/api/subscriptions',
+      '/api/payments',
       '/api/payments/checkout',
       '/api/payments/{paymentId}',
     ]) {
       for (const operation of Object.values(document.paths[path])) {
         expect(hasSecurity(operation, 'bearer')).toBe(true);
         expect(hasSecurity(operation, 'api-key')).toBe(true);
+      }
+    }
+
+    expect(hasSecurity(document.paths['/api/me'].get, 'bearer')).toBe(true);
+    expect(hasSecurity(document.paths['/api/me'].get, 'api-key')).toBe(true);
+    expect(hasSecurity(document.paths['/api/me'].patch, 'bearer')).toBe(true);
+    expect(hasSecurity(document.paths['/api/me'].patch, 'api-key')).toBe(false);
+  });
+
+  it('documents the admin surface as bearer-JWT only', () => {
+    const adminPaths = Object.keys(document.paths).filter((path) =>
+      path.startsWith('/api/admin/'),
+    );
+
+    expect(adminPaths.length).toBeGreaterThan(0);
+
+    for (const path of adminPaths) {
+      for (const operation of Object.values(document.paths[path])) {
+        expect(hasSecurity(operation, 'bearer')).toBe(true);
+        expect(hasSecurity(operation, 'api-key')).toBe(false);
       }
     }
   });

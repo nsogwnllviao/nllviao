@@ -30,6 +30,7 @@ from typing import Any, Callable
 
 ROOT = REPO_ROOT
 from signalo.core.chart_artifacts import resolve_png_chart
+from signalo.core.strategy_catalog import model_timeframes as _catalog_model_timeframes
 
 # Fixed, reproducible Binance USDT universe. This is intentionally not fetched
 # at runtime: changing market rankings must never change a saved scan implicitly.
@@ -60,23 +61,7 @@ TOP_150_USDT = [
 ]
 TOP_150_USDT = list(dict.fromkeys(TOP_150_USDT))[:150]
 
-MODEL_TIMEFRAMES: dict[str, tuple[str, ...]] = {
-    "technicalview_ai": ("1h", "4h", "1d"),
-    "technicalview_no_ai": ("1h", "4h", "1d"),
-    "technicalviewsimple_ai": ("1h", "4h", "1d"),
-    "technicalviewsimple_no_ai": ("1h", "4h", "1d"),
-    "candlepattern": ("1h", "4h"),
-    "candlepattern_no_ml": ("1h", "4h"),
-    "scalp_vwap_pullback": ("5m", "15m"),
-    "scalp_breakout_retest": ("5m", "15m"),
-    "scalp_support_resistance_rejection": ("5m", "15m"),
-    "scalprelaxed_vwap_pullback": ("5m", "15m"),
-    "scalprelaxed_breakout_retest": ("5m", "15m"),
-    "scalprelaxed_support_resistance_rejection": ("5m", "15m"),
-    "alirezastrategy": ("4h", "12h", "1d"),
-    "alirezastrategy_shadow": ("4h", "12h", "1d"),
-    "alirezastrategy_relaxed": ("4h", "12h", "1d"),
-}
+MODEL_TIMEFRAMES: dict[str, tuple[str, ...]] = _catalog_model_timeframes()
 
 
 def _jsonable(value: Any) -> Any:
@@ -272,31 +257,64 @@ def is_valid_scalp_signal(report: dict[str, Any]) -> bool:
 
 def _run_technicalview(model: str, symbol: str, timeframe: str, out: Path, candles: int, chart: int,
                        save_chart: bool = True) -> dict[str, Any]:
-    if model.startswith("technicalviewsimple_"):
-        package = "technicalviewsimple_noAI" if model == "technicalviewsimple_no_ai" else "technicalviewsimple"
-    else:
-        package = "technicalview"
-    module = __import__(f"{package}.chart", fromlist=["TechnicalViewRequest", "run_technical_view"])
+    """Run TechnicalView (full or simple) through the shared engine.
+
+    The removed ``technicalviewsimple`` packages are represented as catalog
+    presets: the same analysis engine with a compact chart profile and no ML.
+    """
+    module = __import__("signalo.strategies.technicalview.chart",
+                        fromlist=["TechnicalViewRequest", "run_technical_view"])
     TechnicalViewRequest = module.TechnicalViewRequest
     run_technical_view = module.run_technical_view
     use_ml = model in {"technicalview_ai", "technicalviewsimple_ai"}
-    request = TechnicalViewRequest(symbol=symbol, timeframe=timeframe, analysis_candles=candles,
-                                   chart_candles=min(chart, 50), output_dir=str(out),
-                                   use_ml=use_ml, save_chart=save_chart)
+    simple = model.startswith("technicalviewsimple_")
+    request = TechnicalViewRequest(
+        symbol=symbol,
+        timeframe=timeframe,
+        analysis_candles=candles,
+        chart_candles=min(max(15, int(chart)), 50) if simple else min(max(15, int(chart)), 300),
+        output_dir=str(out),
+        use_ml=use_ml,
+        save_chart=save_chart,
+        save_report=save_chart,
+        simple_chart=simple,
+    )
     result = run_technical_view(request)
+    structure_direction = str(result.get("analysis_direction") or "").upper()
+    direction = "LONG" if structure_direction == "BULLISH" else "SHORT" if structure_direction == "BEARISH" else "NO TRADE"
+    result.setdefault("direction", direction)
+    result.setdefault("status", "READY" if direction != "NO TRADE" else "NO TRADE")
     result["model"] = model
     result["ai_prediction_enabled"] = use_ml
+    result["chart_profile"] = "simple" if simple else "full"
     return result
 
 
 def _run_candlepattern(model: str, symbol: str, timeframe: str, out: Path, candles: int, chart: int,
                        save_chart: bool = True) -> dict[str, Any]:
-    package = "candlepattern_NoML_fast" if model == "candlepattern_no_ml" else "candlepattern"
-    pipeline = __import__(f"{package}.pipeline", fromlist=["run_candlepattern"])
-    result = pipeline.run_candlepattern(symbol=symbol, timeframe=timeframe, analysis_candles=candles,
-                                        chart_candles=chart, market="crypto", output_dir=str(out), render=save_chart)
+    pipeline = __import__("signalo.strategies.candlepattern.pipeline",
+                          fromlist=["run_candlepattern"])
+    fast = model == "candlepattern_no_ml"
+    analysis_candles = min(int(candles), 40) if fast else int(candles)
+    result = pipeline.run_candlepattern(
+        symbol=symbol,
+        timeframe=timeframe,
+        analysis_candles=analysis_candles,
+        chart_candles=min(max(15, int(chart)), 300) if not fast else min(max(15, int(chart)), 40),
+        market="crypto",
+        output_dir=str(out),
+        render=save_chart,
+        use_ml=not fast,
+        fast=fast,
+        write_outputs=save_chart,
+    )
+    summary = result.get("signal_summary") or {}
+    consensus = str(summary.get("consensus_direction") or "none").lower()
+    direction = "LONG" if consensus == "bullish" else "SHORT" if consensus == "bearish" else "NO TRADE"
+    result.setdefault("direction", direction)
+    result.setdefault("status", "READY" if direction != "NO TRADE" else "NO TRADE")
     result["model"] = model
-    result["ai_prediction_enabled"] = model == "candlepattern"
+    result["ai_prediction_enabled"] = not fast
     return result
 
 
@@ -304,15 +322,17 @@ def _run_scalp(model: str, symbol: str, timeframe: str, out: Path, candles: int,
                save_chart: bool = True) -> dict[str, Any]:
     relaxed = model.startswith("scalprelaxed_")
     strategy = model.split("_", 1)[1] if not relaxed else model[len("scalprelaxed_"):]
-    package = "scalp_relaxed" if relaxed else "scalp"
-    module = __import__(f"{package}.{strategy}.strategy", fromlist=["run_strategy"])
-    data_access = __import__(f"{package}.common.data_access", fromlist=["fetch_scalp_ohlcv"])
+    module = __import__(f"signalo.strategies.scalp.{strategy}.strategy", fromlist=["run_strategy"])
+    data_access = __import__("signalo.strategies.scalp.common.data_access",
+                             fromlist=["fetch_scalp_ohlcv"])
     df = data_access.fetch_scalp_ohlcv(symbol, timeframe, candles, source="binance")
     source = str(df.attrs.get("data_source", "binance"))
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     kwargs = dict(df=df, symbol=symbol, timeframe=timeframe, analysis_candles=candles,
-                  chart_candles=chart, data_source=source, write_chart=save_chart, write_csv=save_chart)
+                  chart_candles=chart, data_source=source, write_chart=save_chart,
+                  write_csv=save_chart, write_json=save_chart,
+                  preset="relaxed" if relaxed else "strict")
     try:
         result = module.run_strategy(**kwargs, output_dir=str(out))
     except FileNotFoundError as exc:
@@ -325,21 +345,37 @@ def _run_scalp(model: str, symbol: str, timeframe: str, out: Path, candles: int,
         result["output_path_fallback"] = True
         result["output_path_warning"] = f"Primary output path failed: {failed_path}"
     result["model"] = model
+    result["preset"] = "relaxed" if relaxed else "strict"
     return result
 
 
 def _run_alireza(model: str, symbol: str, timeframe: str, out: Path, candles: int, chart: int,
                  save_chart: bool = True) -> dict[str, Any]:
-    package = {"alirezastrategy": "alirezastrategy", "alirezastrategy_shadow": "alirezastrategy_shadow",
-               "alirezastrategy_relaxed": "alirezastrategy_easymode"}[model]
-    module = __import__(f"{package}.core", fromlist=["StrategyRequest", "StrategyService"])
+    module = __import__("signalo.strategies.alirezastrategy.core",
+                        fromlist=["StrategyRequest", "StrategyService"])
+    preset = {
+        "alirezastrategy": "body",
+        "alirezastrategy_shadow": "shadow",
+        "alirezastrategy_relaxed": "relaxed",
+    }[model]
     htf = {"4h": "12h", "12h": "1d", "1d": "1w"}.get(timeframe, "1d")
-    request = module.StrategyRequest(symbol=symbol, timeframe=timeframe, higher_timeframe=htf,
-                                     candle_count=candles, chart_candles=max(15, min(chart, 300)),
-                                     use_ml=False, use_news=False, save_data=save_chart, save_chart=save_chart,
-                                     output_dir=str(out), run_id=f"{_slug(symbol)}_{timeframe}_{_slug(model)}")
+    request = module.StrategyRequest(
+        symbol=symbol,
+        timeframe=timeframe,
+        higher_timeframe=htf,
+        candle_count=candles,
+        chart_candles=max(15, min(chart, 300)),
+        use_ml=False,
+        use_news=False,
+        save_data=save_chart,
+        save_chart=save_chart,
+        output_dir=str(out),
+        run_id=f"{_slug(symbol)}_{timeframe}_{_slug(model)}",
+        preset=preset,
+    )
     result = module.StrategyService().analyze(request)
     result["model"] = model
+    result["preset"] = preset
     return result
 
 

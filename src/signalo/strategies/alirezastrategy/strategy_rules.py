@@ -907,7 +907,7 @@ def build_rule_setup(df: pd.DataFrame, symbol: str, htf: str, ltf: str, htf_df: 
         from structure_validation import detect_secondary_leg, reconcile_leg, validate_leg_anchors
     secondary_leg = detect_secondary_leg(df, htf_context.get("direction"), c)
     leg_reconciliation = reconcile_leg(leg, secondary_leg)
-    leg_anchor_validation = validate_leg_anchors(df, leg)
+    leg_anchor_validation = validate_leg_anchors(df, leg, c)
     if not leg.get("valid"):
         # OB detection stays independent of the LEG: preserve a qualifying
         # spinning-top OB found in the most recent 50 LTF candles, but never

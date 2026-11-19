@@ -150,6 +150,37 @@ curl -k -H "Authorization: Bearer $ACCESS_TOKEN" \
 - job کاربر دیگر `404` با کد `NOT_FOUND` می‌دهد (نه `403`) تا وجود شناسه افشا نشود.
 - `status` یکی از `QUEUED`، `RUNNING`، `DONE`، `FAILED`، `EXPIRED` است.
 
+### اجرای استراتژی از همان endpoint
+
+کاتالوگ را بگیرید:
+
+```bash
+curl -k -H "Authorization: Bearer $ACCESS_TOKEN" https://localhost/api/strategies
+```
+
+سپس همان `POST /api/forecast` را با فیلد اختیاری `strategy` بفرستید:
+
+```bash
+curl -k -X POST https://localhost/api/forecast \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "market": "crypto",
+    "symbol": "BTCUSDT",
+    "timeframe": "4h",
+    "analysis": ["technical"],
+    "method": ["ml"],
+    "candles": 500,
+    "session": "utc",
+    "strategy": "alirezastrategy"
+  }'
+```
+
+`analysis` و `method` برای سازگاری v1 اجباری‌اند اما در حالت استراتژی نادیده گرفته می‌شوند.
+timeframe باید در `timeframes` استراتژی باشد. نتیجه همچنان `forecast.v1` است و بلوک‌های
+اختیاری `strategy` و `chart` را برای UI/چارت دارد. جزئیات overlay در
+[`STRATEGY_CHARTS_FA.md`](STRATEGY_CHARTS_FA.md) آمده است.
+
 با API key همین درخواست انجام می‌شود؛ فقط header را عوض کنید:
 
 ```bash
@@ -275,3 +306,11 @@ curl -k -fsS https://localhost/api/docs | head
 ```
 
 هیچ token، API key، cookie، password یا مقدار کامل env را در issue، log، مستندات یا snapshot قرار ندهید. مثال‌های OpenAPI فقط placeholder هستند و نمونه‌ی واقعی credential نیستند.
+
+## ۱۰. پروفایل و ادمین
+
+- `GET /api/me` اکنون `displayName`، `role`، `emailVerifiedAt` را هم برمی‌گرداند. `PATCH /api/me` فقط `displayName` را عوض می‌کند و JWT-only است.
+- مسیرهای self-service امنیت حساب: `POST /api/auth/password/change|forgot|reset`، `POST /api/auth/email/verify|verify/resend|change|change/confirm`، `GET/DELETE /api/auth/sessions[/:id]` و `POST /api/auth/logout-all`. جزئیات در [`SAAS_PROFILE_FA.md`](SAAS_PROFILE_FA.md).
+- تاریخچه کاربر: `GET /api/subscriptions` و `GET /api/payments?limit=&cursor=` (پاسخ `{payments,nextCursor}`). `PaymentSummary` شامل `planName` و `subscriptionId` است.
+- همه‌ی مسیرهای `/api/admin/*` فقط Bearer JWT با نقش `ADMIN` را می‌پذیرند؛ `X-API-Key` با `403 FORBIDDEN` رد می‌شود. لیست‌ها `{items,nextCursor}` و `limit=1..100` دارند. فهرست کامل endpointها و invariantها در [`SAAS_ADMIN_FA.md`](SAAS_ADMIN_FA.md).
+- خطاها همان envelope v1 هستند. کدهای ادمین شامل `CANNOT_MODIFY_SELF`، `LAST_ADMIN`، `PLAN_HAS_ACTIVE_SUBSCRIPTIONS`، `PAYMENT_NOT_REFUNDABLE` و `JOB_NOT_RETRYABLE` است.

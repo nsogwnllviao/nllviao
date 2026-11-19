@@ -1,5 +1,4 @@
 import {
-  ConflictException,
   HttpException,
   HttpStatus,
   Inject,
@@ -8,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PaymentStatus, SubscriptionStatus } from '@prisma/client';
+import { PaymentStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { PlansService } from '../plans/plans.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
@@ -72,13 +71,6 @@ function planNotPayable(): HttpException {
   );
 }
 
-function planAlreadyActive(): ConflictException {
-  return new ConflictException({
-    code: 'PLAN_ALREADY_ACTIVE',
-    message: 'plan is already active',
-  });
-}
-
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
@@ -115,19 +107,9 @@ export class PaymentsService {
       throw planNotPayable();
     }
 
-    const active = await this.prisma.subscription.findFirst({
-      where: { userId, status: SubscriptionStatus.ACTIVE },
-      include: { plan: true },
-    });
-
-    if (
-      active &&
-      active.planId === planId &&
-      active.currentPeriodEnd.getTime() > Date.now()
-    ) {
-      throw planAlreadyActive();
-    }
-
+    // A checkout for the currently active paid plan is a renewal: the
+    // callback extends the same subscription by one billing period. There is
+    // no proration when the user switches to a different plan.
     // Supersede abandoned checkouts for the same plan so repeated clicks do
     // not leave an unbounded set of PENDING rows. A late verified callback for
     // a superseded payment can still move FAILED -> PAID and activate once.
@@ -144,6 +126,7 @@ export class PaymentsService {
       data: {
         userId,
         planId,
+        planName: plan.name,
         provider: this.provider.name,
         amountToman: plan.priceToman,
         currency: plan.currency,
@@ -212,6 +195,14 @@ export class PaymentsService {
     }
 
     if (payment.status === PaymentStatus.PAID) {
+      if (payment.subscriptionId === null) {
+        const activated = await this.activatePaidPayment(payment.id);
+
+        if (!activated) {
+          return { outcome: 'failed' };
+        }
+      }
+
       return {
         outcome: 'success',
         ...(payment.refId ? { refId: payment.refId } : {}),
@@ -260,8 +251,11 @@ export class PaymentsService {
       return { outcome: 'failed' };
     }
 
+    // Persist the successful charge first. Activation is a separate,
+    // retryable step so a subscription/plan failure can never roll the paid
+    // status back and leave a charged payment looking unpaid.
     try {
-      const result = await this.prisma.$transaction(async (tx) => {
+      const marked = await this.prisma.$transaction(async (tx) => {
         const updated = await tx.payment.updateMany({
           where: {
             id: payment.id,
@@ -274,42 +268,41 @@ export class PaymentsService {
           },
         });
 
-        if (updated.count === 0) {
-          const current = await tx.payment.findUnique({
-            where: { id: payment.id },
-            select: { status: true, refId: true },
-          });
-
-          if (current?.status === PaymentStatus.PAID) {
-            return { kind: 'already_paid' as const, refId: current.refId };
-          }
-
-          return {
-            kind: 'not_paid' as const,
-            refId: null,
-            status: current?.status ?? null,
-          };
+        if (updated.count === 1) {
+          return { kind: 'marked' as const };
         }
 
-        await this.subscriptionsService.activatePaidPlanInTransaction(
-          tx,
-          payment.userId,
-          payment.planId,
-        );
+        const current = await tx.payment.findUnique({
+          where: { id: payment.id },
+          select: { status: true },
+        });
 
-        return { kind: 'activated' as const, refId: verification.refId };
+        if (current?.status === PaymentStatus.PAID) {
+          return { kind: 'already_paid' as const };
+        }
+
+        return {
+          kind: 'not_paid' as const,
+          status: current?.status ?? null,
+        };
       });
 
-      if (result.kind === 'not_paid') {
+      if (marked.kind === 'not_paid') {
         return {
           outcome:
-            result.status === PaymentStatus.CANCELED ? 'canceled' : 'failed',
+            marked.status === PaymentStatus.CANCELED ? 'canceled' : 'failed',
         };
+      }
+
+      const activated = await this.activatePaidPayment(payment.id);
+
+      if (!activated) {
+        return { outcome: 'failed' };
       }
 
       return {
         outcome: 'success',
-        ...(result.refId ? { refId: result.refId } : {}),
+        ...(verification.refId ? { refId: verification.refId } : {}),
       };
     } catch (error) {
       this.logger.error(
@@ -319,6 +312,56 @@ export class PaymentsService {
       );
       return { outcome: 'failed' };
     }
+  }
+
+  /**
+   * Activates or renews the plan for an already-PAID payment and links the
+   * subscription back to the payment. Idempotent: a payment that already has a
+   * subscription is returned without extending the period again.
+   */
+  private async activatePaidPayment(paymentId: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.findUnique({
+        where: { id: paymentId },
+        select: {
+          id: true,
+          userId: true,
+          planId: true,
+          status: true,
+          subscriptionId: true,
+        },
+      });
+
+      if (!payment || payment.status !== PaymentStatus.PAID) {
+        return false;
+      }
+
+      if (payment.subscriptionId !== null) {
+        const linked = await tx.subscription.findUnique({
+          where: { id: payment.subscriptionId },
+          select: { id: true },
+        });
+
+        if (linked) {
+          return true;
+        }
+      }
+
+      const subscription =
+        await this.subscriptionsService.activatePaidPlanInTransaction(
+          tx,
+          payment.userId,
+          payment.planId,
+          30,
+        );
+
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: { subscriptionId: subscription.id },
+      });
+
+      return true;
+    });
   }
 
   async getForUser(userId: string, paymentId: string): Promise<PaymentSummary> {
@@ -332,6 +375,47 @@ export class PaymentsService {
     }
 
     return this.toSummary(payment);
+  }
+
+  async listForUser(
+    userId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<{ payments: PaymentSummary[]; nextCursor: string | null }> {
+    const cursorRecord = cursor
+      ? await this.prisma.payment.findFirst({
+          where: { id: cursor, userId },
+          select: { id: true, createdAt: true },
+        })
+      : null;
+
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        userId,
+        ...(cursorRecord
+          ? {
+              OR: [
+                { createdAt: { lt: cursorRecord.createdAt } },
+                {
+                  createdAt: cursorRecord.createdAt,
+                  id: { lt: cursorRecord.id },
+                },
+              ],
+            }
+          : {}),
+      },
+      include: { plan: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+    });
+
+    const hasMore = payments.length > limit;
+    const items = hasMore ? payments.slice(0, limit) : payments;
+
+    return {
+      payments: items.map((payment) => this.toSummary(payment)),
+      nextCursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
   }
 
   buildWebRedirect(result: PaymentCallbackResult): string {
@@ -373,6 +457,8 @@ export class PaymentsService {
       refId: payment.refId,
       paidAt: payment.paidAt,
       createdAt: payment.createdAt,
+      planName: payment.planName ?? payment.plan.name,
+      subscriptionId: payment.subscriptionId,
       plan: this.plansService.toSummary(payment.plan),
     };
   }

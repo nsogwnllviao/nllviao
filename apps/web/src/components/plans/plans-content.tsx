@@ -214,7 +214,9 @@ export function PlansContent({
   }
 
   async function handleActivate(plan: PlanSummary) {
-    if (activating.current || subscription?.plan.id === plan.id) {
+    const isSamePlan = subscription?.plan.id === plan.id;
+
+    if (activating.current || (isSamePlan && plan.priceToman === 0)) {
       return;
     }
 

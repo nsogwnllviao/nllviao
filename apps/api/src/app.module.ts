@@ -11,8 +11,11 @@ import { MeteringModule } from './modules/metering/metering.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PlansModule } from './modules/plans/plans.module';
 import { RateLimitModule } from './modules/rate-limit/rate-limit.module';
+import { SecurityModule } from './modules/security/security.module';
+import { StrategiesModule } from './modules/strategies/strategies.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { UsersModule } from './modules/users/users.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { validateEnv } from './config/env.validation';
 
 @Module({
@@ -25,12 +28,15 @@ import { validateEnv } from './config/env.validation';
     ScheduleModule.forRoot(),
     PrismaModule,
     RedisModule,
+    SecurityModule,
     PlansModule,
     SubscriptionsModule,
     PaymentsModule,
     MeteringModule,
     JobsModule,
+    StrategiesModule,
     AuthModule,
+    AdminModule,
     // Global guards run in module import order: AuthModule registers AuthGuard
     // first so `request.user` is populated before the rate-limit tracker runs.
     RateLimitModule,

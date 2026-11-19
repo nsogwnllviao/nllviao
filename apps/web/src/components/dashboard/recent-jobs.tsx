@@ -64,6 +64,9 @@ export function RecentJobs({ jobs }: { jobs: JobListItem[] }) {
                 {messages.jobTimeframe}
               </th>
               <th scope="col" className={headerCellClasses}>
+                {messages.forecastStrategy}
+              </th>
+              <th scope="col" className={headerCellClasses}>
                 {messages.jobStatus}
               </th>
               <th scope="col" className={headerCellClasses}>
@@ -88,6 +91,11 @@ export function RecentJobs({ jobs }: { jobs: JobListItem[] }) {
                 <td dir="ltr" className={`${bodyCellClasses} text-left`}>
                   <span className="text-xs font-semibold text-muted">
                     {job.timeframe ?? messages.notAvailable}
+                  </span>
+                </td>
+                <td className={bodyCellClasses}>
+                  <span className="text-xs font-semibold text-mint-800">
+                    {job.strategy ?? messages.notAvailable}
                   </span>
                 </td>
                 <td className={bodyCellClasses}>

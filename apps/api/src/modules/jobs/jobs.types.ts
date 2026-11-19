@@ -8,6 +8,7 @@ export const FORECAST_TIMEFRAMES = [
   '30m',
   '1h',
   '4h',
+  '12h',
   '1d',
 ] as const;
 export const FORECAST_ANALYSES = [
@@ -40,6 +41,7 @@ export interface NormalizedForecastRequest {
   method: ForecastMethod[];
   candles: number;
   session: ForecastSession;
+  strategy?: string;
 }
 
 export interface JobMessagePayload {
@@ -82,6 +84,7 @@ export interface JobListItem {
   status: JobStatus;
   symbol: string | null;
   timeframe: string | null;
+  strategy: string | null;
   createdAt: Date;
   finishedAt: Date | null;
   errorCode: string | null;
@@ -183,7 +186,20 @@ export function normalizeForecastRequest(
     throw new Error('invalid forecast request');
   }
 
-  return {
+  const strategyValue = value.strategy;
+
+  if (
+    strategyValue !== undefined &&
+    strategyValue !== null &&
+    (typeof strategyValue !== 'string' ||
+      strategyValue.length < 1 ||
+      strategyValue.length > 64 ||
+      !/^[A-Za-z0-9_-]+$/.test(strategyValue))
+  ) {
+    throw new Error('invalid forecast request');
+  }
+
+  const request: NormalizedForecastRequest = {
     market,
     symbol,
     timeframe,
@@ -192,18 +208,26 @@ export function normalizeForecastRequest(
     candles,
     session: sessionValue,
   };
+
+  if (typeof strategyValue === 'string') {
+    request.strategy = strategyValue;
+  }
+
+  return request;
 }
 
 export function readJobRequestSummary(value: unknown): {
   symbol: string | null;
   timeframe: string | null;
+  strategy: string | null;
 } {
   if (!isRecord(value)) {
-    return { symbol: null, timeframe: null };
+    return { symbol: null, timeframe: null, strategy: null };
   }
 
   return {
     symbol: typeof value.symbol === 'string' ? value.symbol : null,
     timeframe: typeof value.timeframe === 'string' ? value.timeframe : null,
+    strategy: typeof value.strategy === 'string' ? value.strategy : null,
   };
 }

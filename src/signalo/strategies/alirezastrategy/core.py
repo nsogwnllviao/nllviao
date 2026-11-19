@@ -52,6 +52,17 @@ class StrategyRequest:
     save_chart: bool = True
     output_dir: str = "results/alirezastrategy"
     run_id: str | None = None  # optional custom stamp; default is the UTC run date/time
+    preset: str = "body"  # body | shadow | relaxed
+
+
+PRESET_CONFIG: dict[str, dict[str, Any]] = {
+    "body": {},
+    "shadow": {"leg_price_basis": "wick"},
+    "relaxed": {
+        "leg_selection_mode": "largest_in_viewport",
+        "show_potential_leg_preview": True,
+    },
+}
 
 
 def _json_default(obj: Any) -> Any:
@@ -849,6 +860,10 @@ class StrategyService:
         started = time.perf_counter()
         if isinstance(request, dict):
             request = StrategyRequest(**{k: v for k, v in request.items() if k in StrategyRequest.__dataclass_fields__})
+        preset = str(request.preset or "body").lower()
+        if preset not in PRESET_CONFIG:
+            raise ValueError(f"UNKNOWN_ALIREZA_PRESET:{preset}")
+        request.strategy_config = {**PRESET_CONFIG[preset], **(request.strategy_config or {})}
         if not 15 <= int(request.chart_candles) <= 300:
             raise ValueError("AlirezaStrategy chart_candles must be between 15 and 300")
         df, source, warnings = self._load(request)
