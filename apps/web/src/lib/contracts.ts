@@ -473,6 +473,12 @@ export interface ChartPrediction {
   label: string;
 }
 
+export interface ChartCandleHighlight {
+  time: number;
+  tone: ChartTone;
+  label: string;
+}
+
 export interface ChartOverlay {
   priceLines: ChartPriceLine[];
   levels: ChartLevel[];
@@ -484,6 +490,7 @@ export interface ChartOverlay {
   fibonacci?: ChartFibonacci | null;
   orderBlock?: ChartOrderBlock | null;
   channel: ChartLine[];
+  candleHighlights?: ChartCandleHighlight[];
   prediction?: ChartPrediction | null;
 }
 

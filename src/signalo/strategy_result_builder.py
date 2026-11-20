@@ -652,6 +652,52 @@ def _alireza_overlay(run: StrategyRun, tm: _TimeMap, levels: list[ChartLevel]) -
     )
 
 
+def build_chart_overlay(
+    run: StrategyRun,
+    *,
+    timeframe: str | None = None,
+    series_limit: int = 300,
+) -> ChartOverlay:
+    """Build the ChartOverlay for a pure strategy run.
+
+    This is the structured replacement for legacy PNG rendering on the SaaS
+    path.  ``timeframe`` and ``series_limit`` default to the values carried by
+    the run when omitted.
+    """
+    df = run.df
+    if len(df) == 0:
+        return ChartOverlay()
+
+    limit = max(1, min(300, int(series_limit)))
+    start = max(0, len(df) - limit)
+    tf = timeframe or str(run.report.get("timeframe") or run.strategy.get("default_timeframe") or "1h")
+    tm = _TimeMap(df, start, tf)
+
+    current = _finite(run.report.get("current_price"))
+    if current is None:
+        current = _finite(df["close"].iloc[-1], 0.0) or 0.0
+    levels_list = _levels_from_report(run.report, current)
+
+    if run.family == "technicalview":
+        chart = _technicalview_overlay(run, tm, levels_list)
+    elif run.family == "candlepattern":
+        chart = _candlepattern_overlay(run, tm, levels_list)
+    elif run.family == "scalp":
+        chart = _scalp_overlay(run, tm, levels_list)
+    elif run.family == "alirezastrategy":
+        chart = _alireza_overlay(run, tm, levels_list)
+    else:
+        chart = ChartOverlay(levels=levels_list)
+
+    if run.family == "technicalview" and run.strategy.get("chart_profile") == "simple":
+        chart = ChartOverlay(
+            priceLines=chart.priceLines,
+            levels=chart.levels,
+            prediction=chart.prediction,
+        )
+    return chart
+
+
 def build_strategy_result(
     run: StrategyRun,
     request: ForecastRequest,
@@ -735,22 +781,7 @@ def build_strategy_result(
     if (run.data_source or "").lower() in {"", "unknown"}:
         warnings.append(WarningItem(code=WarningCode.DATA_SOURCE_UNKNOWN,
                                     message="market data source is unknown"))
-    if run.family == "technicalview":
-        chart = _technicalview_overlay(run, tm, levels_list)
-    elif run.family == "candlepattern":
-        chart = _candlepattern_overlay(run, tm, levels_list)
-    elif run.family == "scalp":
-        chart = _scalp_overlay(run, tm, levels_list)
-    elif run.family == "alirezastrategy":
-        chart = _alireza_overlay(run, tm, levels_list)
-    else:
-        chart = ChartOverlay(levels=levels_list)
-    if run.family == "technicalview" and run.strategy.get("chart_profile") == "simple":
-        chart = ChartOverlay(
-            priceLines=chart.priceLines,
-            levels=chart.levels,
-            prediction=chart.prediction,
-        )
+    chart = build_chart_overlay(run, timeframe=request.timeframe.value, series_limit=limit)
     result = ForecastResult(
         schemaVersion="forecast.v1",
         meta=ForecastMeta(

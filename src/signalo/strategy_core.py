@@ -319,6 +319,13 @@ def _alireza(run: StrategyRun, timeframe: str, preset: str, htf_df: pd.DataFrame
         "preset": preset,
     })
 
+def build_chart_overlay(run, *, timeframe=None, series_limit=300):
+    """Structured chart overlay for a pure strategy run (see strategy_result_builder)."""
+    from signalo.strategy_result_builder import build_chart_overlay as _build
+
+    return _build(run, timeframe=timeframe, series_limit=series_limit)
+
+
 
 def run_strategy(
     strategy_id: str,

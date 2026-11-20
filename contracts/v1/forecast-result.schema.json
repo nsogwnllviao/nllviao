@@ -1251,6 +1251,15 @@
             }
           ],
           "default": null
+        },
+        "candleHighlights": {
+          "items": {
+            "$ref": "#/$defs/ChartCandleHighlight"
+          },
+          "maxItems": 60,
+          "title": "Candlehighlights",
+          "type": "array",
+          "default": []
         }
       },
       "title": "ChartOverlay",
@@ -1745,6 +1754,42 @@
         "setupState"
       ],
       "title": "StrategyInfo",
+      "type": "object"
+    },
+    "ChartCandleHighlight": {
+      "additionalProperties": false,
+      "properties": {
+        "time": {
+          "type": "integer"
+        },
+        "tone": {
+          "default": "neutral",
+          "enum": [
+            "bullish",
+            "bearish",
+            "neutral",
+            "entry",
+            "stop",
+            "target",
+            "support",
+            "resistance",
+            "level",
+            "warning",
+            "prediction"
+          ],
+          "title": "Tone",
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 64,
+          "default": ""
+        }
+      },
+      "required": [
+        "time"
+      ],
+      "title": "ChartCandleHighlight",
       "type": "object"
     }
   }

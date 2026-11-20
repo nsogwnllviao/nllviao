@@ -511,6 +511,12 @@ class ChartPrediction(_ContractModel):
     label: str = Field(min_length=1, max_length=64)
 
 
+class ChartCandleHighlight(_ContractModel):
+    time: int
+    tone: ChartTone = "neutral"
+    label: str = Field(default="", max_length=64)
+
+
 class ChartOverlay(_ContractModel):
     priceLines: list[ChartPriceLine] = Field(default_factory=list, max_length=20)
     levels: list[ChartLevel] = Field(default_factory=list, max_length=20)
@@ -522,6 +528,7 @@ class ChartOverlay(_ContractModel):
     fibonacci: ChartFibonacci | None = None
     orderBlock: ChartOrderBlock | None = None
     channel: list[ChartLine] = Field(default_factory=list, max_length=3)
+    candleHighlights: list[ChartCandleHighlight] = Field(default_factory=list, max_length=60)
     prediction: ChartPrediction | None = None
 
 
