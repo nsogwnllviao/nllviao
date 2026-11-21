@@ -67,7 +67,7 @@ describe("RequireAdmin", () => {
     );
     expect(
       screen.getByRole("link", { name: adminMessages.goHome }),
-    ).toHaveAttribute("href", "/");
+    ).toHaveAttribute("href", "/dashboard");
     expect(screen.queryByText("admin content")).not.toBeInTheDocument();
     expect(mocks.replace).not.toHaveBeenCalled();
   });

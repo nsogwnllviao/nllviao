@@ -120,7 +120,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </span>
             </span>
 
-            <Link href="/" className="btn-secondary px-3 py-2 text-xs">
+            <Link href="/dashboard" className="btn-secondary px-3 py-2 text-xs">
               {adminMessages.backToApp}
             </Link>
 

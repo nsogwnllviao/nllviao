@@ -8,7 +8,7 @@ export function SiteFooter() {
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <BrandLink href="/home" />
+            <BrandLink href="/" />
             <p className="mt-3 text-sm leading-7 text-muted">
               {messages.appDescription}
             </p>

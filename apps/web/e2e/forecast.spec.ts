@@ -70,7 +70,7 @@ test.describe("forecast", () => {
       .getByRole("link", { name: messages.forecastResultBackToDashboard })
       .click();
 
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/dashboard\/?$/);
 
     const dailyUsage = page.getByRole("progressbar", {
       name: messages.dailyUsage,

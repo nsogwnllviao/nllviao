@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { fallbackBlogList, fetchBlogListServer } from "@/lib/blog-api";
 
 const STATIC_ROUTES = [
-  "/home",
+  "/",
   "/features",
   "/pricing",
   "/about",

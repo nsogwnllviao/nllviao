@@ -4,7 +4,7 @@ export interface SiteNavLink {
 }
 
 export const siteNavLinks: SiteNavLink[] = [
-  { href: "/home", label: "خانه" },
+  { href: "/", label: "خانه" },
   { href: "/features", label: "قابلیت‌ها" },
   { href: "/pricing", label: "قیمت‌گذاری" },
   { href: "/blog", label: "بلاگ" },

@@ -5,7 +5,7 @@ test.describe("marketing and blog", () => {
   test("home page renders public header, hero and footer", async ({
     page,
   }) => {
-    await page.goto("/home");
+    await page.goto("/");
 
     // Header brand + navigation are visible without authentication.
     await expect(
@@ -30,6 +30,7 @@ test.describe("marketing and blog", () => {
 
   test("all marketing pages load with header and footer", async ({ page }) => {
     for (const path of [
+      "/",
       "/features",
       "/pricing",
       "/about",

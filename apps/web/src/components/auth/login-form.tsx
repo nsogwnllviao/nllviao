@@ -76,7 +76,7 @@ export function LoginForm() {
   useEffect(() => {
     if (status === "authenticated" && !redirected.current) {
       redirected.current = true;
-      router.replace("/");
+      router.replace("/dashboard");
     }
   }, [router, status]);
 
@@ -129,7 +129,7 @@ export function LoginForm() {
 
       if (!redirected.current) {
         redirected.current = true;
-        router.replace("/");
+        router.replace("/dashboard");
       }
     } catch (error) {
       setFormError(getLoginErrorMessage(error));

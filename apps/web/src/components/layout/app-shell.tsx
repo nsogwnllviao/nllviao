@@ -13,9 +13,10 @@ import { useAuth } from "@/providers/auth-provider";
 
 const navigation = [
   {
-    href: "/",
+    href: "/dashboard",
     label: messages.dashboard,
-    isActive: (pathname: string) => pathname === "/",
+    isActive: (pathname: string) =>
+      pathname === "/dashboard" || pathname === "/",
   },
   {
     href: "/forecast/new",
@@ -119,7 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-line/80 bg-paper/85 backdrop-blur-xl">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <BrandLink />
+            <BrandLink href="/dashboard" />
 
             <nav
               aria-label={messages.mainNavigation}

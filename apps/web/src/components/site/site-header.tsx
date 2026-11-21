@@ -62,7 +62,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-line/80 bg-paper/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <BrandLink href="/home" />
+        <BrandLink href="/" />
 
         <nav
           aria-label={messages.mainNavigation}
@@ -93,7 +93,7 @@ export function SiteHeader() {
           {isAuthenticated ? (
             <>
               <Link
-                href="/"
+                href="/dashboard"
                 className="hidden rounded-full px-3.5 py-2 text-sm font-semibold text-muted transition-colors hover:text-ink sm:inline-flex"
               >
                 داشبورد
@@ -165,7 +165,7 @@ export function SiteHeader() {
             {isAuthenticated ? (
               <>
                 <Link
-                  href="/"
+                  href="/dashboard"
                   onClick={() => setOpen(false)}
                   className="rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-canvas hover:text-ink"
                 >

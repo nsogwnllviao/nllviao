@@ -29,7 +29,7 @@ export function AdminAccessDenied() {
       <p className="mt-2 text-sm leading-7 text-red-800">
         {adminMessages.accessDeniedBody}
       </p>
-      <Link href="/" className="btn-primary mt-6">
+      <Link href="/dashboard" className="btn-primary mt-6">
         {adminMessages.goHome}
       </Link>
     </section>

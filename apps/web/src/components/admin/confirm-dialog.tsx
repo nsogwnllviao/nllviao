@@ -45,10 +45,9 @@ export function ConfirmDialog({
       return;
     }
 
-    void (async () => {
-      setReason("");
-      setValidationError(null);
-    })();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReason("");
+    setValidationError(null);
   }, [open]);
 
   const isBusy = busy || internalBusy;
@@ -77,8 +76,10 @@ export function ConfirmDialog({
 
   const confirmClasses =
     tone === "danger"
-      ? "inline-flex items-center justify-center rounded-xl bg-red-700 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-      : "btn-primary px-4 py-2 text-xs";
+      ? "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+      : "btn-primary px-5 py-2.5 text-sm";
+
+  const isDanger = tone === "danger";
 
   return (
     <Modal
@@ -91,12 +92,12 @@ export function ConfirmDialog({
         }
       }}
       footer={
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
           <button
             type="button"
             onClick={onClose}
             disabled={isBusy}
-            className="btn-secondary px-4 py-2 text-xs"
+            className="btn-secondary w-full px-5 py-2.5 text-sm sm:w-auto"
           >
             {cancelLabel}
           </button>
@@ -114,12 +115,32 @@ export function ConfirmDialog({
         </div>
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-4">
+        <div
+          aria-hidden="true"
+          className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
+            isDanger
+              ? "border-red-200 bg-red-50/70"
+              : "border-mint-200 bg-mint-50"
+          }`}
+        >
+          <span
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg font-black text-white ${
+              isDanger ? "bg-red-600" : "bg-mint-600"
+            }`}
+          >
+            {isDanger ? "!" : "✓"}
+          </span>
+          <p className="text-[13px] leading-6 text-ink-soft">
+            {description ?? adminMessages.details}
+          </p>
+        </div>
+
         {requireReason ? (
-          <div className="space-y-1.5">
+          <div className="space-y-2 rounded-2xl border border-line bg-canvas/40 p-4">
             <label
               htmlFor={reasonId}
-              className="block text-xs font-semibold text-ink-soft"
+              className="block text-sm font-bold text-ink"
             >
               {reasonLabel}
             </label>
@@ -133,7 +154,7 @@ export function ConfirmDialog({
                 }
               }}
               placeholder={reasonPlaceholder}
-              rows={3}
+              rows={4}
               required
               aria-required="true"
               aria-invalid={validationError ? "true" : undefined}
@@ -141,14 +162,15 @@ export function ConfirmDialog({
                 validationError ? `${reasonId}-error` : undefined
               }
               disabled={isBusy}
-              className="input-surface min-h-24 resize-y text-sm"
+              className="input-surface min-h-28 resize-y text-sm leading-7"
             />
             {validationError ? (
               <p
                 id={`${reasonId}-error`}
                 role="alert"
-                className="text-xs font-semibold text-red-700"
+                className="flex items-center gap-1.5 text-xs font-bold text-red-700"
               >
+                <span aria-hidden="true">⚠</span>
                 {validationError}
               </p>
             ) : null}
@@ -158,8 +180,9 @@ export function ConfirmDialog({
         {error ? (
           <p
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50/80 px-3 py-2 text-xs font-medium text-red-800"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] font-medium leading-7 text-red-800"
           >
+            <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
             {error}
           </p>
         ) : null}

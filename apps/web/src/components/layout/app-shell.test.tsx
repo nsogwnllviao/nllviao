@@ -5,7 +5,7 @@ import { messages } from "@/lib/messages";
 import { AppShell } from "./app-shell";
 
 const mocks = vi.hoisted(() => ({
-  pathname: "/",
+  pathname: "/dashboard",
   replace: vi.fn(),
   logout: vi.fn(),
   user: {
@@ -28,7 +28,7 @@ vi.mock("@/providers/auth-provider", () => ({
 }));
 
 beforeEach(() => {
-  mocks.pathname = "/";
+  mocks.pathname = "/dashboard";
   mocks.replace.mockReset();
   mocks.logout.mockReset();
   mocks.logout.mockResolvedValue(undefined);
@@ -44,7 +44,7 @@ describe("AppShell", () => {
 
     expect(
       screen.getByRole("link", { name: messages.dashboard }),
-    ).toHaveAttribute("href", "/");
+    ).toHaveAttribute("href", "/dashboard");
     expect(
       screen.getByRole("link", { name: messages.newForecast }),
     ).toHaveAttribute("href", "/forecast/new");

@@ -18,9 +18,14 @@ export default function NotFound() {
       <p className="mt-3 text-sm leading-7 text-muted">
         {messages.pageNotFoundDescription}
       </p>
-      <Link href="/" className="btn-primary mt-6">
-        {messages.dashboard}
-      </Link>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <Link href="/" className="btn-primary">
+          بازگشت به خانه
+        </Link>
+        <Link href="/dashboard" className="btn-secondary">
+          {messages.dashboard}
+        </Link>
+      </div>
     </main>
   );
 }

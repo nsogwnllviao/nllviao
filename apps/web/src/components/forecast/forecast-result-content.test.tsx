@@ -132,7 +132,7 @@ describe("ForecastResultContent", () => {
     expect(screen.getByRole("status")).toHaveTextContent(messages.loading);
     expect(
       screen.getByRole("link", { name: messages.forecastResultBackToDashboard }),
-    ).toHaveAttribute("href", "/");
+    ).toHaveAttribute("href", "/dashboard");
     expect(
       screen.getByRole("link", { name: messages.newForecast }),
     ).toHaveAttribute("href", "/forecast/new");
@@ -254,7 +254,7 @@ describe("ForecastResultContent", () => {
       screen.getAllByRole("link", {
         name: messages.forecastResultBackToDashboard,
       })[0],
-    ).toHaveAttribute("href", "/");
+    ).toHaveAttribute("href", "/dashboard");
     expect(
       screen.queryByRole("button", { name: messages.retry }),
     ).not.toBeInTheDocument();

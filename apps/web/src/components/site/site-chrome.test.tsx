@@ -4,7 +4,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 
 const mocks = vi.hoisted(() => ({
-  pathname: "/home",
+  pathname: "/",
   replace: vi.fn(),
   logout: vi.fn(),
   user: null as
@@ -29,7 +29,7 @@ vi.mock("@/providers/auth-provider", () => ({
 }));
 
 beforeEach(() => {
-  mocks.pathname = "/home";
+  mocks.pathname = "/";
   mocks.user = null;
   mocks.replace.mockReset();
   mocks.logout.mockReset();

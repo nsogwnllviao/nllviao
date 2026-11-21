@@ -102,7 +102,7 @@ describe("LoginForm", () => {
       );
     });
     await waitFor(() => {
-      expect(mocks.replace).toHaveBeenCalledWith("/");
+      expect(mocks.replace).toHaveBeenCalledWith("/dashboard");
     });
   });
 
@@ -193,7 +193,7 @@ describe("LoginForm", () => {
     });
 
     await waitFor(() => {
-      expect(mocks.replace).toHaveBeenCalledWith("/");
+      expect(mocks.replace).toHaveBeenCalledWith("/dashboard");
     });
   });
 
@@ -203,7 +203,7 @@ describe("LoginForm", () => {
     render(<LoginForm />);
 
     await waitFor(() => {
-      expect(mocks.replace).toHaveBeenCalledWith("/");
+      expect(mocks.replace).toHaveBeenCalledWith("/dashboard");
     });
     expect(screen.queryByLabelText(messages.email)).not.toBeInTheDocument();
     expect(

@@ -59,7 +59,7 @@ export default function GlobalError({
               {messages.retry}
             </button>
             <Link href="/" className="btn-secondary">
-              {messages.dashboard}
+              بازگشت به خانه
             </Link>
           </div>
         </main>

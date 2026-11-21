@@ -45,7 +45,7 @@ export default function Error({
           {messages.retry}
         </button>
         <Link href="/" className="btn-secondary">
-          {messages.dashboard}
+          بازگشت به خانه
         </Link>
       </div>
     </main>

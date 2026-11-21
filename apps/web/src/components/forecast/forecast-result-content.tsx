@@ -163,7 +163,7 @@ export function ForecastResultContent({ jobId }: { jobId: string }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Link href="/" className="btn-secondary px-4 py-2">
+            <Link href="/dashboard" className="btn-secondary px-4 py-2">
               {messages.forecastResultBackToDashboard}
             </Link>
             <Link href="/forecast/new" className="btn-primary px-4 py-2">

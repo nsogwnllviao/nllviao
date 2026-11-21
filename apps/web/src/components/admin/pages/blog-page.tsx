@@ -67,20 +67,49 @@ function BlogStatusBadge({ status }: { status: AdminBlogPostStatus }) {
 function FormField({
   label,
   hint,
+  htmlFor,
   children,
 }: {
   label: string;
   hint?: string;
+  htmlFor?: string;
   children: ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink-soft">
-      <span>{label}</span>
+    <div className="space-y-1.5">
+      <label
+        htmlFor={htmlFor}
+        className="flex items-center gap-1.5 text-[13px] font-bold text-ink"
+      >
+        {label}
+      </label>
       {children}
       {hint ? (
-        <span className="text-[11px] font-normal text-muted">{hint}</span>
+        <p className="text-[11px] font-normal leading-5 text-muted">{hint}</p>
       ) : null}
-    </label>
+    </div>
+  );
+}
+
+function FormSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <fieldset className="rounded-2xl border border-line bg-canvas/40 p-4 sm:p-5">
+      <legend className="rounded-full border border-line bg-paper px-3 py-1 text-xs font-black text-ink">
+        {title}
+      </legend>
+      {description ? (
+        <p className="mb-4 text-xs leading-6 text-muted">{description}</p>
+      ) : null}
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    </fieldset>
   );
 }
 
@@ -220,48 +249,51 @@ function BlogPostForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FormField label={adminMessages.blogFieldTitle}>
-          <input
-            type="text"
-            value={values.title}
-            onChange={(event) => updateValue("title", event.target.value)}
-            className="input-surface py-2 text-xs"
-          />
-        </FormField>
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <FormSection
+        title="مشخصات اصلی"
+        description="عنوان، نامک و وضعیت انتشار. نامک پس از ایجاد قابل تغییر نیست."
+      >
+        <div className="sm:col-span-2">
+          <FormField label={adminMessages.blogFieldTitle} htmlFor="blog-title">
+            <input
+              id="blog-title"
+              type="text"
+              value={values.title}
+              onChange={(event) => updateValue("title", event.target.value)}
+              placeholder="مثلاً: راهنمای خواندن گزارش سیگنالو"
+              maxLength={200}
+              className="input-surface text-sm"
+            />
+          </FormField>
+        </div>
 
         <FormField
           label={adminMessages.blogFieldSlug}
           hint={adminMessages.blogFieldSlugHint}
+          htmlFor="blog-slug"
         >
           <input
+            id="blog-slug"
             type="text"
             value={values.slug}
             onChange={(event) => updateValue("slug", event.target.value)}
             dir="ltr"
-            className="input-surface py-2 text-xs"
+            placeholder="signalo-launch"
+            disabled={post !== null}
+            aria-disabled={post !== null}
+            className="input-surface text-left font-mono text-[13px] disabled:opacity-60"
           />
         </FormField>
 
-        <FormField label={adminMessages.blogFieldAuthorName}>
-          <input
-            type="text"
-            value={values.authorName}
-            onChange={(event) =>
-              updateValue("authorName", event.target.value)
-            }
-            className="input-surface py-2 text-xs"
-          />
-        </FormField>
-
-        <FormField label={adminMessages.blogFieldStatus}>
+        <FormField label={adminMessages.blogFieldStatus} htmlFor="blog-status">
           <select
+            id="blog-status"
             value={values.status}
             onChange={(event) =>
               updateValue("status", event.target.value as AdminBlogPostStatus)
             }
-            className="input-surface py-2 text-xs"
+            className="input-surface text-sm"
           >
             {STATUS_OPTIONS.map((option) => (
               <option key={option} value={option}>
@@ -271,101 +303,150 @@ function BlogPostForm({
           </select>
         </FormField>
 
+        <FormField label={adminMessages.blogFieldAuthorName} htmlFor="blog-author">
+          <input
+            id="blog-author"
+            type="text"
+            value={values.authorName}
+            onChange={(event) =>
+              updateValue("authorName", event.target.value)
+            }
+            placeholder="تیم سیگنالو"
+            className="input-surface text-sm"
+          />
+        </FormField>
+
         <div className="sm:col-span-2">
-          <FormField label={adminMessages.blogFieldCoverImageUrl}>
+          <FormField label={adminMessages.blogFieldCoverImageUrl} htmlFor="blog-cover">
             <input
-              type="text"
+              id="blog-cover"
+              type="url"
               value={values.coverImageUrl}
               onChange={(event) =>
                 updateValue("coverImageUrl", event.target.value)
               }
               dir="ltr"
-              className="input-surface py-2 text-xs"
+              placeholder="https://…/cover.jpg"
+              className="input-surface text-left font-mono text-[13px]"
             />
           </FormField>
         </div>
+      </FormSection>
 
+      <FormSection
+        title="محتوا"
+        description="خلاصه در کارت‌ها و نتایج جست‌وجو نمایش داده می‌شود؛ متن اصلی از Markdown پشتیبانی می‌کند."
+      >
         <div className="sm:col-span-2">
-          <FormField
-            label={adminMessages.blogFieldTags}
-            hint={adminMessages.blogFieldTagsHint}
-          >
-            <input
-              type="text"
-              value={values.tags}
-              onChange={(event) => updateValue("tags", event.target.value)}
-              dir="ltr"
-              className="input-surface py-2 text-xs"
-            />
-          </FormField>
-        </div>
-
-        <div className="sm:col-span-2">
-          <FormField label={adminMessages.blogFieldExcerpt}>
+          <FormField label={adminMessages.blogFieldExcerpt} htmlFor="blog-excerpt">
             <textarea
+              id="blog-excerpt"
               value={values.excerpt}
               onChange={(event) =>
                 updateValue("excerpt", event.target.value)
               }
-              rows={2}
-              className="input-surface min-h-16 resize-y text-xs"
+              rows={3}
+              maxLength={300}
+              placeholder="یک جمله جذاب که خواننده را به ادامه دعوت کند…"
+              className="input-surface min-h-24 resize-y text-sm leading-7"
             />
           </FormField>
+          <p className="mt-1 text-left text-[11px] text-muted" dir="ltr">
+            {values.excerpt.length} / 300
+          </p>
         </div>
 
         <div className="sm:col-span-2">
-          <FormField label={adminMessages.blogFieldContent}>
+          <FormField label={adminMessages.blogFieldContent} htmlFor="blog-content">
             <textarea
+              id="blog-content"
               value={values.content}
               onChange={(event) =>
                 updateValue("content", event.target.value)
               }
-              rows={8}
-              className="input-surface min-h-40 resize-y text-xs"
+              rows={12}
+              placeholder={"متن کامل مقاله…\n\nاز تیترهای ## برای بخش‌بندی استفاده کنید."}
+              className="input-surface min-h-64 resize-y font-mono text-[13px] leading-7"
+            />
+          </FormField>
+          <p className="mt-1 flex items-center justify-between text-[11px] text-muted">
+            <span>از Markdown و تیترهای ## پشتیبانی می‌شود</span>
+            <span dir="ltr">{values.content.length} chars</span>
+          </p>
+        </div>
+      </FormSection>
+
+      <FormSection
+        title="دسته‌بندی و سئو"
+        description="برچسب‌ها با ویرگول جدا می‌شوند؛ عنوان و توضیح سئو در گوگل نمایش داده می‌شوند."
+      >
+        <div className="sm:col-span-2">
+          <FormField
+            label={adminMessages.blogFieldTags}
+            hint={adminMessages.blogFieldTagsHint}
+            htmlFor="blog-tags"
+          >
+            <input
+              id="blog-tags"
+              type="text"
+              value={values.tags}
+              onChange={(event) => updateValue("tags", event.target.value)}
+              dir="ltr"
+              placeholder="news, analysis"
+              className="input-surface text-left font-mono text-[13px]"
             />
           </FormField>
         </div>
 
-        <FormField label={adminMessages.blogFieldSeoTitle}>
-          <input
-            type="text"
-            value={values.seoTitle}
-            onChange={(event) =>
-              updateValue("seoTitle", event.target.value)
-            }
-            className="input-surface py-2 text-xs"
-          />
-        </FormField>
+        <div className="sm:col-span-2">
+          <FormField label={adminMessages.blogFieldSeoTitle} htmlFor="blog-seo-title">
+            <input
+              id="blog-seo-title"
+              type="text"
+              value={values.seoTitle}
+              onChange={(event) =>
+                updateValue("seoTitle", event.target.value)
+              }
+              maxLength={70}
+              placeholder="عنوان نمایشی در گوگل (حدود ۶۰ نویسه)"
+              className="input-surface text-sm"
+            />
+          </FormField>
+        </div>
 
         <div className="sm:col-span-2">
-          <FormField label={adminMessages.blogFieldSeoDescription}>
+          <FormField label={adminMessages.blogFieldSeoDescription} htmlFor="blog-seo-desc">
             <textarea
+              id="blog-seo-desc"
               value={values.seoDescription}
               onChange={(event) =>
                 updateValue("seoDescription", event.target.value)
               }
-              rows={2}
-              className="input-surface min-h-16 resize-y text-xs"
+              rows={3}
+              maxLength={160}
+              placeholder="توضیح کوتاه برای نتایج جست‌وجو (حدود ۱۵۰ نویسه)"
+              className="input-surface min-h-24 resize-y text-sm leading-7"
             />
           </FormField>
         </div>
-      </div>
+      </FormSection>
 
       {error ? (
         <p
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+          className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] font-medium leading-7 text-red-800"
         >
+          <span aria-hidden="true" className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
           {error}
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+      <div className="sticky bottom-0 -mx-5 flex flex-col-reverse gap-2 border-t border-line bg-paper/95 px-5 py-3 backdrop-blur sm:-mx-6 sm:flex-row sm:items-center sm:justify-end sm:px-6">
         <button
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="btn-secondary px-4 py-2 text-xs"
+          className="btn-secondary w-full px-5 py-2.5 text-sm sm:w-auto"
         >
           {adminMessages.cancel}
         </button>
@@ -373,7 +454,7 @@ function BlogPostForm({
           type="submit"
           disabled={busy}
           aria-busy={busy}
-          className="btn-primary px-4 py-2 text-xs"
+          className="btn-primary w-full px-5 py-2.5 text-sm sm:w-auto"
         >
           {busy ? adminMessages.saving : adminMessages.save}
         </button>

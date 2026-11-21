@@ -112,7 +112,7 @@ describe("RegisterForm", () => {
       );
     });
     await waitFor(() => {
-      expect(mocks.replace).toHaveBeenCalledWith("/");
+      expect(mocks.replace).toHaveBeenCalledWith("/dashboard");
     });
   });
 
@@ -122,7 +122,7 @@ describe("RegisterForm", () => {
     render(<RegisterForm />);
 
     await waitFor(() => {
-      expect(mocks.replace).toHaveBeenCalledWith("/");
+      expect(mocks.replace).toHaveBeenCalledWith("/dashboard");
     });
     expect(screen.queryByLabelText(messages.email)).not.toBeInTheDocument();
   });
