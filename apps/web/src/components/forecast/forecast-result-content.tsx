@@ -17,6 +17,30 @@ interface RetryAlertProps {
   onRetry: () => void;
 }
 
+function StillRunningNotice({
+  isRetrying,
+  onRetry,
+}: Pick<RetryAlertProps, "isRetrying" | "onRetry">) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex flex-col gap-4 rounded-2xl border border-line bg-canvas px-5 py-4 text-sm text-ink-soft sm:flex-row sm:items-center sm:justify-between"
+    >
+      <p>{messages.forecastResultStillRunning}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        disabled={isRetrying}
+        aria-busy={isRetrying}
+        className="btn-secondary self-start px-4 py-2 sm:self-auto"
+      >
+        {isRetrying ? messages.forecastResultRetrying : messages.retry}
+      </button>
+    </div>
+  );
+}
+
 function RetryAlert({
   message,
   description,
@@ -68,6 +92,7 @@ export function ForecastResultContent({ jobId }: { jobId: string }) {
   const symbol = result?.meta.symbol ?? job?.request.symbol ?? null;
   const timeframe = result?.meta.timeframe ?? job?.request.timeframe ?? null;
   const isActive = job?.status === "QUEUED" || job?.status === "RUNNING";
+  const isStillRunningAtCap = isTimedOut && isActive;
   const showProgress = isActive && !error && !isTimedOut;
 
   return (
@@ -163,7 +188,11 @@ export function ForecastResultContent({ jobId }: { jobId: string }) {
         </div>
       ) : null}
 
-      {!isLoading && !notFound && error ? (
+      {!isLoading && !notFound && isStillRunningAtCap ? (
+        <StillRunningNotice isRetrying={isRetrying} onRetry={retry} />
+      ) : null}
+
+      {!isLoading && !notFound && error && !isStillRunningAtCap ? (
         <RetryAlert
           message={isTimedOut ? messages.forecastResultTimeout : error}
           isRetrying={isRetrying}

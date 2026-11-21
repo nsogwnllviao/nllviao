@@ -1,4 +1,8 @@
-import { formatNumber, formatSignedPercent } from "@/lib/format";
+import {
+  formatDurationMs,
+  formatNumber,
+  formatSignedPercent,
+} from "@/lib/format";
 import { messages } from "@/lib/messages";
 import type { ForecastResult } from "@/lib/contracts";
 
@@ -99,8 +103,7 @@ export function PriceCard({ result }: { result: ForecastResult }) {
           <div className="flex items-center justify-between gap-3">
             <dt className="text-paper/55">{messages.forecastDuration}</dt>
             <dd className="font-semibold text-paper/90">
-              {formatNumber(result.meta.durationMs)}{" "}
-              {messages.forecastMilliseconds}
+              {formatDurationMs(result.meta.durationMs)}
             </dd>
           </div>
         </dl>

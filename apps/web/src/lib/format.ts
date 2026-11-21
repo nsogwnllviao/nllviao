@@ -1,3 +1,5 @@
+import { messages } from "./messages";
+
 const numberFormatter = new Intl.NumberFormat("fa-IR", {
   maximumFractionDigits: 4,
 });
@@ -33,4 +35,27 @@ export function formatSignedPercent(value: number): string {
 
 export function formatDateTime(isoDate: string): string {
   return dateTimeFormatter.format(new Date(isoDate));
+}
+
+export function formatDurationMs(value: number): string {
+  const roundedMilliseconds = Math.round(Math.max(0, value));
+
+  if (roundedMilliseconds < 1000) {
+    return `${formatNumber(roundedMilliseconds)} ${messages.forecastMilliseconds}`;
+  }
+
+  const totalSeconds = Math.round(roundedMilliseconds / 1000);
+
+  if (totalSeconds < 60) {
+    return `${formatNumber(totalSeconds)} ${messages.forecastSeconds}`;
+  }
+
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+
+  if (remainingSeconds === 0) {
+    return `${formatNumber(minutes)} ${messages.forecastMinutes}`;
+  }
+
+  return `${formatNumber(minutes)} ${messages.forecastMinutesAndSeconds} ${formatNumber(remainingSeconds)} ${messages.forecastSeconds}`;
 }

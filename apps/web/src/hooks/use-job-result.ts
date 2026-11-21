@@ -13,7 +13,10 @@ import { messages } from "@/lib/messages";
 export const JOB_RESULT_INITIAL_DELAY_MS = 1500;
 export const JOB_RESULT_BACKOFF_FACTOR = 1.5;
 export const JOB_RESULT_MAX_DELAY_MS = 5000;
-export const JOB_RESULT_TIMEOUT_MS = 120_000;
+// Backend jobs expire after 900s by default (FORECAST_JOB_TIMEOUT_SECONDS);
+// keep a 60s margin so the final poll can observe the terminal status.
+export const JOB_RESULT_MAX_WAIT_MS = 960_000;
+export const JOB_RESULT_MAX_CONSECUTIVE_ERRORS = 5;
 
 function isActiveStatus(status: JobStatus): boolean {
   return status === "QUEUED" || status === "RUNNING";
@@ -24,6 +27,22 @@ function getNextDelay(currentDelay: number): number {
     Math.round(currentDelay * JOB_RESULT_BACKOFF_FACTOR),
     JOB_RESULT_MAX_DELAY_MS,
   );
+}
+
+function isTransientError(caught: unknown): boolean {
+  if (!(caught instanceof ApiError)) {
+    return false;
+  }
+
+  if (
+    caught.status === 0 ||
+    caught.status === 429 ||
+    (caught.status >= 500 && caught.status < 600)
+  ) {
+    return true;
+  }
+
+  return caught.code === "NETWORK_ERROR" || caught.code === "REQUEST_TIMEOUT";
 }
 
 export interface UseJobResultResult {
@@ -62,39 +81,68 @@ export function useJobResult(jobId: string): UseJobResultResult {
     let disposed = false;
     let inFlight = false;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
-    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+    let maxWaitTimer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | null = null;
     let nextDelay = JOB_RESULT_INITIAL_DELAY_MS;
+    let consecutiveErrors = 0;
+    let maxWaitReached = false;
 
-    function finishSession() {
-      if (timeoutTimer !== undefined) {
-        clearTimeout(timeoutTimer);
-        timeoutTimer = undefined;
-      }
-
-      retrying.current = false;
-      setIsRetrying(false);
-    }
-
-    timeoutTimer = setTimeout(() => {
-      if (disposed) {
-        return;
-      }
-
-      disposed = true;
-
+    function clearPollTimer() {
       if (pollTimer !== undefined) {
         clearTimeout(pollTimer);
         pollTimer = undefined;
       }
+    }
 
-      controller?.abort();
+    function finishSession() {
+      if (maxWaitTimer !== undefined) {
+        clearTimeout(maxWaitTimer);
+        maxWaitTimer = undefined;
+      }
+
+      clearPollTimer();
+      retrying.current = false;
+      setIsRetrying(false);
+    }
+
+    function scheduleNextPoll() {
+      pollTimer = setTimeout(() => {
+        pollTimer = undefined;
+        void poll();
+      }, nextDelay);
+      nextDelay = getNextDelay(nextDelay);
+    }
+
+    function stopForTimeout() {
       setError(messages.forecastResultTimeout);
       setIsTimedOut(true);
       setIsLoading(false);
-      retrying.current = false;
-      setIsRetrying(false);
-    }, JOB_RESULT_TIMEOUT_MS);
+      finishSession();
+    }
+
+    maxWaitTimer = setTimeout(() => {
+      if (disposed) {
+        return;
+      }
+
+      maxWaitReached = true;
+
+      if (maxWaitTimer !== undefined) {
+        clearTimeout(maxWaitTimer);
+        maxWaitTimer = undefined;
+      }
+
+      // The cap is a hard UI deadline. Declare the still-running/timeout state
+      // immediately so a request that never settles cannot leave the page
+      // waiting forever. A later successful poll can still replace it with the
+      // real result.
+      stopForTimeout();
+
+      if (!inFlight) {
+        clearPollTimer();
+        void poll();
+      }
+    }, JOB_RESULT_MAX_WAIT_MS);
 
     async function poll() {
       if (disposed || inFlight) {
@@ -121,12 +169,14 @@ export function useJobResult(jobId: string): UseJobResultResult {
         setIsTimedOut(false);
         setNotFound(false);
         setIsLoading(false);
+        consecutiveErrors = 0;
 
         if (isActiveStatus(response.job.status)) {
-          pollTimer = setTimeout(() => {
-            void poll();
-          }, nextDelay);
-          nextDelay = getNextDelay(nextDelay);
+          if (maxWaitReached) {
+            stopForTimeout();
+          } else {
+            scheduleNextPoll();
+          }
         } else {
           finishSession();
         }
@@ -135,18 +185,43 @@ export function useJobResult(jobId: string): UseJobResultResult {
           return;
         }
 
-        setIsLoading(false);
-
         if (
           caught instanceof ApiError &&
           (caught.status === 404 || caught.code === "NOT_FOUND")
         ) {
           setNotFound(true);
           setError(null);
-        } else {
-          setError(messages.forecastResultLoadError);
+          setIsTimedOut(false);
+          setIsLoading(false);
+          finishSession();
+          return;
         }
 
+        if (isTransientError(caught)) {
+          consecutiveErrors += 1;
+
+          if (consecutiveErrors >= JOB_RESULT_MAX_CONSECUTIVE_ERRORS) {
+            setError(messages.forecastResultLoadError);
+            setIsTimedOut(false);
+            setIsLoading(false);
+            finishSession();
+            return;
+          }
+
+          if (maxWaitReached) {
+            stopForTimeout();
+            return;
+          }
+
+          // Keep the existing loading indicator (or last job) in place while
+          // a transient failure is retried.
+          scheduleNextPoll();
+          return;
+        }
+
+        setError(messages.forecastResultLoadError);
+        setIsTimedOut(false);
+        setIsLoading(false);
         finishSession();
       } finally {
         inFlight = false;
@@ -161,13 +236,10 @@ export function useJobResult(jobId: string): UseJobResultResult {
 
     return () => {
       disposed = true;
+      clearPollTimer();
 
-      if (pollTimer !== undefined) {
-        clearTimeout(pollTimer);
-      }
-
-      if (timeoutTimer !== undefined) {
-        clearTimeout(timeoutTimer);
+      if (maxWaitTimer !== undefined) {
+        clearTimeout(maxWaitTimer);
       }
 
       controller?.abort();

@@ -9,9 +9,11 @@ import type {
 } from "@/lib/contracts";
 import { messages } from "@/lib/messages";
 import {
+  JOB_RESULT_BACKOFF_FACTOR,
   JOB_RESULT_INITIAL_DELAY_MS,
+  JOB_RESULT_MAX_CONSECUTIVE_ERRORS,
   JOB_RESULT_MAX_DELAY_MS,
-  JOB_RESULT_TIMEOUT_MS,
+  JOB_RESULT_MAX_WAIT_MS,
   useJobResult,
 } from "./use-job-result";
 import resultFixture from "../../../../contracts/v1/fixtures/forecast-result.valid.json";
@@ -74,6 +76,17 @@ async function advance(ms: number): Promise<void> {
     await Promise.resolve();
     await Promise.resolve();
   });
+}
+
+async function advancePolling(totalMs: number): Promise<void> {
+  let remaining = totalMs;
+
+  while (remaining > 0) {
+    const step = Math.min(JOB_RESULT_MAX_DELAY_MS, remaining);
+
+    await advance(step);
+    remaining -= step;
+  }
 }
 
 beforeEach(() => {
@@ -209,14 +222,58 @@ describe("useJobResult", () => {
     },
   );
 
-  it("stops polling after the overall 120s timeout and exposes isTimedOut", async () => {
+  it("keeps polling an active job past the previous 120s limit", async () => {
     mocks.apiFetch.mockResolvedValue(makeResponse("RUNNING"));
 
     const { result } = renderHook(() => useJobResult("job-1"));
     await flushPromises();
 
-    await advance(JOB_RESULT_TIMEOUT_MS);
+    expect(mocks.apiFetch).toHaveBeenCalledTimes(1);
 
+    await advancePolling(125_000);
+
+    expect(mocks.apiFetch.mock.calls.length).toBeGreaterThan(10);
+    expect(result.current.job?.status).toBe("RUNNING");
+    expect(result.current.error).toBeNull();
+    expect(result.current.isTimedOut).toBe(false);
+  });
+
+  it("renders the result when the job finishes after 120s", async () => {
+    mocks.apiFetch.mockResolvedValue(makeResponse("RUNNING"));
+
+    const { result } = renderHook(() => useJobResult("job-1"));
+    await flushPromises();
+
+    await advancePolling(125_000);
+
+    expect(result.current.result).toBeNull();
+    expect(result.current.isTimedOut).toBe(false);
+
+    mocks.apiFetch.mockResolvedValue(makeResponse("DONE", doneResult));
+
+    await advance(JOB_RESULT_MAX_DELAY_MS);
+
+    expect(result.current.job?.status).toBe("DONE");
+    expect(result.current.result).toEqual(doneResult);
+    expect(result.current.error).toBeNull();
+    expect(result.current.isTimedOut).toBe(false);
+
+    const callsAtCompletion = mocks.apiFetch.mock.calls.length;
+
+    await advance(20_000);
+
+    expect(mocks.apiFetch.mock.calls.length).toBe(callsAtCompletion);
+  });
+
+  it("stops at the safety cap when the final poll is still active", async () => {
+    mocks.apiFetch.mockResolvedValue(makeResponse("RUNNING"));
+
+    const { result } = renderHook(() => useJobResult("job-1"));
+    await flushPromises();
+
+    await advancePolling(JOB_RESULT_MAX_WAIT_MS);
+
+    expect(result.current.job?.status).toBe("RUNNING");
     expect(result.current.isTimedOut).toBe(true);
     expect(result.current.error).toBe(messages.forecastResultTimeout);
     expect(result.current.isLoading).toBe(false);
@@ -226,6 +283,47 @@ describe("useJobResult", () => {
     await advance(20_000);
 
     expect(mocks.apiFetch.mock.calls.length).toBe(callsAtTimeout);
+  });
+
+  it("hard-stops at the safety cap when the poll never settles", async () => {
+    mocks.apiFetch.mockReturnValue(new Promise<ForecastJobResponse>(() => {}));
+
+    const { result } = renderHook(() => useJobResult("job-1"));
+    await flushPromises();
+
+    expect(result.current.isLoading).toBe(true);
+
+    await advancePolling(JOB_RESULT_MAX_WAIT_MS);
+
+    expect(result.current.isTimedOut).toBe(true);
+    expect(result.current.error).toBe(messages.forecastResultTimeout);
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it("uses the final safety-cap poll when the job is already DONE", async () => {
+    const startedAt = Date.now();
+
+    mocks.apiFetch.mockImplementation(async () =>
+      Date.now() - startedAt >= JOB_RESULT_MAX_WAIT_MS
+        ? makeResponse("DONE", doneResult)
+        : makeResponse("RUNNING"),
+    );
+
+    const { result } = renderHook(() => useJobResult("job-1"));
+    await flushPromises();
+
+    await advancePolling(JOB_RESULT_MAX_WAIT_MS);
+
+    expect(result.current.job?.status).toBe("DONE");
+    expect(result.current.result).toEqual(doneResult);
+    expect(result.current.error).toBeNull();
+    expect(result.current.isTimedOut).toBe(false);
+
+    const callsAtCompletion = mocks.apiFetch.mock.calls.length;
+
+    await advance(20_000);
+
+    expect(mocks.apiFetch.mock.calls.length).toBe(callsAtCompletion);
   });
 
   it("clears the timer and aborts the request on unmount", async () => {
@@ -248,10 +346,95 @@ describe("useJobResult", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("stops on a network error and can retry from the beginning", async () => {
+  it("retries transient network errors automatically and then succeeds", async () => {
     mocks.apiFetch
       .mockRejectedValueOnce(
         new ApiError(0, "NETWORK_ERROR", "raw network message"),
+      )
+      .mockRejectedValueOnce(new ApiError(503, "HTTP_ERROR", "raw server error"))
+      .mockResolvedValueOnce(makeResponse("DONE", doneResult));
+
+    const { result } = renderHook(() => useJobResult("job-1"));
+    await flushPromises();
+
+    expect(mocks.apiFetch).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBeNull();
+    expect(result.current.isTimedOut).toBe(false);
+    expect(result.current.isLoading).toBe(true);
+
+    await advance(JOB_RESULT_INITIAL_DELAY_MS);
+
+    expect(mocks.apiFetch).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toBeNull();
+
+    await advance(
+      Math.round(JOB_RESULT_INITIAL_DELAY_MS * JOB_RESULT_BACKOFF_FACTOR),
+    );
+
+    expect(mocks.apiFetch).toHaveBeenCalledTimes(3);
+    expect(result.current.error).toBeNull();
+    expect(result.current.job?.status).toBe("DONE");
+    expect(result.current.result).toEqual(doneResult);
+    expect(result.current.isTimedOut).toBe(false);
+  });
+
+  it("treats 429 as a transient error and retries", async () => {
+    mocks.apiFetch
+      .mockRejectedValueOnce(
+        new ApiError(429, "TOO_MANY_REQUESTS", "raw rate limit message"),
+      )
+      .mockResolvedValueOnce(makeResponse("DONE", doneResult));
+
+    const { result } = renderHook(() => useJobResult("job-1"));
+    await flushPromises();
+
+    expect(result.current.error).toBeNull();
+
+    await advance(JOB_RESULT_INITIAL_DELAY_MS);
+
+    expect(mocks.apiFetch).toHaveBeenCalledTimes(2);
+    expect(result.current.job?.status).toBe("DONE");
+    expect(result.current.result).toEqual(doneResult);
+  });
+
+  it("stops after five consecutive transient errors", async () => {
+    mocks.apiFetch.mockRejectedValue(
+      new ApiError(0, "NETWORK_ERROR", "raw network message"),
+    );
+
+    const { result } = renderHook(() => useJobResult("job-1"));
+    await flushPromises();
+
+    let delay = JOB_RESULT_INITIAL_DELAY_MS;
+
+    for (let call = 1; call < JOB_RESULT_MAX_CONSECUTIVE_ERRORS; call += 1) {
+      await advance(delay);
+      delay = Math.min(
+        Math.round(delay * JOB_RESULT_BACKOFF_FACTOR),
+        JOB_RESULT_MAX_DELAY_MS,
+      );
+    }
+
+    expect(mocks.apiFetch).toHaveBeenCalledTimes(
+      JOB_RESULT_MAX_CONSECUTIVE_ERRORS,
+    );
+    expect(result.current.error).toBe(messages.forecastResultLoadError);
+    expect(result.current.error).not.toContain("raw network message");
+    expect(result.current.isTimedOut).toBe(false);
+    expect(result.current.notFound).toBe(false);
+    expect(result.current.isLoading).toBe(false);
+
+    await advance(20_000);
+
+    expect(mocks.apiFetch).toHaveBeenCalledTimes(
+      JOB_RESULT_MAX_CONSECUTIVE_ERRORS,
+    );
+  });
+
+  it("stops on a non-transient error and can retry from the beginning", async () => {
+    mocks.apiFetch
+      .mockRejectedValueOnce(
+        new ApiError(400, "BAD_REQUEST", "raw validation message"),
       )
       .mockResolvedValueOnce(makeResponse("DONE", doneResult));
 
@@ -259,7 +442,7 @@ describe("useJobResult", () => {
     await flushPromises();
 
     expect(result.current.error).toBe(messages.forecastResultLoadError);
-    expect(result.current.error).not.toContain("raw network message");
+    expect(result.current.error).not.toContain("raw validation message");
     expect(result.current.notFound).toBe(false);
     expect(result.current.isLoading).toBe(false);
 

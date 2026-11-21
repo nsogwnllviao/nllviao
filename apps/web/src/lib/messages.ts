@@ -143,6 +143,8 @@ export const messages = {
   forecastResultRetrying: "در حال تلاش...",
   forecastResultTimeout:
     "زمان انتظار برای نتیجه پیش‌بینی به پایان رسید. دوباره تلاش کنید.",
+  forecastResultStillRunning:
+    "پیش‌بینی هنوز در حال پردازش است. کمی بعد دوباره بررسی کنید.",
   forecastResultLoadError:
     "دریافت نتیجه پیش‌بینی ممکن نشد. دوباره تلاش کنید.",
   forecastResultNotFound: "پیش‌بینی پیدا نشد",
@@ -164,6 +166,9 @@ export const messages = {
   forecastEngineVersion: "نسخه موتور",
   forecastDuration: "مدت محاسبه",
   forecastMilliseconds: "میلی‌ثانیه",
+  forecastSeconds: "ثانیه",
+  forecastMinutes: "دقیقه",
+  forecastMinutesAndSeconds: "دقیقه و",
   forecastSignalTitle: "سیگنال",
   forecastOperation: "عملیات",
   forecastOperationLong: "خرید/لانگ",
