@@ -59,3 +59,15 @@ export function formatDurationMs(value: number): string {
 
   return `${formatNumber(minutes)} ${messages.forecastMinutesAndSeconds} ${formatNumber(remainingSeconds)} ${messages.forecastSeconds}`;
 }
+
+export function getPlanLabel(planId: string): string {
+  if (planId === "free") {
+    return messages.planFree;
+  }
+
+  if (planId === "pro") {
+    return messages.planPro;
+  }
+
+  return planId;
+}

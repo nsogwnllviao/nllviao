@@ -26,12 +26,6 @@ export function JobProgress({ status, error }: JobProgressProps) {
           className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-mint-200 border-t-mint-700"
         />
         <span>{label}</span>
-        <span
-          aria-hidden="true"
-          className="ms-auto hidden text-[10px] font-bold uppercase tracking-[0.24em] text-mint-700/60 sm:block"
-        >
-          Processing
-        </span>
       </div>
     );
   }

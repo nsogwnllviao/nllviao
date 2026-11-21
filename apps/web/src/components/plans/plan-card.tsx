@@ -1,4 +1,4 @@
-import { formatDateTime, formatNumber } from "@/lib/format";
+import { formatDateTime, formatNumber, getPlanLabel as getPlanLabelById } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { CheckIcon } from "@/components/ui/icons";
 import type {
@@ -8,15 +8,9 @@ import type {
 } from "@/lib/contracts";
 
 function getPlanLabel(plan: PlanSummary): string {
-  if (plan.id === "free") {
-    return messages.planFree;
-  }
+  const label = getPlanLabelById(plan.id);
 
-  if (plan.id === "pro") {
-    return messages.planPro;
-  }
-
-  return plan.name.trim() || plan.id;
+  return label === plan.id ? plan.name.trim() || plan.id : label;
 }
 
 function getCurrencyLabel(currency: string): string {

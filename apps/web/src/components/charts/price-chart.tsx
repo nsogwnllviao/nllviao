@@ -241,9 +241,20 @@ export function PriceChart({ result }: { result: ForecastResult }) {
   const overlay = result.chart;
   const hasCandles = data.candles.length > 0;
 
-  const [visibility, setVisibility] = useState<LayerVisibility>(() => ({
-    ...DEFAULT_LAYER_VISIBILITY,
-  }));
+  const [visibility, setVisibility] = useState<LayerVisibility>(() => {
+    const next: LayerVisibility = {
+      ...DEFAULT_LAYER_VISIBILITY,
+    };
+
+    if (typeof window !== "undefined" && window.innerWidth < 640) {
+      next.rsi = false;
+      next.macd = false;
+      next.volume = false;
+      next.bollinger = false;
+    }
+
+    return next;
+  });
   const visibilityRef = useRef<LayerVisibility>({
     ...DEFAULT_LAYER_VISIBILITY,
   });
@@ -1053,7 +1064,7 @@ export function PriceChart({ result }: { result: ForecastResult }) {
           dir="ltr"
           role="img"
           aria-label={messages.forecastChartAriaLabel}
-          className="h-[34rem] w-full"
+          className="h-[22rem] w-full sm:h-[34rem]"
         />
       </div>
     </div>

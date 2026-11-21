@@ -1,4 +1,5 @@
 import type { UsageSummary } from "@/lib/contracts";
+import { getPlanLabel } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { ClockIcon, SparkIcon } from "@/components/ui/icons";
 
@@ -22,18 +23,6 @@ function formatDate(value: string): string {
 
 function formatDateTime(value: string): string {
   return dateTimeFormatter.format(new Date(value));
-}
-
-function getPlanLabel(planId: string): string {
-  if (planId === "free") {
-    return messages.planFree;
-  }
-
-  if (planId === "pro") {
-    return messages.planPro;
-  }
-
-  return planId;
 }
 
 function getPercent(used: number, limit: number): number {

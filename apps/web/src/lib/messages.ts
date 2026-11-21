@@ -54,6 +54,12 @@ export const messages = {
     "اطلاعات واردشده معتبر نیست. فیلدها را بررسی کنید.",
   networkError: "ارتباط با سرور برقرار نشد. لطفاً دوباره تلاش کنید.",
   unexpectedError: "خطای غیرمنتظره‌ای رخ داد. دوباره تلاش کنید.",
+  showPassword: "نمایش رمز عبور",
+  hidePassword: "پنهان کردن رمز عبور",
+  pageNotFound: "صفحه پیدا نشد",
+  pageNotFoundDescription: "آدرس واردشده وجود ندارد یا منتقل شده است.",
+  errorDescription:
+    "مشکلی رخ داد. می‌توانید دوباره تلاش کنید یا به داشبورد برگردید.",
   mainNavigation: "ناوبری اصلی",
   skipToContent: "پرش به محتوای اصلی",
   account: "حساب کاربری",
@@ -246,6 +252,7 @@ export const messages = {
   forecastStrategySelect: "یک استراتژی انتخاب کنید",
   forecastStrategyTimeframeHint: (timeframes: string): string =>
     `تایم‌فریم‌های مجاز: ${timeframes}`,
+  forecastStrategyTimeframeLocked: "تایم‌فریم توسط استراتژی تعیین می‌شود.",
   forecastStrategyRequired: "یک استراتژی انتخاب کنید.",
   forecastStrategyInvalidTimeframe: "این تایم‌فریم برای استراتژی انتخاب‌شده مجاز نیست.",
   forecastStrategyCardTitle: "استراتژی اجراشده",

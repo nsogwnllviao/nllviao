@@ -39,7 +39,7 @@ export async function loginUser(
   ).toBeVisible();
 
   await page.getByLabel(messages.email).fill(user.email);
-  await page.getByLabel(messages.password).fill(user.password);
+  await page.getByLabel(messages.password, { exact: true }).fill(user.password);
   await page
     .getByRole("button", { name: messages.login, exact: true })
     .click();
@@ -62,7 +62,7 @@ export async function registerUser(page: Page): Promise<E2eUser> {
   ).toBeVisible();
 
   await page.getByLabel(messages.email).fill(user.email);
-  await page.getByLabel(messages.password).fill(user.password);
+  await page.getByLabel(messages.password, { exact: true }).fill(user.password);
   await page
     .getByRole("button", { name: messages.register, exact: true })
     .click();

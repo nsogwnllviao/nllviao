@@ -13,7 +13,7 @@ test.describe("authentication", () => {
       page.getByRole("heading", { name: messages.login }),
     ).toBeVisible();
     await expect(page.getByLabel(messages.email)).toBeVisible();
-    await expect(page.getByLabel(messages.password)).toBeVisible();
+    await expect(page.getByLabel(messages.password, { exact: true })).toBeVisible();
   });
 
   test("registers a new user and shows dashboard usage", async ({ page }) => {

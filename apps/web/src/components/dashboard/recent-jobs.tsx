@@ -51,7 +51,8 @@ export function RecentJobs({ jobs }: { jobs: JobListItem[] }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-line bg-paper shadow-card">
+    <>
+    <div className="hidden overflow-hidden rounded-3xl border border-line bg-paper shadow-card sm:block">
       <div className="overflow-x-auto">
         <table className="min-w-full">
           <caption className="sr-only">{messages.recentJobsCaption}</caption>
@@ -121,5 +122,50 @@ export function RecentJobs({ jobs }: { jobs: JobListItem[] }) {
         </table>
       </div>
     </div>
+    <ul className="space-y-3 sm:hidden">
+      {jobs.map((job) => (
+        <li
+          key={job.id}
+          className="rounded-3xl border border-line bg-paper p-4 shadow-card"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              dir="ltr"
+              className="inline-flex rounded-lg bg-canvas px-2 py-1 font-mono text-xs font-bold text-ink"
+            >
+              {job.symbol ?? messages.notAvailable}
+            </span>
+            <StatusBadge status={job.status} />
+          </div>
+          <dl className="mt-3 space-y-1.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-muted">{messages.jobTimeframe}</dt>
+              <dd dir="ltr" className="font-semibold text-ink-soft">
+                {job.timeframe ?? messages.notAvailable}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-muted">{messages.forecastStrategy}</dt>
+              <dd className="font-semibold text-mint-800">
+                {job.strategy ?? messages.notAvailable}
+              </dd>
+            </div>
+          </dl>
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-line/70 pt-3">
+            <time dateTime={job.createdAt} className="text-xs text-muted">
+              {createdAtFormatter.format(new Date(job.createdAt))}
+            </time>
+            <Link
+              href={`/forecast/${job.id}`}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-mint-800 transition-colors hover:text-ink"
+            >
+              {messages.viewJob}
+              <ArrowLeftIcon className="h-4 w-4" />
+            </Link>
+          </div>
+        </li>
+      ))}
+    </ul>
+    </>
   );
 }

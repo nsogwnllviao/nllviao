@@ -30,6 +30,7 @@ import type {
   UsageSummary,
 } from "@/lib/contracts";
 import { messages } from "@/lib/messages";
+import { getPlanLabel } from "@/lib/format";
 
 const SYMBOL_PATTERN = /^[A-Za-z0-9._=/-]+$/;
 const SYMBOL_MAX_LENGTH = 32;
@@ -83,18 +84,6 @@ interface FieldErrors {
 }
 
 type ForecastMode = "forecast" | "strategy";
-
-function getPlanLabel(planId: string): string {
-  if (planId === "free") {
-    return messages.planFree;
-  }
-
-  if (planId === "pro") {
-    return messages.planPro;
-  }
-
-  return planId;
-}
 
 function getDefaultCandles(maxCandles: number): number {
   return Math.min(DEFAULT_CANDLES, Math.max(MIN_CANDLES, maxCandles));
@@ -315,6 +304,11 @@ export function ForecastForm() {
     clearError("symbol");
   }
 
+  function handleSymbolBlur() {
+    const nextErrors = validate();
+    setErrors((current) => ({ ...current, symbol: nextErrors.symbol }));
+  }
+
   function toggleAnalysis(value: ForecastAnalysis) {
     setAnalysis((current) =>
       current.includes(value)
@@ -336,6 +330,11 @@ export function ForecastForm() {
   function handleCandlesChange(event: ChangeEvent<HTMLInputElement>) {
     setCandles(event.target.value);
     clearError("candles");
+  }
+
+  function handleCandlesBlur() {
+    const nextErrors = validate();
+    setErrors((current) => ({ ...current, candles: nextErrors.candles }));
   }
 
   function validate(): FieldErrors {
@@ -564,6 +563,9 @@ export function ForecastForm() {
             <div className="space-y-1 text-xs leading-6 text-muted">
               <p>{selectedStrategy.description}</p>
               <p>{messages.forecastStrategyTimeframeHint(strategyTimeframes.join(" · "))}</p>
+              <p className="text-[11px] text-muted">
+                {messages.forecastStrategyTimeframeLocked}
+              </p>
             </div>
           ) : null}
           {errors.strategy ? (
@@ -661,6 +663,7 @@ export function ForecastForm() {
           required
           value={symbol}
           onChange={handleSymbolChange}
+          onBlur={handleSymbolBlur}
           error={errors.symbol}
         />
       </div>
@@ -678,14 +681,14 @@ export function ForecastForm() {
           className="space-y-3"
         >
           <legend className="field-label">{messages.forecastAnalysis}</legend>
-          <div className="grid gap-2.5">
+          <div className="flex flex-wrap gap-2">
             {ANALYSIS_OPTIONS.map((option) => {
               const isSelected = analysis.includes(option.value);
 
               return (
                 <label
                   key={option.value}
-                  className={`relative flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition-colors duration-200 focus-within:ring-4 focus-within:ring-mint-500/15 ${
+                  className={`relative inline-flex cursor-pointer select-none items-center gap-2 rounded-full border px-4 py-2.5 text-sm transition-colors duration-200 focus-within:ring-4 focus-within:ring-mint-500/15 ${
                     isSelected
                       ? "border-ink bg-mint-50/80 font-semibold text-ink"
                       : "border-line bg-white/60 text-ink-soft hover:border-line-strong hover:bg-canvas/60"
@@ -699,7 +702,7 @@ export function ForecastForm() {
                     onChange={() => {
                       toggleAnalysis(option.value);
                     }}
-                    className="absolute start-3.5 top-1/2 z-10 h-5 w-5 -translate-y-1/2 cursor-pointer opacity-0"
+                    className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   />
                   <span
                     aria-hidden="true"
@@ -729,14 +732,14 @@ export function ForecastForm() {
           className="space-y-3"
         >
           <legend className="field-label">{messages.forecastMethod}</legend>
-          <div className="grid gap-2.5">
+          <div className="flex flex-wrap gap-2">
             {METHOD_OPTIONS.map((option) => {
               const isSelected = method.includes(option.value);
 
               return (
                 <label
                   key={option.value}
-                  className={`relative flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition-colors duration-200 focus-within:ring-4 focus-within:ring-mint-500/15 ${
+                  className={`relative inline-flex cursor-pointer select-none items-center gap-2 rounded-full border px-4 py-2.5 text-sm transition-colors duration-200 focus-within:ring-4 focus-within:ring-mint-500/15 ${
                     isSelected
                       ? "border-ink bg-mint-50/80 font-semibold text-ink"
                       : "border-line bg-white/60 text-ink-soft hover:border-line-strong hover:bg-canvas/60"
@@ -750,7 +753,7 @@ export function ForecastForm() {
                     onChange={() => {
                       toggleMethod(option.value);
                     }}
-                    className="absolute start-3.5 top-1/2 z-10 h-5 w-5 -translate-y-1/2 cursor-pointer opacity-0"
+                    className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   />
                   <span
                     aria-hidden="true"
@@ -789,6 +792,7 @@ export function ForecastForm() {
           required
           value={candles}
           onChange={handleCandlesChange}
+          onBlur={handleCandlesBlur}
           hint={messages.forecastPlanHint(usage.maxCandles, planLabel)}
           error={errors.candles}
         />

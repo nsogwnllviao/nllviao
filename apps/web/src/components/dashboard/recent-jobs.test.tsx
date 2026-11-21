@@ -48,14 +48,14 @@ describe("RecentJobs", () => {
     expect(
       screen.getByRole("columnheader", { name: messages.jobCreatedAt }),
     ).toBeInTheDocument();
-    expect(screen.getByText("BTCUSDT")).toBeInTheDocument();
-    expect(screen.getByText("4h")).toBeInTheDocument();
-    expect(screen.getByText(messages.jobStatusQueued)).toBeInTheDocument();
+    expect(screen.getAllByText("BTCUSDT").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("4h").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(messages.jobStatusQueued).length).toBeGreaterThan(0);
     expect(
       document.querySelector(`time[datetime="${job.createdAt}"]`),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: messages.viewJob }),
+      screen.getAllByRole("link", { name: messages.viewJob })[0],
     ).toHaveAttribute("href", "/forecast/job-1");
   });
 
@@ -64,6 +64,6 @@ describe("RecentJobs", () => {
       <RecentJobs jobs={[{ ...job, symbol: null, timeframe: null }]} />,
     );
 
-    expect(screen.getAllByText(messages.notAvailable)).toHaveLength(2);
+    expect(screen.getAllByText(messages.notAvailable)).toHaveLength(4);
   });
 });

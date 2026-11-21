@@ -50,7 +50,6 @@ export function BrandLink({ size = "md" }: BrandMarkProps) {
     <Link
       href="/"
       className="inline-flex rounded-xl transition-opacity hover:opacity-80"
-      aria-label={messages.appTitle}
     >
       <BrandMark size={size} />
     </Link>

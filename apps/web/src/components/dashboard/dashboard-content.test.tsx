@@ -83,7 +83,7 @@ describe("DashboardContent", () => {
     render(<DashboardContent />);
 
     expect(await screen.findByText(messages.planFree)).toBeInTheDocument();
-    expect(screen.getByText("BTCUSDT")).toBeInTheDocument();
+    expect(screen.getAllByText("BTCUSDT").length).toBeGreaterThan(0);
     expect(
       screen.getByRole("heading", { name: messages.usageTitle }),
     ).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe("DashboardContent", () => {
     );
 
     expect(await screen.findByText(messages.planFree)).toBeInTheDocument();
-    expect(screen.getByText(messages.jobStatusDone)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.jobStatusDone).length).toBeGreaterThan(0);
     expect(mocks.apiFetch).toHaveBeenCalledTimes(4);
   });
 
@@ -181,7 +181,7 @@ describe("DashboardContent", () => {
 
     await flushPromises();
 
-    expect(screen.getByText(messages.jobStatusQueued)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.jobStatusQueued).length).toBeGreaterThan(0);
     expect(mocks.apiFetch).toHaveBeenCalledTimes(2);
 
     await act(async () => {
@@ -189,7 +189,7 @@ describe("DashboardContent", () => {
     });
     await flushPromises();
 
-    expect(screen.getByText(messages.jobStatusDone)).toBeInTheDocument();
+    expect(screen.getAllByText(messages.jobStatusDone).length).toBeGreaterThan(0);
     expect(mocks.apiFetch).toHaveBeenCalledTimes(4);
     expect(forecastRequests).toBe(2);
 
