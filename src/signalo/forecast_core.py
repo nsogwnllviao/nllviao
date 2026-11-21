@@ -164,8 +164,12 @@ def load_candles(
     )
     data_source = raw_df.attrs.get("data_source", "unknown")
     df = session_filter(raw_df, params.session)
-    # The legacy wrapper needs the unfiltered crawl to reproduce the raw CSV.
-    df.attrs["raw_unfiltered"] = raw_df
+    # Only scalar metadata belongs in attrs: pandas compares attrs during every
+    # concat/finalize, and a non-scalar value such as a DataFrame makes that
+    # comparison raise "The truth value of a DataFrame is ambiguous". Callers
+    # that need the unfiltered frame (the legacy CLI) rebuild it from df by
+    # dropping the session-only ``local_hour`` column.
+    df.attrs["data_source"] = data_source
     return df, data_source
 
 

@@ -105,6 +105,33 @@ def test_every_catalog_strategy_runs_without_files(
     assert result.chart is not None
 
 
+@pytest.mark.parametrize(
+    "strategy_id,timeframe",
+    [
+        ("technicalview_no_ai", "4h"),
+        ("candlepattern_no_ml", "1h"),
+        ("scalp_vwap_pullback", "5m"),
+        ("alirezastrategy", "4h"),
+    ],
+)
+def test_strategy_drops_non_scalar_dataframe_attrs(
+    strategy_id: str, timeframe: str
+) -> None:
+    frame = make_frame()
+    frame.attrs["raw_unfiltered"] = frame.copy()
+
+    run = run_strategy(
+        strategy_id,
+        frame,
+        timeframe=timeframe,
+        symbol="BTCUSDT",
+        data_source="fixture",
+    )
+
+    assert run.report["status"]
+    assert "raw_unfiltered" not in run.df.attrs
+
+
 def test_worker_path_never_imports_chart_dependencies() -> None:
     import subprocess
 

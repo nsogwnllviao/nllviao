@@ -109,6 +109,28 @@ def test_load_candles_rejects_raw_and_fixture_together() -> None:
         )
 
 
+def test_load_candles_keeps_attrs_concat_safe() -> None:
+    params = ForecastParams(
+        market="crypto",
+        symbol="BTCUSDT",
+        timeframe="4h",
+        candles=120,
+    )
+    fake = _FakeCrawler(_fixture_df(120))
+
+    df, _ = load_candles(params, crawler=fake)
+
+    assert "raw_unfiltered" not in df.attrs
+    high = df["high"].astype(float)
+    low = df["low"].astype(float)
+    close = df["close"].astype(float)
+    true_range = pd.concat(
+        [(high - low).abs(), (high - close.shift()).abs(), (low - close.shift()).abs()],
+        axis=1,
+    ).max(axis=1)
+    assert len(true_range) == len(df)
+
+
 def test_leverage_features_tolerates_dataframe_attrs_payload() -> None:
     from signalo.core.leverage import _features
 

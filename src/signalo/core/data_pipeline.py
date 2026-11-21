@@ -24,6 +24,10 @@ def safe_slug(value):
     return re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "asset")).strip("_") or "asset"
 
 
+class MarketDataUnavailable(RuntimeError):
+    """Every configured provider for the requested market failed."""
+
+
 def run_stamp(symbol, now=None):
     now=now or datetime.now(timezone.utc)
     return f"{safe_slug(symbol)}_{now.strftime('%Y%m%d_%H%M%S_%f')[:-3]}Z"
@@ -132,7 +136,7 @@ class CandleCrawler:
                 try:
                     df=loader(symbol,interval,total_candles=total_candles); df.attrs["data_source"]=source; return df
                 except Exception as exc: errors.append(f"{source}: {exc}")
-            raise RuntimeError("All crypto candle sources failed; " + " | ".join(errors))
+            raise MarketDataUnavailable("All crypto candle sources failed; " + " | ".join(errors))
         df=self.get_yahoo_klines(symbol or ("EURUSD=X" if market.lower()=="forex" else "SPY"), interval, total_candles=total_candles); df.attrs["data_source"]="yahoo"; return df
 
     @staticmethod

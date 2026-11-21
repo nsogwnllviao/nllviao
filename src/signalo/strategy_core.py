@@ -16,6 +16,27 @@ from signalo.core.strategy_catalog import get_strategy
 from signalo.core.timeframe_registry import next_higher_timeframe, normalize_timeframe
 
 
+def _concat_safe(frame: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Drop non-scalar attrs before strategies call pandas.concat.
+
+    pandas compares ``DataFrame.attrs`` during concat finalization. A nested
+    DataFrame/array value makes that comparison raise "The truth value of a
+    DataFrame is ambiguous", so strategy engines must never receive such
+    metadata even if an upstream caller attached it.
+    """
+    if frame is None or not frame.attrs:
+        return frame
+    if all(pd.api.types.is_scalar(value) for value in frame.attrs.values()):
+        return frame
+    cleaned = frame.copy()
+    cleaned.attrs = {
+        key: value
+        for key, value in frame.attrs.items()
+        if pd.api.types.is_scalar(value)
+    }
+    return cleaned
+
+
 @dataclass
 class StrategyRun:
     strategy: dict[str, Any]
@@ -341,6 +362,8 @@ def run_strategy(
     """Run one catalog strategy on already-loaded candles without file writes."""
     strategy = get_strategy(strategy_id)
     timeframe = normalize_timeframe(timeframe or str(strategy["default_timeframe"]))
+    df = _concat_safe(df)
+    htf_df = _concat_safe(htf_df)
     run = StrategyRun(
         strategy=strategy,
         family=str(strategy["family"]),
