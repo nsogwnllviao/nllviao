@@ -108,6 +108,8 @@ services:
       context: ..
       dockerfile: infra/docker/web.Dockerfile
       network: ${COMPOSE_BUILD_NETWORK:-default}
+      args:
+        WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
     image: signalo-web:local
     environment:
       NODE_ENV: production

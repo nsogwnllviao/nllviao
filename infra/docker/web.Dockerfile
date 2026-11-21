@@ -18,6 +18,11 @@ FROM node:22-bookworm-slim AS build
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
+# Absolute site URL baked into build-time prerender (RSS/sitemap).
+# Runtime ISR revalidation uses the container's WEB_PUBLIC_URL afterwards.
+ARG WEB_PUBLIC_URL=http://localhost:3000
+ENV WEB_PUBLIC_URL=$WEB_PUBLIC_URL
+
 WORKDIR /app/apps/web
 
 COPY --from=deps /app/apps/web/node_modules ./node_modules
