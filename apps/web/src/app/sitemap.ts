@@ -14,11 +14,15 @@ const STATIC_ROUTES = [
 ];
 
 function siteBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL ?? process.env.WEB_PUBLIC_URL ?? "http://localhost:3000").replace(
-    /\/+$/,
-    "",
-  );
+  return (
+    process.env.NEXT_PUBLIC_SITE_URL ??
+    process.env.WEB_PUBLIC_URL ??
+    "http://localhost:3000"
+  ).replace(/\/+$/, "");
 }
+
+// Revalidated hourly so new posts appear without a rebuild.
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = siteBaseUrl();
