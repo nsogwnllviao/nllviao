@@ -388,7 +388,7 @@ make test-web
 
 فرم ساخت پیش‌بینی در `/forecast/new` (T43) پیاده شده است؛ `maxCandles` از `/api/me/usage` خوانده و در فرم اعمال می‌شود و پس از `POST /api/forecast` با پاسخ موفق به `/forecast/:jobId` هدایت می‌شود.
 
-صفحه نتیجه `/forecast/[jobId]` در T44 پیاده شده است. این صفحه `GET /api/forecast/:jobId` را با `apiFetch` می‌خواند و برای jobهای `QUEUED`/`RUNNING` با `setTimeout` بازگشتی polling می‌کند. تأخیرها به ترتیب `1500 → 2250 → 3375 → 5000ms` هستند و بعد از آن روی سقف `5000ms` ثابت می‌مانند. timeout کلی `120` ثانیه از شروع polling است؛ بعد از آن polling متوقف می‌شود و پیام timeout با «تلاش دوباره» نمایش داده می‌شود. polling روی `DONE`/`FAILED`/`EXPIRED`، خطای `404` و خطای شبکه/`5xx` متوقف می‌شود؛ در unmount تایمر پاک و request جاری abort می‌شود و fetch جدید تا پایان fetch قبلی شروع نمی‌شود.
+صفحه نتیجه `/forecast/[jobId]` در T44 پیاده شده است. این صفحه `GET /api/forecast/:jobId` را با `apiFetch` می‌خواند و برای jobهای `QUEUED`/`RUNNING` با `setTimeout` بازگشتی polling می‌کند. تأخیرها به ترتیب `1500 → 2250 → 3375 → 5000ms` هستند و بعد از آن روی سقف `5000ms` ثابت می‌مانند. سقف انتظار کلاینت `960` ثانیه است (پیش‌فرض ۹۰۰ ثانیه‌ی `FORECAST_JOB_TIMEOUT_SECONDS` + ۶۰ ثانیه margin)؛ در این سقف وضعیت timeout/still-running مستقل از پاسخ درخواست ثبت می‌شود و اگر درخواستی در جریان نباشد یک درخواست نهایی هم انجام می‌شود. اگر job هنوز `QUEUED`/`RUNNING` باشد پیام غیرمخرب «هنوز در حال پردازش است» با «تلاش دوباره» نمایش داده می‌شود. خطاهای گذرا (`NETWORK_ERROR`، `REQUEST_TIMEOUT`، `429` و `5xx`) تا ۵ بار متوالی با همان backoff دوباره تلاش می‌شوند و بعد از آن خطای بارگذاری با «تلاش دوباره» می‌آید؛ polling با `DONE`/`FAILED`/`EXPIRED`، خطای `404`، خطاهای غیرگذرا، پنج خطای گذرای متوالی یا رسیدن به سقف انتظار متوقف می‌شود. در unmount تایمرها پاک و request جاری abort می‌شود و fetch جدید تا پایان fetch قبلی شروع نمی‌شود. `durationMs` نتیجه هم از سمت worker شامل زمان دریافت داده و محاسبه است.
 
 چارت نتیجه از `lightweight-charts@5.3.0` (نسخه exact) استفاده می‌کند. این چارت با dynamic import و `ssr: false` داخل یک Client Component بارگذاری می‌شود، پس در SSR و build سمت سرور اجرا نمی‌شود. کندل‌ها و اندیکاتورهای `ema12`/`ema26`/`bbUpper`/`bbLower` از `result.series` به داده چارت map می‌شوند و price lineهای ورود، حد ضرر و اهداف سود با `LineStyle.Dashed` رسم می‌شوند. چارت با `autoSize` نسبت به resize واکنش می‌دهد و در cleanup با `chart.remove()` آزاد می‌شود.
 
@@ -468,6 +468,31 @@ services:
 ```
 
 بعد از تست، فایل override را حذف کنید و `make up` را دوباره اجرا کنید تا worker به حالت live برگردد. هیچ fixture یا secret جدیدی در image یا repo ذخیره نمی‌شود.
+
+### پروکسی خروجی برای داده بازار (شبکه‌های محدود)
+
+اگر containerها به Binance/Wallex/Nobitex/Yahoo دسترسی مستقیم ندارند (تحریم، DNS داخلی یا firewall)، در `infra/.env` پروکسی HTTP خروجی را ست کنید:
+
+```bash
+HTTP_PROXY=http://proxy.example:3128
+HTTPS_PROXY=http://proxy.example:3128
+NO_PROXY=localhost,127.0.0.1,postgres,redis,api,web,nginx
+```
+
+کتابخانه‌ی `requests` در worker این متغیرها را خودکار می‌خواند. بعد از تغییر، worker را recreate کنید:
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yml up -d --force-recreate worker
+```
+
+برای اطمینان از egress داخل container (نه فقط میزبان):
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yml exec -T worker \
+  python -c "import requests; print(requests.get('https://api.binance.com/api/v3/ping', timeout=10).status_code)"
+```
+
+اگر پروکسی احراز هویت دارد، آن را داخل URL بگذارید و مقدار واقعی را commit نکنید. بدون پروکسی، خطای `DATA_UNAVAILABLE` یعنی هیچ‌یک از منابع کندل (Binance، Wallex، Nobitex) از داخل worker در دسترس نبوده است. مسیر استراتژی‌ها همیشه از کندل spot استفاده می‌کند و futures/leverage در worker غیرفعال است.
 
 ### محیط و secretها
 
