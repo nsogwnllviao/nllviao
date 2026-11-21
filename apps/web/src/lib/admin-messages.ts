@@ -1,6 +1,7 @@
 import type {
   AdminAuditAction,
   AdminAuditTargetType,
+  AdminBlogPostStatus,
   AdminUserStatus,
 } from "./admin-contracts";
 import type {
@@ -469,6 +470,72 @@ export const adminMessages = {
   userStatusActive: "فعال",
   userStatusDisabled: "غیرفعال",
   userStatusDeletionRequested: "درخواست حذف",
+
+  navBlog: "بلاگ",
+
+  blogTitle: "بلاگ",
+  blogLead: "پست‌های بلاگ را ایجاد، ویرایش، منتشر و حذف کنید.",
+  blogCreate: "پست جدید",
+  blogEdit: "ویرایش پست",
+  blogDelete: "حذف پست",
+  blogCreateTitle: "ایجاد پست",
+  blogEditTitle: "ویرایش پست",
+  blogDeleteTitle: "حذف پست",
+  blogDeleteDescription:
+    "این پست برای همیشه حذف می‌شود و قابل بازگردانی نیست. برای ادامه، حذف را تأیید کنید.",
+  blogStatusFilter: "وضعیت انتشار",
+  blogStatusDraft: "پیش‌نویس",
+  blogStatusPublished: "منتشرشده",
+  blogStatusArchived: "بایگانی‌شده",
+  blogColumnTitle: "عنوان",
+  blogColumnSlug: "نامک (slug)",
+  blogColumnStatus: "وضعیت",
+  blogColumnAuthor: "نویسنده",
+  blogColumnTags: "برچسب‌ها",
+  blogColumnUpdated: "آخرین به‌روزرسانی",
+  blogColumnActions: "اقدام‌ها",
+  blogEmpty: "پستی با این فیلترها پیدا نشد.",
+  blogLoadError: "دریافت فهرست پست‌ها ممکن نشد.",
+  blogFieldTitle: "عنوان",
+  blogFieldSlug: "نامک (slug)",
+  blogFieldSlugHint:
+    "فقط حروف کوچک انگلیسی، عدد و خط تیره؛ حداکثر ۱۲۸ نویسه. مثلاً: signalo-launch",
+  blogFieldExcerpt: "خلاصه",
+  blogFieldContent: "متن",
+  blogFieldCoverImageUrl: "آدرس تصویر شاخص",
+  blogFieldAuthorName: "نام نویسنده",
+  blogFieldStatus: "وضعیت انتشار",
+  blogFieldTags: "برچسب‌ها",
+  blogFieldTagsHint:
+    "نامک لاتین برچسب‌های موجود را با ویرگول جدا کنید. مثلاً: news, analysis",
+  blogFieldSeoTitle: "عنوان سئو",
+  blogFieldSeoDescription: "توضیح سئو",
+  blogNoTags: "بدون برچسب",
+  blogValidationError:
+    "اطلاعات پست کامل نیست. عنوان، نامک معتبر و متن را بررسی کنید.",
+  blogCreateSuccess: "پست جدید ایجاد شد.",
+  blogUpdateSuccess: "پست به‌روزرسانی شد.",
+  blogDeleted: "پست حذف شد.",
+  blogSaveError: "ذخیره پست ممکن نشد. دوباره تلاش کنید.",
+  blogDeleteError: "حذف پست ممکن نشد. دوباره تلاش کنید.",
+  blogTagsTitle: "برچسب‌ها",
+  blogTagsLead: "برچسب‌ها را برای دسته‌بندی پست‌ها مدیریت کنید.",
+  blogTagName: "نام برچسب",
+  blogTagSlug: "نامک برچسب",
+  blogTagSlugHint: "فقط حروف کوچک انگلیسی، عدد و خط تیره. مثلاً: news",
+  blogTagCreate: "ایجاد برچسب",
+  blogTagDelete: "حذف برچسب",
+  blogTagDeleteTitle: "حذف برچسب",
+  blogTagDeleteDescription:
+    "این برچسب از همه پست‌ها جدا و برای همیشه حذف می‌شود.",
+  blogTagPostsCount: "پست",
+  blogTagsEmpty: "هنوز برچسبی ساخته نشده است.",
+  blogTagsLoadError: "دریافت فهرست برچسب‌ها ممکن نشد.",
+  blogTagCreateSuccess: "برچسب جدید ایجاد شد.",
+  blogTagDeleted: "برچسب حذف شد.",
+  blogTagSaveError: "ذخیره برچسب ممکن نشد. دوباره تلاش کنید.",
+  blogTagDeleteError: "حذف برچسب ممکن نشد. دوباره تلاش کنید.",
+  blogTagValidationError: "نام و نامک معتبر برچسب را بررسی کنید.",
 } as const;
 
 export function getRoleLabel(role: UserRole): string {
@@ -575,6 +642,18 @@ export function getAuditActionLabel(action: AdminAuditAction): string {
       return "تلاش دوباره پیش‌بینی";
     case "DLQ_REPLAYED":
       return "پخش مجدد DLQ";
+    case "BLOG_POST_CREATED":
+      return "ایجاد پست بلاگ";
+    case "BLOG_POST_UPDATED":
+      return "ویرایش پست بلاگ";
+    case "BLOG_POST_PUBLISHED":
+      return "انتشار پست بلاگ";
+    case "BLOG_POST_DELETED":
+      return "حذف پست بلاگ";
+    case "BLOG_TAG_CREATED":
+      return "ایجاد برچسب بلاگ";
+    case "BLOG_TAG_DELETED":
+      return "حذف برچسب بلاگ";
     default:
       return action;
   }
@@ -596,7 +675,22 @@ export function getAuditTargetLabel(
       return "پیش‌بینی";
     case "QUEUE":
       return "صف";
+    case "BLOG":
+      return "بلاگ";
     default:
       return target;
+  }
+}
+
+export function getBlogStatusLabel(status: AdminBlogPostStatus): string {
+  switch (status) {
+    case "DRAFT":
+      return adminMessages.blogStatusDraft;
+    case "PUBLISHED":
+      return adminMessages.blogStatusPublished;
+    case "ARCHIVED":
+      return adminMessages.blogStatusArchived;
+    default:
+      return status;
   }
 }

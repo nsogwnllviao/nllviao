@@ -113,6 +113,13 @@ services:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: 0.0.0.0
+      # Server-component API fetch from inside the web container. The
+      # browser still uses same-origin /api via nginx; API_PROXY_TARGET
+      # remains the local-dev (host-side) default.
+      API_INTERNAL_URL: http://api:3001
+      # Absolute host used in RSS/sitemap URLs. Override per environment
+      # (e.g. https://signalo.example.com in production).
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
     networks:
       - frontend-net
     restart: unless-stopped

@@ -26,6 +26,11 @@ services:
   # redis and web inherit the base configuration unchanged; their volumes are
   # project-scoped by the `signalo-e2e` Compose project name.
 
+  web:
+    environment:
+      # Absolute host used in RSS/sitemap URLs served to Playwright.
+      WEB_PUBLIC_URL: http://127.0.0.1:${E2E_HTTP_PORT:-8080}
+
   api:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_E2E_DB:-signalo_e2e}?schema=public

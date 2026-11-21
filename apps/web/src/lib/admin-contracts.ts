@@ -161,6 +161,12 @@ export const ADMIN_AUDIT_ACTIONS = [
   "PLAN_UPDATED",
   "JOB_RETRIED",
   "DLQ_REPLAYED",
+  "BLOG_POST_CREATED",
+  "BLOG_POST_UPDATED",
+  "BLOG_POST_PUBLISHED",
+  "BLOG_POST_DELETED",
+  "BLOG_TAG_CREATED",
+  "BLOG_TAG_DELETED",
 ] as const;
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
@@ -172,6 +178,7 @@ export const ADMIN_AUDIT_TARGET_TYPES = [
   "PLAN",
   "JOB",
   "QUEUE",
+  "BLOG",
 ] as const;
 
 export type AdminAuditTargetType =
@@ -350,4 +357,70 @@ export interface AdminPlansResponse {
 
 export interface AdminJobResponse {
   job: AdminJob;
+}
+
+export type AdminBlogPostStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+
+export interface AdminBlogTag {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface AdminBlogPost {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string | null;
+  content: string;
+  coverImageUrl: string | null;
+  authorId: string | null;
+  authorName: string | null;
+  status: AdminBlogPostStatus;
+  publishedAt: string | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  createdAt: string;
+  updatedAt: string;
+  tags: AdminBlogTag[];
+}
+
+export interface AdminBlogPostListResponse {
+  posts: AdminBlogPost[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminBlogPostResponse {
+  post: AdminBlogPost;
+}
+
+export interface AdminBlogPostListFilters {
+  status?: AdminBlogPostStatus;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AdminBlogPostInput {
+  title: string;
+  /** Required on create; immutable and omitted on update. */
+  slug?: string;
+  excerpt?: string | null;
+  content: string;
+  coverImageUrl?: string | null;
+  authorName?: string | null;
+  status?: AdminBlogPostStatus;
+  tags?: string[];
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+}
+
+export interface AdminBlogTagInput {
+  name: string;
+  slug: string;
+}
+
+export interface AdminBlogTagResponse {
+  tag: AdminBlogTag;
 }

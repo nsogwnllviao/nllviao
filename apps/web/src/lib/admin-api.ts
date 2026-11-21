@@ -3,6 +3,12 @@ import type {
   AdminApiKeysResponse,
   AdminAuditEntry,
   AdminAuditListFilters,
+  AdminBlogPostInput,
+  AdminBlogPostListFilters,
+  AdminBlogPostListResponse,
+  AdminBlogPostResponse,
+  AdminBlogTagInput,
+  AdminBlogTagResponse,
   AdminCreatePlanRequest,
   AdminExtendSubscriptionRequest,
   AdminGrantSubscriptionRequest,
@@ -468,6 +474,67 @@ export const adminApi = {
   ): Promise<AdminOperationsQueueResponse> {
     return request<AdminOperationsQueueResponse>("/admin/operations/queue", {
       signal: options.signal,
+    });
+  },
+};
+
+/**
+ * Admin blog endpoints. DELETE goes through `apiFetch` directly because the
+ * shared `request()` helper only types GET/POST/PATCH.
+ */
+export const adminBlogApi = {
+  listPosts(
+    filters: AdminBlogPostListFilters = {},
+    options: AdminRequestOptions = {},
+  ): Promise<AdminBlogPostListResponse> {
+    return request<AdminBlogPostListResponse>(
+      `/admin/blog/posts${buildQuery({
+        limit: filters.limit,
+        offset: filters.offset,
+        status: filters.status,
+      })}`,
+      { signal: options.signal },
+    );
+  },
+
+  getPost(
+    postId: string,
+    options: AdminRequestOptions = {},
+  ): Promise<AdminBlogPostResponse> {
+    return request<AdminBlogPostResponse>(
+      `/admin/blog/posts/${encodeURIComponent(postId)}`,
+      { signal: options.signal },
+    );
+  },
+
+  createPost(body: AdminBlogPostInput): Promise<AdminBlogPostResponse> {
+    return request("/admin/blog/posts", { method: "POST", body });
+  },
+
+  updatePost(
+    postId: string,
+    body: Partial<AdminBlogPostInput>,
+  ): Promise<AdminBlogPostResponse> {
+    return request(`/admin/blog/posts/${encodeURIComponent(postId)}`, {
+      method: "PATCH",
+      body,
+    });
+  },
+
+  deletePost(postId: string): Promise<void> {
+    return apiFetch<void>(
+      `/admin/blog/posts/${encodeURIComponent(postId)}`,
+      { method: "DELETE" },
+    );
+  },
+
+  createTag(body: AdminBlogTagInput): Promise<AdminBlogTagResponse> {
+    return request("/admin/blog/tags", { method: "POST", body });
+  },
+
+  deleteTag(tagId: string): Promise<void> {
+    return apiFetch<void>(`/admin/blog/tags/${encodeURIComponent(tagId)}`, {
+      method: "DELETE",
     });
   },
 };

@@ -46,6 +46,11 @@ const navigation: AdminNavItem[] = [
     isActive: (pathname) => pathname.startsWith("/admin/jobs"),
   },
   {
+    href: "/admin/blog",
+    label: adminMessages.navBlog,
+    isActive: (pathname) => pathname.startsWith("/admin/blog"),
+  },
+  {
     href: "/admin/audit",
     label: adminMessages.navAudit,
     isActive: (pathname) => pathname.startsWith("/admin/audit"),

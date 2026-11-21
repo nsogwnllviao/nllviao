@@ -61,6 +61,7 @@ export const messages = {
   errorDescription:
     "مشکلی رخ داد. می‌توانید دوباره تلاش کنید یا به داشبورد برگردید.",
   mainNavigation: "ناوبری اصلی",
+  siteMenu: "منو",
   skipToContent: "پرش به محتوای اصلی",
   account: "حساب کاربری",
   noAccount: "حساب کاربری ندارید؟",

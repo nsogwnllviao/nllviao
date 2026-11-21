@@ -16,6 +16,7 @@ import { StrategiesModule } from './modules/strategies/strategies.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { UsersModule } from './modules/users/users.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { BlogModule } from './modules/blog/blog.module';
 import { validateEnv } from './config/env.validation';
 
 @Module({
@@ -37,6 +38,7 @@ import { validateEnv } from './config/env.validation';
     StrategiesModule,
     AuthModule,
     AdminModule,
+    BlogModule,
     // Global guards run in module import order: AuthModule registers AuthGuard
     // first so `request.user` is populated before the rate-limit tracker runs.
     RateLimitModule,

@@ -45,10 +45,14 @@ export function BrandMark({ size = "md" }: BrandMarkProps) {
   );
 }
 
-export function BrandLink({ size = "md" }: BrandMarkProps) {
+interface BrandLinkProps extends BrandMarkProps {
+  href?: string;
+}
+
+export function BrandLink({ size = "md", href = "/" }: BrandLinkProps) {
   return (
     <Link
-      href="/"
+      href={href}
       className="inline-flex rounded-xl transition-opacity hover:opacity-80"
     >
       <BrandMark size={size} />
