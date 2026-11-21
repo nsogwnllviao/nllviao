@@ -6,7 +6,7 @@ test.describe("authentication", () => {
   test("redirects an unauthenticated visitor to the login page", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/dashboard");
 
     await expect(page).toHaveURL(/\/login$/);
     await expect(

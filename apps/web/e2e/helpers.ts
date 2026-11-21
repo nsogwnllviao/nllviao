@@ -44,7 +44,7 @@ export async function loginUser(
     .getByRole("button", { name: messages.login, exact: true })
     .click();
 
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/dashboard\/?$/);
   await expect(
     page.getByRole("heading", { name: messages.dashboard }),
   ).toBeVisible();
@@ -67,7 +67,7 @@ export async function registerUser(page: Page): Promise<E2eUser> {
     .getByRole("button", { name: messages.register, exact: true })
     .click();
 
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/dashboard\/?$/);
   await expect(
     page.getByRole("heading", { name: messages.dashboard }),
   ).toBeVisible();
