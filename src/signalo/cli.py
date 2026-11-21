@@ -78,7 +78,9 @@ def run_prediction(
     df, data_source = load_candles(params, raw_csv=raw_csv, crawler=crawler)
 
     if raw_csv is None and crawler is not None:
-        raw_df = df.attrs.get("raw_unfiltered", df)
+        # session_filter only adds local_hour; dropping it restores the
+        # unfiltered crawl without storing a DataFrame in df.attrs.
+        raw_df = df.drop(columns=["local_hour"], errors="ignore")
         crawler.save_to_csv(
             raw_df,
             symbol=symbol,

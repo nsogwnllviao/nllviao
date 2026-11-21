@@ -15,6 +15,7 @@ import pytest
 import requests
 from redis.exceptions import RedisError
 
+from signalo.core.data_pipeline import MarketDataUnavailable
 from signalo.paths import SAMPLE_CRYPTO_CSV
 from signalo.saas import worker as worker_module
 from signalo.saas.contracts import ContractError, parse_dlq, parse_result, to_payload
@@ -91,7 +92,7 @@ def _settings(**overrides: Any) -> Settings:
     return Settings(**values)
 
 
-def _forecast_result():
+def _forecast_result(*, duration_ms: int = 10):
     from signalo.saas.contracts import (
         ForecastMeta,
         ForecastResult,
@@ -120,7 +121,7 @@ def _forecast_result():
             dataSource="fixture",
             candlesRequested=500,
             candlesUsed=500,
-            durationMs=10,
+            durationMs=duration_ms,
         ),
         price=PriceInfo(current=100.0, target=101.0, changePct=1.0),
         series=ForecastSeries(
@@ -243,6 +244,79 @@ def test_strategy_job_publishes_running_and_strategy_result(
     assert "matplotlib" not in sys.modules
 
 
+def test_strategy_success_duration_includes_compute_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import numpy as np
+
+    index = pd.date_range("2024-01-01", periods=220, freq="h", tz="UTC")
+    close = 100 * (1 + 0.0015 * np.arange(220) + 0.012 * np.sin(np.arange(220) / 7))
+    frame = pd.DataFrame(
+        {
+            "open_time": index,
+            "open": close * 0.999,
+            "high": close * 1.008,
+            "low": close * 0.992,
+            "close": close,
+            "volume": np.linspace(10, 30, 220),
+        }
+    )
+    frame.attrs["data_source"] = "fixture"
+
+    monkeypatch.setattr(
+        worker_module,
+        "load_candles",
+        lambda params, fixture_csv=None, **kwargs: (frame, "fixture"),
+    )
+    real_run_strategy = worker_module.run_strategy
+
+    def slow_run_strategy(*args: Any, **kwargs: Any):
+        time.sleep(0.08)
+        return real_run_strategy(*args, **kwargs)
+
+    monkeypatch.setattr(worker_module, "run_strategy", slow_run_strategy)
+
+    payload = json.loads(JOB_PAYLOAD)
+    payload["request"]["strategy"] = "technicalview_no_ai"
+    streams = FakeStreams()
+    worker = Worker(_settings(), streams=streams)
+
+    assert worker.process_message(_message(json.dumps(payload))) is True
+
+    envelope = parse_result(streams.added[1][1])
+    assert envelope.result is not None
+    assert envelope.durationMs >= 50
+    assert envelope.result.meta.durationMs >= 50
+    assert envelope.result.meta.durationMs == envelope.durationMs
+
+
+def test_forecast_success_duration_includes_compute_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_fakes(monkeypatch)
+    fake_compute = worker_module.compute_forecast
+
+    def slow_compute(*args: Any, **kwargs: Any):
+        time.sleep(0.08)
+        return fake_compute(*args, **kwargs)
+
+    def fake_build(_legacy, _df, _request, *, duration_ms, **_kwargs):
+        return _forecast_result(duration_ms=duration_ms)
+
+    monkeypatch.setattr(worker_module, "compute_forecast", slow_compute)
+    monkeypatch.setattr(worker_module, "build_forecast_result", fake_build)
+    streams = FakeStreams()
+    worker = Worker(_settings(), streams=streams)
+
+    assert worker.process_message(_message(JOB_PAYLOAD)) is True
+
+    envelope = parse_result(streams.added[1][1])
+    assert envelope.result is not None
+    assert envelope.durationMs >= 50
+    assert envelope.result.meta.durationMs >= 50
+    assert envelope.result.meta.durationMs == envelope.durationMs
+
+
 def test_success_publishes_running_and_ok_then_acks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -319,6 +393,11 @@ def test_invalid_job_goes_to_dlq_without_running(
         (requests.exceptions.Timeout("slow"), "UPSTREAM_TIMEOUT", True),
         (
             requests.exceptions.ConnectionError("down"),
+            "DATA_UNAVAILABLE",
+            True,
+        ),
+        (
+            MarketDataUnavailable("All crypto candle sources failed"),
             "DATA_UNAVAILABLE",
             True,
         ),

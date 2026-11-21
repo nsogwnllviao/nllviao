@@ -29,6 +29,7 @@ def test_formatter_emits_valid_json_with_event_and_extra_fields() -> None:
     record.attempt = 0
     record.durationMs = 42
     record.errorCode = "NONE"
+    record.errorType = "MarketDataUnavailable"
     record.stream = "forecast:results"
     record.messageId = "1730000000000-0"
 
@@ -42,6 +43,7 @@ def test_formatter_emits_valid_json_with_event_and_extra_fields() -> None:
     assert payload["attempt"] == 0
     assert payload["durationMs"] == 42
     assert payload["errorCode"] == "NONE"
+    assert payload["errorType"] == "MarketDataUnavailable"
     assert payload["stream"] == "forecast:results"
     assert payload["messageId"] == "1730000000000-0"
 

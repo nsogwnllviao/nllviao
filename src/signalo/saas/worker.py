@@ -15,12 +15,13 @@ import requests
 from pydantic import ValidationError
 from redis.exceptions import RedisError
 
+from signalo.core.data_pipeline import MarketDataUnavailable
+from signalo.core.strategy_catalog import get_strategy
 from signalo.forecast_core import (
     ForecastParams,
     compute_forecast,
     load_candles,
 )
-from signalo.core.strategy_catalog import get_strategy
 from signalo.strategy_core import run_strategy
 from signalo.strategy_result_builder import build_strategy_result
 from signalo.saas.contracts import (
@@ -60,6 +61,12 @@ def _classify_error(exc: BaseException) -> tuple[str, str, bool]:
             "RESULT_TOO_LARGE",
             "forecast result exceeds the maximum allowed size",
             False,
+        )
+    if isinstance(exc, MarketDataUnavailable):
+        return (
+            "DATA_UNAVAILABLE",
+            "market data source is unavailable",
+            True,
         )
     if isinstance(exc, requests.exceptions.Timeout):
         return (
@@ -336,7 +343,6 @@ class Worker:
                 else None
             )
             df, data_source = load_candles(params, fixture_csv=fixture_csv)
-            duration_ms = _elapsed_ms(started)
             if request.strategy:
                 strategy = get_strategy(request.strategy)
                 if request.timeframe.value not in strategy["timeframes"]:
@@ -371,6 +377,7 @@ class Worker:
                     htf_df=htf_df,
                     news_mode=self.settings.news_mode,
                 )
+                duration_ms = _elapsed_ms(started)
                 result = build_strategy_result(
                     run,
                     request,
@@ -385,6 +392,7 @@ class Worker:
                     data_source=data_source,
                     run_id=job.jobId,
                 )
+                duration_ms = _elapsed_ms(started)
                 result = build_forecast_result(
                     legacy,
                     df,
@@ -421,6 +429,7 @@ class Worker:
                     "attempt": job.attempt,
                     "durationMs": failure.durationMs,
                     "errorCode": error_code,
+                    "errorType": type(exc).__name__,
                     "stream": self.settings.results_stream,
                 },
                 exc_info=False,

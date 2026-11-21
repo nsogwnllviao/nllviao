@@ -20,6 +20,7 @@ _SAFE_EXTRA_FIELDS = frozenset(
         "attempt",
         "durationMs",
         "errorCode",
+        "errorType",
         "stream",
         "messageId",
         "consumer",
