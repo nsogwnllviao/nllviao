@@ -13,7 +13,7 @@ export function SiteHeader() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -60,7 +60,10 @@ export function SiteHeader() {
   const isAuthenticated = user !== null;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/80 bg-paper/85 backdrop-blur-xl">
+    <header
+      ref={menuRef}
+      className="sticky top-0 z-40 border-b border-line/80 bg-paper/85 backdrop-blur-xl"
+    >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <BrandLink href="/" />
 
@@ -89,7 +92,7 @@ export function SiteHeader() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2" ref={menuRef}>
+        <div className="flex items-center gap-2">
           {isAuthenticated ? (
             <>
               <Link
