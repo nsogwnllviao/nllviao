@@ -42,6 +42,7 @@ export interface NormalizedForecastRequest {
   candles: number;
   session: ForecastSession;
   strategy?: string;
+  includeLlm: boolean;
 }
 
 export interface JobMessagePayload {
@@ -207,6 +208,7 @@ export function normalizeForecastRequest(
     method,
     candles,
     session: sessionValue,
+    includeLlm: value.includeLlm === true,
   };
 
   if (typeof strategyValue === 'string') {

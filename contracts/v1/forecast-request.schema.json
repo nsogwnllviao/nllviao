@@ -95,6 +95,11 @@
       "maxLength": 64,
       "description": "Optional catalog strategy id. When set, the worker runs the strategy instead of the ML forecast ensemble.",
       "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "includeLlm": {
+      "type": "boolean",
+      "default": false,
+      "description": "Opt-in advisory LLM block. When true the worker appends a grounded llm block; numeric signal/target are unchanged."
     }
   }
 }

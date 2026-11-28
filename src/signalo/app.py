@@ -14,7 +14,7 @@ except Exception:
 
 app=FastAPI(title="Market Forecast API",version="2.1")
 class ForecastRequest(BaseModel):
-    market:str="crypto"; symbol:str="BTCUSDT"; timeframe:str="4h"; analysis:str=""; method:str=""; candles:int=Field(5000,ge=100,le=20000); session:str="utc"; futures:bool=False; raw_csv:Optional[str]=None; output_dir:str="."
+    market:str="crypto"; symbol:str="BTCUSDT"; timeframe:str="4h"; analysis:str=""; method:str=""; candles:int=Field(5000,ge=100,le=20000); session:str="utc"; futures:bool=False; raw_csv:Optional[str]=None; output_dir:str="."; include_llm:bool=False; llm:bool=False
 @app.get("/health")
 def health(): return {"status":"ok"}
 @app.post("/predict")

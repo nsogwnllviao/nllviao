@@ -94,6 +94,7 @@ const WARNING_CODES: readonly ForecastWarningCode[] = [
   "DATA_SOURCE_UNKNOWN",
   "MODEL_ERROR",
   "LEVERAGE_DATASET_MISSING",
+  "LLM_UNAVAILABLE",
 ];
 
 describe("forecast result contract fixture", () => {

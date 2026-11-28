@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -129,6 +130,17 @@ export class CreateForecastDto {
   @MaxLength(64)
   @Matches(/^[A-Za-z0-9_-]+$/)
   strategy?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Opt-in advisory LLM block (OpenAI-compatible). Numeric signal/target are unchanged.',
+    type: 'boolean',
+    default: false,
+    example: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  includeLlm?: boolean;
 }
 
 export class ListJobsQueryDto {

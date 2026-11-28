@@ -38,6 +38,8 @@ def run_prediction(
     leverage=1,
     raw_csv=None,
     output_dir=".",
+    include_llm=False,
+    llm=None,
 ):
     market = (market or "crypto").lower()
     symbol = symbol or (
@@ -60,6 +62,9 @@ def run_prediction(
     except (TypeError, ValueError):
         leverage_value = 1.0
 
+    # Opt-in LLM: explicit flag or "llm" token inside --analysis.
+    want_llm = bool(include_llm or llm)
+
     params = ForecastParams(
         market=market,
         symbol=symbol,
@@ -72,6 +77,7 @@ def run_prediction(
         leverage=leverage_value,
         news_mode="live",
         news_timeout=12.0,
+        include_llm=want_llm,
     )
 
     crawler = CandleCrawler() if raw_csv is None else None
@@ -114,5 +120,5 @@ def run_prediction(
 
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument("--market",default="crypto"); p.add_argument("--symbol",default="BTCUSDT"); p.add_argument("--timeframe",default="4h"); p.add_argument("--analysis",default=""); p.add_argument("--method",default=""); p.add_argument("--candles",type=int,default=5000); p.add_argument("--session",default="utc"); p.add_argument("--futures",action="store_true"); p.add_argument("--raw-csv"); p.add_argument("--output-dir",default="."); args=p.parse_args(); print(json.dumps(run_prediction(**vars(args)),ensure_ascii=False,indent=2,default=str))
+    p=argparse.ArgumentParser(); p.add_argument("--market",default="crypto"); p.add_argument("--symbol",default="BTCUSDT"); p.add_argument("--timeframe",default="4h"); p.add_argument("--analysis",default=""); p.add_argument("--method",default=""); p.add_argument("--candles",type=int,default=5000); p.add_argument("--session",default="utc"); p.add_argument("--futures",action="store_true"); p.add_argument("--raw-csv"); p.add_argument("--output-dir",default="."); p.add_argument("--include-llm",dest="include_llm",action="store_true",help="opt-in advisory LLM block (requires LLM_* env)"); p.add_argument("--llm",dest="llm",action="store_true",help="alias for --include-llm"); args=p.parse_args(); print(json.dumps(run_prediction(**vars(args)),ensure_ascii=False,indent=2,default=str))
 if __name__=="__main__": main()

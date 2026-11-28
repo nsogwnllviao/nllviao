@@ -5,6 +5,7 @@ export interface QuotaRequest {
   analysis: string[];
   method: string[];
   candles: number;
+  includeLlm?: boolean;
 }
 
 export interface QuotaContext {

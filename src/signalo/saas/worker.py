@@ -263,6 +263,66 @@ class Worker:
             ),
         )
 
+    def _attach_strategy_llm(self, result, run, request):
+        """Attach the advisory LLM block to a strategy result (never fails the job)."""
+        try:
+            from signalo.core.llm.analyst import analyze_llm
+            from signalo.forecast_core import _indicator_snapshot
+            from signalo.saas.contracts import LlmAnalysis, WarningCode, WarningItem
+
+            current = None
+            try:
+                current = float(run.report.get("current_price") or run.df["close"].iloc[-1])
+            except Exception:
+                current = None
+            if current is None:
+                return result
+            block = analyze_llm(
+                run.df,
+                market=request.market.value,
+                symbol=request.symbol,
+                timeframe=request.timeframe.value,
+                current_price=current,
+                news={"asset_score": 0.0, "market_score": 0.0, "confidence": 0.0, "overall": "neutral", "total_news": 0},
+                model_results={},
+                accepted_names=[],
+                indicator_snapshot=_indicator_snapshot(run.df),
+                config=self.settings.llm_config(),
+            )
+            try:
+                result.llm = LlmAnalysis(
+                    status=block["status"],
+                    direction=block["direction"],
+                    confidencePct=max(0.0, min(100.0, float(block.get("confidence_pct", 0.0)))),
+                    summaryFa=str(block.get("summary_fa") or "")[:800],
+                    reasons=list(block.get("reasons") or [])[:5],
+                    risks=list(block.get("risks") or [])[:5],
+                    model=str(block.get("model") or "unknown")[:64],
+                    promptVersion=str(block.get("prompt_version") or "llm-prompt-v1")[:32],
+                    inputHash=block.get("input_hash"),
+                    latencyMs=max(0, int(block.get("latency_ms") or 0)),
+                )
+                if result.llm.status != "ok":
+                    result.warnings = list(result.warnings or []) + [
+                        WarningItem(
+                            code=WarningCode.LLM_UNAVAILABLE,
+                            message=f"advisory LLM {result.llm.status}; numeric result unchanged",
+                        )
+                    ]
+                # Size guard: llm must never push the result over the wire limit.
+                from signalo.saas.contracts import to_payload as _to_payload
+
+                if len(_to_payload(result).encode("utf-8")) > int(self.settings.max_result_bytes):
+                    result.llm = None
+            except Exception:
+                try:
+                    result.llm = None
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return result
+
     def process_message(self, message: StreamMessage) -> bool:
         payload = message.payload
         if payload is None or not payload.strip():
@@ -323,6 +383,7 @@ class Worker:
 
         try:
             request = job.request
+            include_llm = bool(getattr(request, "includeLlm", False))
             params = ForecastParams(
                 market=request.market.value,
                 symbol=request.symbol,
@@ -335,6 +396,7 @@ class Worker:
                 leverage=1.0,
                 news_mode=self.settings.news_mode,
                 news_timeout=self.settings.news_timeout_seconds,
+                include_llm=include_llm,
             )
 
             fixture_csv = (
@@ -385,12 +447,15 @@ class Worker:
                     series_limit=self.settings.result_series_limit,
                     max_bytes=self.settings.max_result_bytes,
                 )
+                if include_llm:
+                    result = self._attach_strategy_llm(result, run, request)
             else:
                 legacy = compute_forecast(
                     df,
                     params,
                     data_source=data_source,
                     run_id=job.jobId,
+                    llm_config=self.settings.llm_config(),
                 )
                 duration_ms = _elapsed_ms(started)
                 result = build_forecast_result(

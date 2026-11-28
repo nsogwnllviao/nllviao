@@ -28,7 +28,7 @@ Fixtureهای معتبر در [`v1/fixtures/`](v1/fixtures/) و fixtureهای ن
 - سقف **512 KiB** برای JSON نتیجه در worker و consumer اعمال می‌شود، نه در JSON Schema.
 - در `ForecastRequest` فیلدهای `raw_csv`، `output_dir`، `futures` و `leverage` ممنوع‌اند. علاوه بر این، هر فیلد ناشناخته دیگری نیز به‌دلیل `additionalProperties: false` رد می‌شود.
 - `schemaVersion` هر پیام/نتیجه ثابت و صریح است (`job.v1`، `result.v1`، `forecast.v1`، `dlq.v1`).
-- فیلد اختیاری `strategy` در `ForecastRequest` و بلوک‌های اختیاری `strategy`/`chart` در `ForecastResult` افزوده شده‌اند؛ کلاینت‌های قدیمی که این فیلدها را نمی‌فرستند/نمی‌خوانند بدون تغییر کار می‌کنند. `12h` نیز به‌عنوان timeframe پشتیبانی‌شده (برای Alireza) اضافه شده است.
+- فیلد اختیاری `strategy` در `ForecastRequest` و بلوک‌های اختیاری `strategy`/`chart`/`llm` در `ForecastResult` افزوده شده‌اند؛ کلاینت‌های قدیمی که این فیلدها را نمی‌فرستند/نمی‌خوانند بدون تغییر کار می‌کنند. `12h` نیز به‌عنوان timeframe پشتیبانی‌شده (برای Alireza) اضافه شده است. فیلد `includeLlm` در `ForecastRequest` (پیش‌فرض `false`) بلوک مشاوره‌ای `llm` را فعال می‌کند؛ اعداد سیگنال/تارگت هرگز از LLM نمی‌آیند.
 - مقادیر `default` موجود در schema فقط annotation هستند؛ اعمال آن‌ها (مثل `session`) مسئولیت مصرف‌کننده است.
 
 ## سیاست نسخه‌دهی

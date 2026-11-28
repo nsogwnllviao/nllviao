@@ -96,6 +96,12 @@ class Settings:
     result_series_limit: int = 300
     max_result_bytes: int = 524288
     log_level: str = "INFO"
+    llm_enabled: bool = False
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_api_key: str = field(default="", repr=False)
+    llm_model: str = "gpt-4o-mini"
+    llm_timeout_seconds: float = 15.0
+    llm_max_tokens: int = 600
 
     def __post_init__(self) -> None:
         redis_url = str(self.redis_url or "").strip()
@@ -166,6 +172,15 @@ class Settings:
                 "FORECAST_MAX_RESULT_BYTES must be greater than zero"
             )
 
+        llm_base_url = str(self.llm_base_url or "").strip().rstrip("/") or "https://api.openai.com/v1"
+        object.__setattr__(self, "llm_base_url", llm_base_url)
+        llm_model = str(self.llm_model or "").strip() or "gpt-4o-mini"
+        object.__setattr__(self, "llm_model", llm_model)
+        if self.llm_timeout_seconds <= 0:
+            raise ValueError("LLM_TIMEOUT_SECONDS must be greater than zero")
+        if not 1 <= self.llm_max_tokens <= 4000:
+            raise ValueError("LLM_MAX_TOKENS must be between 1 and 4000")
+
         log_level = str(self.log_level or "INFO").strip().upper()
         if log_level not in LOG_LEVELS:
             raise ValueError("FORECAST_LOG_LEVEL is invalid")
@@ -235,4 +250,25 @@ class Settings:
             log_level=(
                 _text(source, "FORECAST_LOG_LEVEL", "INFO") or "INFO"
             ).upper(),
+            llm_enabled=str(source.get("LLM_ENABLED", "")).strip().lower()
+            in {"1", "true", "yes", "on"},
+            llm_base_url=_text(source, "LLM_BASE_URL", "https://api.openai.com/v1")
+            or "https://api.openai.com/v1",
+            llm_api_key=_text(source, "LLM_API_KEY", "") or "",
+            llm_model=_text(source, "LLM_MODEL", "gpt-4o-mini") or "gpt-4o-mini",
+            llm_timeout_seconds=_float(source, "LLM_TIMEOUT_SECONDS", 15.0),
+            llm_max_tokens=_int(source, "LLM_MAX_TOKENS", 600),
+        )
+
+    def llm_config(self):
+        """Expose worker LLM settings as a core LlmConfig (key kept in memory)."""
+        from signalo.core.llm.config import LlmConfig
+
+        return LlmConfig(
+            enabled=bool(self.llm_enabled),
+            base_url=str(self.llm_base_url or "https://api.openai.com/v1"),
+            api_key=str(self.llm_api_key or ""),
+            model=str(self.llm_model or "gpt-4o-mini"),
+            timeout_seconds=float(self.llm_timeout_seconds),
+            max_tokens=int(self.llm_max_tokens),
         )

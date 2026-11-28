@@ -36,10 +36,12 @@ export class JobsService {
       analysis: dto.analysis,
       method: dto.method,
       candles: dto.candles,
+      includeLlm: dto.includeLlm === true,
     };
     const request: NormalizedForecastRequest = normalizeForecastRequest({
       ...dto,
       session: dto.session ?? 'utc',
+      includeLlm: dto.includeLlm === true,
     });
 
     const job = await this.prisma.$transaction(async (tx) => {

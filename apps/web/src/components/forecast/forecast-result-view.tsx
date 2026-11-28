@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { LevelsCard } from "@/components/forecast/levels-card";
+import { LlmCard } from "@/components/forecast/llm-card";
 import { ModelsTable } from "@/components/forecast/models-table";
 import { PriceCard } from "@/components/forecast/price-card";
 import { RiskCard } from "@/components/forecast/risk-card";
@@ -65,6 +66,7 @@ export function ForecastResultView({ result }: { result: ForecastResult }) {
       </section>
 
       <ModelsTable result={result} />
+      <LlmCard result={result} />
       <WarningsList warnings={result.warnings} />
     </div>
   );

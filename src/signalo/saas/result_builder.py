@@ -23,6 +23,7 @@ from signalo.saas.contracts import (
     IndicatorPoint,
     IndicatorsLatest,
     Levels,
+    LlmAnalysis,
     Method,
     ModelDirection,
     ModelItem,
@@ -101,6 +102,49 @@ def _as_mapping(value: Any) -> Mapping[str, Any]:
 
 def _as_list(value: Any) -> list[Any]:
     return list(value) if isinstance(value, (list, tuple)) else []
+
+
+def _as_llm(value: Any) -> LlmAnalysis | None:
+    """Validate the advisory LLM block; return None when absent/invalid."""
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        return None
+    try:
+        status = str(value.get("status") or "").strip().lower()
+        if status not in {"ok", "disabled", "offline", "insufficient_data", "invalid"}:
+            return None
+        direction = str(value.get("direction") or "unknown").strip().lower()
+        if direction not in {"long", "short", "stayout", "unknown"}:
+            direction = "unknown"
+        confidence = _finite(value.get("confidence_pct"), 0.0) or 0.0
+        summary = str(value.get("summary_fa") or "").strip()[:800]
+        if not summary:
+            return None
+        reasons = [str(item).strip()[:200] for item in _as_list(value.get("reasons")) if str(item).strip()][:5]
+        risks = [str(item).strip()[:200] for item in _as_list(value.get("risks")) if str(item).strip()][:5]
+        model = str(value.get("model") or "unknown")[:64] or "unknown"
+        prompt_version = str(value.get("prompt_version") or "llm-prompt-v1")[:32]
+        input_hash = value.get("input_hash")
+        input_hash = str(input_hash)[:64] if input_hash else None
+        try:
+            latency = max(0, int(value.get("latency_ms") or 0))
+        except (TypeError, ValueError):
+            latency = 0
+        return LlmAnalysis(
+            status=status,  # type: ignore[arg-type]
+            direction=direction,  # type: ignore[arg-type]
+            confidencePct=max(0.0, min(100.0, float(confidence))),
+            summaryFa=summary,
+            reasons=reasons,
+            risks=risks,
+            model=model,
+            promptVersion=prompt_version,
+            inputHash=input_hash,
+            latencyMs=latency,
+        )
+    except Exception:
+        return None
 
 
 def _unix_seconds(value: Any) -> int | None:
@@ -528,6 +572,17 @@ def build_forecast_result(
             WarningCode.LEVERAGE_DATASET_MISSING,
             "leverage dataset is missing; rule-based leverage used",
         )
+    llm_block = _as_llm(legacy_result.get("llm"))
+    if legacy_result.get("llm") is not None and llm_block is None:
+        add_warning(
+            WarningCode.LLM_UNAVAILABLE,
+            "advisory LLM output was invalid and ignored",
+        )
+    elif llm_block is not None and llm_block.status != "ok":
+        add_warning(
+            WarningCode.LLM_UNAVAILABLE,
+            f"advisory LLM {llm_block.status}; numeric result unchanged",
+        )
 
     try:
         duration_value = max(0, int(duration_ms))
@@ -564,6 +619,7 @@ def build_forecast_result(
         models=models,
         qualityGate=quality_gate,
         warnings=list(warnings_by_code.values()),
+        llm=llm_block,
     )
 
     payload = to_payload(result)

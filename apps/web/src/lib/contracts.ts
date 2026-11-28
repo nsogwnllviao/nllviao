@@ -161,6 +161,7 @@ export interface CreateForecastRequest {
   method: ForecastMethod[];
   candles: number;
   strategy?: string;
+  includeLlm?: boolean;
 }
 
 export interface StrategySummary {
@@ -201,7 +202,8 @@ export type ForecastWarningCode =
   | "SERIES_TRUNCATED"
   | "DATA_SOURCE_UNKNOWN"
   | "MODEL_ERROR"
-  | "LEVERAGE_DATASET_MISSING";
+  | "LEVERAGE_DATASET_MISSING"
+  | "LLM_UNAVAILABLE";
 
 export interface ForecastCandle {
   time: number;
@@ -494,6 +496,28 @@ export interface ChartOverlay {
   prediction?: ChartPrediction | null;
 }
 
+export type LlmStatus =
+  | "ok"
+  | "disabled"
+  | "offline"
+  | "insufficient_data"
+  | "invalid";
+
+export type LlmDirection = "long" | "short" | "stayout" | "unknown";
+
+export interface ForecastLlmAnalysis {
+  status: LlmStatus;
+  direction: LlmDirection;
+  confidencePct: number;
+  summaryFa: string;
+  reasons: string[];
+  risks: string[];
+  model: string;
+  promptVersion: string;
+  inputHash?: string | null;
+  latencyMs: number;
+}
+
 export interface ForecastResult {
   schemaVersion: "forecast.v1";
   meta: ForecastMeta;
@@ -508,6 +532,7 @@ export interface ForecastResult {
   warnings: ForecastWarning[];
   strategy?: ForecastStrategyInfo;
   chart?: ChartOverlay;
+  llm?: ForecastLlmAnalysis | null;
 }
 
 export interface ForecastRequestSummary {
@@ -519,6 +544,7 @@ export interface ForecastRequestSummary {
   candles: number;
   session?: ForecastSession;
   strategy?: string;
+  includeLlm?: boolean;
 }
 
 export interface ForecastJobError {

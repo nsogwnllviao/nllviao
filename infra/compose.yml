@@ -194,6 +194,12 @@ services:
       FORECAST_DATA_MODE: ${FORECAST_DATA_MODE:-live}
       FORECAST_NEWS_MODE: ${FORECAST_NEWS_MODE:-live}
       FORECAST_LOG_LEVEL: ${FORECAST_LOG_LEVEL:-INFO}
+      LLM_ENABLED: ${LLM_ENABLED:-false}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-15}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-600}
       HOME: /tmp
       TMPDIR: /tmp
     depends_on:

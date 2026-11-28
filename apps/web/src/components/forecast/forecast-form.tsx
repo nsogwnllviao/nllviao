@@ -149,6 +149,7 @@ export function ForecastForm() {
     "indicator",
   ]);
   const [method, setMethod] = useState<ForecastMethod[]>(["ml"]);
+  const [includeLlm, setIncludeLlm] = useState(false);
   const [candles, setCandles] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -423,6 +424,7 @@ export function ForecastForm() {
       ...(mode === "strategy" && selectedStrategy
         ? { strategy: selectedStrategy.id }
         : {}),
+      ...(includeLlm ? { includeLlm: true } : {}),
     };
 
     try {
@@ -778,6 +780,26 @@ export function ForecastForm() {
         </fieldset>
       </div>
       )}
+
+      <div className="rounded-2xl border border-line bg-canvas/40 p-4">
+        <label className="flex cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            name="includeLlm"
+            checked={includeLlm}
+            onChange={(event) => setIncludeLlm(event.target.checked)}
+            className="mt-1 h-4 w-4 accent-emerald-600"
+          />
+          <span className="text-sm leading-6">
+            <span className="block font-bold text-ink">
+              {messages.forecastIncludeLlm}
+            </span>
+            <span className="block text-xs text-muted">
+              {messages.forecastIncludeLlmHint}
+            </span>
+          </span>
+        </label>
+      </div>
 
       <div className="grid items-end gap-5 border-t border-line pt-7 sm:grid-cols-[minmax(0,1fr)_auto]">
         <FormField

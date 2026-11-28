@@ -47,6 +47,7 @@ class ForecastParams:
     leverage: float = 1.0
     news_mode: str = "live"  # live | off
     news_timeout: float = 12.0
+    include_llm: bool = False
 
 
 def session_filter(df, session="utc"):
@@ -185,6 +186,26 @@ def _normalise_values(value, default: tuple[str, ...]) -> list[str]:
     return values or list(default)
 
 
+def _split_llm_request(
+    analysis_value: tuple[str, ...] | str,
+    include_llm: bool,
+) -> tuple[list[str], bool]:
+    """Separate the opt-in LLM flag from the numeric ensemble analyses.
+
+    ``llm`` may arrive either as an explicit ``include_llm`` flag (SaaS wire)
+    or as an ``analysis`` token (legacy CLI ``--analysis technical,llm``).
+    It never enters the numeric ensemble; it only triggers the advisory
+    block computed after the ensemble.
+    """
+    if isinstance(analysis_value, str):
+        raw = [part.strip().lower() for part in analysis_value.split(",") if part.strip()]
+    else:
+        raw = [str(part).strip().lower() for part in (analysis_value or ()) if str(part).strip()]
+    want = bool(include_llm) or "llm" in raw
+    analyses = [item for item in raw if item != "llm"]
+    return analyses, want
+
+
 def _neutral_news() -> dict:
     return {
         "avg_score": 0.0,
@@ -205,13 +226,20 @@ def compute_forecast(
     data_source: str,
     run_id: str,
     window: int | None = None,
+    llm_config=None,
+    llm_client=None,
 ) -> dict:
     """Compute the legacy forecast result in memory, without creating files."""
     if len(df) < 50:
         raise ValueError("INSUFFICIENT_DATA")
 
     window = int(window or min(32, max(10, len(df) // 10)))
-    analyses = _normalise_values(params.analysis, DEFAULT_ANALYSES)
+    raw_analyses, want_llm = _split_llm_request(params.analysis, bool(getattr(params, "include_llm", False)))
+    analyses = [a for a in _normalise_values(raw_analyses or list(DEFAULT_ANALYSES), DEFAULT_ANALYSES)]
+    # Guard: an explicit empty analysis ([]) means defaults; a request that
+    # only asked for llm still runs the default numeric ensemble.
+    if not raw_analyses:
+        analyses = list(DEFAULT_ANALYSES)
     methods = _normalise_values(params.method, DEFAULT_METHODS)
 
     mode = str(params.news_mode).lower()
@@ -317,4 +345,99 @@ def compute_forecast(
             "all_passed": bool(valid),
             "policy": "only explicit passed=true models enter target ensemble",
         },
+        "llm": _compute_llm_block(
+            df,
+            params,
+            want_llm=want_llm,
+            current=current,
+            news=news,
+            model_results=model_results,
+            accepted=accepted,
+            llm_config=llm_config,
+            llm_client=llm_client,
+        ),
     }
+
+
+def _indicator_snapshot(df: pd.DataFrame) -> dict:
+    try:
+        ind = indicators(df)
+        row = ind.iloc[-1]
+    except Exception:
+        return {}
+    snapshot: dict = {}
+    for key in ("rsi14", "macd", "macd_signal", "ema12", "ema26", "atr14", "bb_width", "channel_pos"):
+        try:
+            value = float(row.get(key)) if hasattr(row, "get") else float(row[key])
+        except (KeyError, TypeError, ValueError):
+            continue
+        import math as _math
+
+        snapshot[key] = value if _math.isfinite(value) else None
+    return snapshot
+
+
+def _compute_llm_block(
+    df: pd.DataFrame,
+    params: ForecastParams,
+    *,
+    want_llm: bool,
+    current: float,
+    news: dict,
+    model_results: dict,
+    accepted: dict,
+    llm_config=None,
+    llm_client=None,
+) -> dict | None:
+    """Compute the advisory LLM block without touching numeric results.
+
+    Returns ``None`` when the caller did not opt in, so legacy consumers
+    see no change. Otherwise always returns a status dict (ok/disabled/
+    offline/insufficient_data/invalid) and never raises for LLM reasons.
+    """
+    if not want_llm:
+        return None
+    try:
+        from signalo.core.llm.analyst import analyze_llm
+        from signalo.core.llm.config import LlmConfig
+    except Exception:
+        return {
+            "status": "offline",
+            "direction": "unknown",
+            "confidence_pct": 0.0,
+            "summary_fa": "سرویس تحلیل تکمیلی در دسترس نیست.",
+            "reasons": [],
+            "risks": [],
+            "model": "unknown",
+            "prompt_version": "llm-prompt-v1",
+            "input_hash": None,
+            "latency_ms": 0,
+        }
+    cfg = llm_config if llm_config is not None else LlmConfig.from_env()
+    try:
+        return analyze_llm(
+            df,
+            market=params.market,
+            symbol=params.symbol,
+            timeframe=params.timeframe,
+            current_price=float(current),
+            news=news,
+            model_results=model_results,
+            accepted_names=list(accepted or []),
+            indicator_snapshot=_indicator_snapshot(df),
+            config=cfg,
+            client=llm_client,
+        )
+    except Exception:
+        return {
+            "status": "invalid",
+            "direction": "unknown",
+            "confidence_pct": 0.0,
+            "summary_fa": "پاسخ تحلیل تکمیلی نامعتبر بود و نادیده گرفته شد.",
+            "reasons": [],
+            "risks": [],
+            "model": getattr(cfg, "model", "unknown")[:64],
+            "prompt_version": "llm-prompt-v1",
+            "input_hash": None,
+            "latency_ms": 0,
+        }

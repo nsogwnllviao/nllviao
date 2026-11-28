@@ -149,6 +149,7 @@ class WarningCode(str, Enum):
     DATA_SOURCE_UNKNOWN = "DATA_SOURCE_UNKNOWN"
     MODEL_ERROR = "MODEL_ERROR"
     LEVERAGE_DATASET_MISSING = "LEVERAGE_DATASET_MISSING"
+    LLM_UNAVAILABLE = "LLM_UNAVAILABLE"
 
 
 # ---------------------------------------------------------------------------
@@ -171,6 +172,7 @@ class ForecastRequest(_ContractModel):
     strategy: str | None = Field(
         default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"
     )
+    includeLlm: bool = Field(default=False)
 
     @field_validator("analysis")
     @classmethod
@@ -532,6 +534,21 @@ class ChartOverlay(_ContractModel):
     prediction: ChartPrediction | None = None
 
 
+class LlmAnalysis(_ContractModel):
+    """Advisory LLM block (optional). Never affects numeric signal/target."""
+
+    status: Literal["ok", "disabled", "offline", "insufficient_data", "invalid"]
+    direction: Literal["long", "short", "stayout", "unknown"]
+    confidencePct: float = Field(ge=0, le=100)
+    summaryFa: str = Field(min_length=1, max_length=800)
+    reasons: list[str] = Field(default_factory=list, max_length=5)
+    risks: list[str] = Field(default_factory=list, max_length=5)
+    model: str = Field(min_length=1, max_length=64)
+    promptVersion: str = Field(min_length=1, max_length=32)
+    inputHash: str | None = Field(default=None, min_length=1, max_length=64)
+    latencyMs: int = Field(ge=0)
+
+
 class ForecastResult(_ContractModel):
     schemaVersion: Literal["forecast.v1"]
     meta: ForecastMeta
@@ -546,6 +563,7 @@ class ForecastResult(_ContractModel):
     warnings: list[WarningItem] = Field(max_length=20)
     strategy: StrategyInfo | None = None
     chart: ChartOverlay | None = None
+    llm: LlmAnalysis | None = None
 
 
 # ---------------------------------------------------------------------------
