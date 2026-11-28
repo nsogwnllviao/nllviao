@@ -7,6 +7,7 @@ forecast pipeline can embed as ``legacy["llm"]``. Only programming errors
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Any, Mapping
 
@@ -17,6 +18,24 @@ from signalo.core.llm.prompts import PROMPT_VERSION, build_messages
 from signalo.core.llm.schemas import LlmRawOutput
 
 VALID_STATUSES = ("ok", "disabled", "offline", "insufficient_data", "invalid")
+
+_PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+# A trade level (target/entry/stop) followed by a number is exactly what the
+# model is forbidden to invent; the numeric engine owns those values.
+_INVENTED_LEVEL = re.compile(
+    r"(?:هدف|تارگت|حد\s*ضرر|استاپ|ورود|target|entry|stop[\s_-]*loss|take[\s_-]*profit)"
+    r"[^\d\n]{0,14}\d",
+    re.IGNORECASE,
+)
+
+
+def _invented_trade_number(texts: list[str]) -> bool:
+    for text in texts:
+        normalized = str(text or "").translate(_PERSIAN_DIGITS)
+        if _INVENTED_LEVEL.search(normalized):
+            return True
+    return False
 
 
 def _disabled_block(reason: str, model: str, prompt_version: str = PROMPT_VERSION) -> dict[str, Any]:
@@ -169,6 +188,15 @@ def analyze_llm(
             input_hash=digest,
             latency_ms=latency_ms,
             summary_fa="پاسخ تحلیل تکمیلی خالی بود و نادیده گرفته شد.",
+        )
+    if _invented_trade_number([summary, *validated.reasons, *validated.risks]):
+        return _status_block(
+            "invalid",
+            model=model_name,
+            input_hash=digest,
+            latency_ms=latency_ms,
+            summary_fa="پاسخ مشاور شامل سطح معاملاتی ساخته‌شده بود و برای جلوگیری از گمراهی نادیده گرفته شد.",
+            risks=["سطح معاملاتی باید فقط از موتور عددی بیاید."],
         )
     return _status_block(
         "ok",

@@ -58,7 +58,7 @@ class LlmConfig:
     base_url: str = "https://api.openai.com/v1"
     api_key: str = field(default="", repr=False)
     model: str = "gpt-4o-mini"
-    timeout_seconds: float = 15.0
+    timeout_seconds: float = 60.0
     max_tokens: int = 600
 
     PROMPT_VERSION = "llm-prompt-v1"
@@ -82,7 +82,7 @@ class LlmConfig:
         base_url = base_url.rstrip("/")
         api_key = _text(source, "LLM_API_KEY", "") or ""
         model = _text(source, "LLM_MODEL", "gpt-4o-mini") or "gpt-4o-mini"
-        timeout = _float(source, "LLM_TIMEOUT_SECONDS", 15.0)
+        timeout = _float(source, "LLM_TIMEOUT_SECONDS", 60.0)
         if timeout <= 0:
             raise ValueError("LLM_TIMEOUT_SECONDS must be greater than zero")
         max_tokens = _int(source, "LLM_MAX_TOKENS", 600)

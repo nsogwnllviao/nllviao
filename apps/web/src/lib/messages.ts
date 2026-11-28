@@ -110,9 +110,9 @@ export const messages = {
   forecastMethod: "روش",
   forecastMethodMl: "یادگیری ماشین",
   forecastMethodDl: "یادگیری عمیق",
-  forecastIncludeLlm: "تحلیل تکمیلی با LLM",
-  forecastIncludeLlmHint:
-    "مشاوره‌ای و اختیاری؛ سیگنال و هدف عددی را تغییر نمی‌دهد و نیازمند فعال بودن سرویس LLM است.",
+  forecastIncludeAdvisor: "مشاور هوشمند بازار",
+  forecastIncludeAdvisorHint:
+    "یک خوانش روایی و مشاوره‌ای از همین داده‌ها اضافه می‌کند؛ سیگنال و هدف عددی را تغییر نمی‌دهد.",
   forecastCandles: "تعداد کندل",
   forecastSubmit: "ساخت پیش‌بینی",
   forecastSubmitting: "در حال ساخت...",
@@ -243,8 +243,8 @@ export const messages = {
   forecastWarningModelError: "برخی مدل‌ها با خطا مواجه شدند.",
   forecastWarningLeverageDatasetMissing:
     "داده اهرم برای این نماد موجود نبود.",
-  forecastWarningLlmUnavailable:
-    "تحلیل تکمیلی LLM در دسترس نبود؛ نتیجه عددی بدون تغییر باقی ماند.",
+  forecastWarningAdvisorUnavailable:
+    "خوانش مشاور هوشمند در این اجرا در دسترس نبود؛ نتیجه عددی بدون تغییر ماند.",
   forecastChartTitle: "نمودار قیمت",
   forecastChartAriaLabel:
     "نمودار کندلی قیمت با میانگین‌های متحرک، باندهای بولینگر و خطوط ورود، حد ضرر و اهداف سود",
@@ -297,17 +297,22 @@ export const messages = {
   forecastChartStrategyOverlays: "لایه‌های استراتژی",
   forecastChartLayers: "لایه‌های نمودار",
   forecastChartShowAllLayers: "نمایش همه",
-  forecastLlmTitle: "تحلیل تکمیلی LLM",
-  forecastLlmAdvisoryNote:
-    "این بخش مشاوره‌ای است و سیگنال/هدف عددی را تغییر نمی‌دهد.",
-  forecastLlmDirectionLong: "متمایل به صعود",
-  forecastLlmDirectionShort: "متمایل به نزول",
-  forecastLlmDirectionStayout: "بدون برتری",
-  forecastLlmDirectionUnknown: "نامشخص",
-  forecastLlmReasons: "دلایل",
-  forecastLlmRisks: "ریسک‌ها",
-  forecastLlmUnavailable: "تحلیل تکمیلی در دسترس نیست.",
-  forecastLlmModel: "مدل",
+  forecastAdvisorTitle: "مشاور هوشمند",
+  forecastAdvisorSubtitle: "خوانش روایی داده‌های همین تحلیل",
+  forecastAdvisorAdvisoryNote:
+    "مشاوره‌ای است و سیگنال، حد ضرر یا هدف عددی را تغییر نمی‌دهد.",
+  forecastAdvisorDirectionLong: "متمایل به صعود",
+  forecastAdvisorDirectionShort: "متمایل به نزول",
+  forecastAdvisorDirectionStayout: "بدون برتری",
+  forecastAdvisorDirectionUnknown: "نامشخص",
+  forecastAdvisorConfidence: "اطمینان مشاور",
+  forecastAdvisorReasons: "دلایل تأییدکننده",
+  forecastAdvisorRisks: "نکات ریسک",
+  forecastAdvisorUnavailable: "خوانش مشاور در این اجرا در دسترس نبود.",
+  forecastAdvisorUnavailableHint:
+    "نتیجه‌ی عددی و سیگنال بدون هیچ تغییری محاسبه شده است.",
+  forecastAdvisorModel: "مدل",
+  forecastAdvisorLatency: "زمان پاسخ",
   forecastChartEntry: "ورود",
   forecastChartStopLoss: "حد ضرر",
   forecastTakeProfitLine: (index: string): string => `هدف سود ${index}`,

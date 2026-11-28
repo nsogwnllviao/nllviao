@@ -113,6 +113,39 @@ def test_invalid_json_maps_to_invalid():
     assert out["status"] == "invalid"
 
 
+def test_invented_trade_level_is_rejected():
+    df = _frame()
+    client = _OkClient(
+        {
+            "direction": "long",
+            "confidence_pct": 80,
+            "summary_fa": "قیمت هدف ۱۲۰۰۰۰ دلار است.",
+            "reasons": ["هدف ۱۲۰۰۰۰ را می‌بیند"],
+            "risks": ["حد ضرر ۹۵۰۰۰"],
+        }
+    )
+    out = analyze_llm(df, market="crypto", symbol="BTCUSDT", timeframe="4h",
+                      current_price=100.0, config=_cfg(), client=client)
+    assert out["status"] == "invalid"
+    assert out["direction"] == "unknown"
+
+
+def test_grounded_summary_with_indicator_numbers_is_accepted():
+    df = _frame()
+    client = _OkClient(
+        {
+            "direction": "stayout",
+            "confidence_pct": 40,
+            "summary_fa": "RSI در ۵۸.۴ و فاصله EMA برابر ۰.۱۲٪ است.",
+            "reasons": ["RSI بالای ۵۰"],
+            "risks": ["نوسان ATR"],
+        }
+    )
+    out = analyze_llm(df, market="crypto", symbol="BTCUSDT", timeframe="4h",
+                      current_price=100.0, config=_cfg(), client=client)
+    assert out["status"] == "ok"
+
+
 def test_context_is_deterministic_and_finite():
     df = _frame()
     c1 = build_llm_context(df, market="crypto", symbol="BTCUSDT", timeframe="4h",

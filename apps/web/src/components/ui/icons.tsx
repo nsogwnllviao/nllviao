@@ -153,3 +153,13 @@ export function EyeOffIcon(props: IconProps) {
     </IconBase>
   );
 }
+
+export function AlertIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M12 4.5 3.2 19.5h17.6L12 4.5Z" />
+      <path d="M12 10v4" />
+      <path d="M12 17h.01" />
+    </IconBase>
+  );
+}

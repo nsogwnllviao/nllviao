@@ -100,7 +100,7 @@ class Settings:
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = field(default="", repr=False)
     llm_model: str = "gpt-4o-mini"
-    llm_timeout_seconds: float = 15.0
+    llm_timeout_seconds: float = 60.0
     llm_max_tokens: int = 600
 
     def __post_init__(self) -> None:
@@ -256,7 +256,7 @@ class Settings:
             or "https://api.openai.com/v1",
             llm_api_key=_text(source, "LLM_API_KEY", "") or "",
             llm_model=_text(source, "LLM_MODEL", "gpt-4o-mini") or "gpt-4o-mini",
-            llm_timeout_seconds=_float(source, "LLM_TIMEOUT_SECONDS", 15.0),
+            llm_timeout_seconds=_float(source, "LLM_TIMEOUT_SECONDS", 60.0),
             llm_max_tokens=_int(source, "LLM_MAX_TOKENS", 600),
         )
 

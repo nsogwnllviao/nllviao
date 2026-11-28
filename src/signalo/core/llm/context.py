@@ -39,7 +39,7 @@ def build_llm_context(
     model_results: Mapping[str, Any] | None = None,
     accepted_names: list[str] | None = None,
     indicator_snapshot: Mapping[str, Any] | None = None,
-    tail_candles: int = 20,
+    tail_candles: int = 12,
 ) -> dict[str, Any]:
     news = dict(news or {})
     model_results = dict(model_results or {})

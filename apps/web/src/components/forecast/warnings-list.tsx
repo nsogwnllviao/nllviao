@@ -7,7 +7,7 @@ const WARNING_MESSAGES: Record<string, string> = {
   DATA_SOURCE_UNKNOWN: messages.forecastWarningDataSourceUnknown,
   MODEL_ERROR: messages.forecastWarningModelError,
   LEVERAGE_DATASET_MISSING: messages.forecastWarningLeverageDatasetMissing,
-  LLM_UNAVAILABLE: messages.forecastWarningLlmUnavailable,
+  LLM_UNAVAILABLE: messages.forecastWarningAdvisorUnavailable,
 };
 
 function getWarningMessage(code: string): string {

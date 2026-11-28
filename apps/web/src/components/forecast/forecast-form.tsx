@@ -16,6 +16,7 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   LayersIcon,
+  SparkIcon,
 } from "@/components/ui/icons";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import type {
@@ -149,7 +150,7 @@ export function ForecastForm() {
     "indicator",
   ]);
   const [method, setMethod] = useState<ForecastMethod[]>(["ml"]);
-  const [includeLlm, setIncludeLlm] = useState(false);
+  const [includeAdvisor, setIncludeAdvisor] = useState(false);
   const [candles, setCandles] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -424,7 +425,7 @@ export function ForecastForm() {
       ...(mode === "strategy" && selectedStrategy
         ? { strategy: selectedStrategy.id }
         : {}),
-      ...(includeLlm ? { includeLlm: true } : {}),
+      ...(includeAdvisor ? { includeLlm: true } : {}),
     };
 
     try {
@@ -781,21 +782,33 @@ export function ForecastForm() {
       </div>
       )}
 
-      <div className="rounded-2xl border border-line bg-canvas/40 p-4">
+      <div
+        className={`flex items-start gap-3 rounded-2xl border p-4 transition-colors ${
+          includeAdvisor
+            ? "border-mint-200 bg-mint-50/50"
+            : "border-line bg-canvas/40"
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-paper text-mint-700 shadow-sm"
+        >
+          <SparkIcon className="h-4 w-4" />
+        </span>
         <label className="flex cursor-pointer items-start gap-3">
           <input
             type="checkbox"
             name="includeLlm"
-            checked={includeLlm}
-            onChange={(event) => setIncludeLlm(event.target.checked)}
-            className="mt-1 h-4 w-4 accent-emerald-600"
+            checked={includeAdvisor}
+            onChange={(event) => setIncludeAdvisor(event.target.checked)}
+            className="mt-1 h-4 w-4 accent-mint-600"
           />
           <span className="text-sm leading-6">
             <span className="block font-bold text-ink">
-              {messages.forecastIncludeLlm}
+              {messages.forecastIncludeAdvisor}
             </span>
             <span className="block text-xs text-muted">
-              {messages.forecastIncludeLlmHint}
+              {messages.forecastIncludeAdvisorHint}
             </span>
           </span>
         </label>
