@@ -1,13 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { ForecastResult } from "@/lib/contracts";
+import type { ForecastLlmAnalysis, ForecastResult } from "@/lib/contracts";
 import { messages } from "@/lib/messages";
 import { LlmCard } from "./llm-card";
 import resultFixture from "../../../../../contracts/v1/fixtures/forecast-result.valid.json";
 
 const baseResult = resultFixture as ForecastResult;
 
-const okLlm = {
+const okLlm: ForecastLlmAnalysis = {
   status: "ok",
   direction: "long",
   confidencePct: 62.5,
@@ -18,7 +18,7 @@ const okLlm = {
   promptVersion: "llm-prompt-v1",
   inputHash: "abc123",
   latencyMs: 800,
-} as const;
+};
 
 describe("LlmCard", () => {
   it("renders nothing when the result has no llm block", () => {
@@ -30,12 +30,10 @@ describe("LlmCard", () => {
   it("shows the unavailable notice for non-ok statuses", () => {
     render(
       <LlmCard
-        result={
-          {
-            ...baseResult,
-            llm: { ...okLlm, status: "offline", direction: "unknown" },
-          } as ForecastResult
-        }
+        result={{
+          ...baseResult,
+          llm: { ...okLlm, status: "offline", direction: "unknown" },
+        }}
       />,
     );
 
@@ -51,11 +49,7 @@ describe("LlmCard", () => {
   });
 
   it("renders the advisory summary, reasons, risks and model", () => {
-    render(
-      <LlmCard
-        result={{ ...baseResult, llm: { ...okLlm } } as ForecastResult}
-      />,
-    );
+    render(<LlmCard result={{ ...baseResult, llm: okLlm }} />);
 
     expect(
       screen.getByRole("heading", { name: messages.forecastLlmTitle }),
