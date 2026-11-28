@@ -35,6 +35,9 @@ WORKDIR /app
 COPY --from=builder /install /usr/local
 COPY --from=builder /app/src /app/src
 COPY pyproject.toml .
+# Env-only smoke test for the advisory LLM (safe in production: read-only,
+# never prints the API key).
+COPY scripts/llm_smoke.py /app/scripts/llm_smoke.py
 # Strategy catalog is required for the optional strategy execution path.
 COPY config/strategy_catalog.json /app/config/strategy_catalog.json
 # Optional read-only leverage dataset for parity with local results. The
