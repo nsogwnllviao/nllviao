@@ -54,7 +54,7 @@ describe("AdvisorCard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders the summary, direction, confidence, reasons, risks and model", () => {
+  it("renders the summary, direction, confidence, reasons and risks", () => {
     render(<AdvisorCard result={{ ...baseResult, llm: okAdvisor }} />);
 
     expect(
@@ -75,10 +75,17 @@ describe("AdvisorCard", () => {
       screen.getByRole("heading", { name: messages.forecastAdvisorRisks }),
     ).toBeInTheDocument();
     expect(screen.getByText(okAdvisor.risks[0])).toBeInTheDocument();
-    expect(
-      screen.getByText(messages.forecastAdvisorAdvisoryNote),
-    ).toBeInTheDocument();
-    expect(screen.getByText(okAdvisor.model)).toBeInTheDocument();
+  });
+
+  it("does not show the model name or response time", () => {
+    render(<AdvisorCard result={{ ...baseResult, llm: okAdvisor }} />);
+
+    const card = screen.getByRole("region", {
+      name: messages.forecastAdvisorTitle,
+    });
+
+    expect(screen.queryByText(okAdvisor.model)).not.toBeInTheDocument();
+    expect(card.textContent ?? "").not.toContain(messages.forecastMilliseconds);
   });
 
   it("never shows the raw product name 'LLM' in the UI", () => {

@@ -299,8 +299,6 @@ export const messages = {
   forecastChartShowAllLayers: "نمایش همه",
   forecastAdvisorTitle: "مشاور هوشمند",
   forecastAdvisorSubtitle: "خوانش روایی داده‌های همین تحلیل",
-  forecastAdvisorAdvisoryNote:
-    "مشاوره‌ای است و سیگنال، حد ضرر یا هدف عددی را تغییر نمی‌دهد.",
   forecastAdvisorDirectionLong: "متمایل به صعود",
   forecastAdvisorDirectionShort: "متمایل به نزول",
   forecastAdvisorDirectionStayout: "بدون برتری",
@@ -311,8 +309,6 @@ export const messages = {
   forecastAdvisorUnavailable: "خوانش مشاور در این اجرا در دسترس نبود.",
   forecastAdvisorUnavailableHint:
     "نتیجه‌ی عددی و سیگنال بدون هیچ تغییری محاسبه شده است.",
-  forecastAdvisorModel: "مدل",
-  forecastAdvisorLatency: "زمان پاسخ",
   forecastChartEntry: "ورود",
   forecastChartStopLoss: "حد ضرر",
   forecastTakeProfitLine: (index: string): string => `هدف سود ${index}`,

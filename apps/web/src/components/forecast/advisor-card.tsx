@@ -1,14 +1,9 @@
 "use client";
 
-import {
-  AlertIcon,
-  CheckIcon,
-  ClockIcon,
-  SparkIcon,
-} from "@/components/ui/icons";
-import { formatDurationMs, formatPercent } from "@/lib/format";
+import { AlertIcon, CheckIcon, SparkIcon } from "@/components/ui/icons";
+import { formatPercent } from "@/lib/format";
 import { messages } from "@/lib/messages";
-import type { ForecastLlmAnalysis, ForecastResult } from "@/lib/contracts";
+import type { ForecastResult } from "@/lib/contracts";
 
 const DIRECTION_LABEL: Record<string, string> = {
   long: messages.forecastAdvisorDirectionLong,
@@ -64,30 +59,6 @@ function AdvisorHeader({ id }: { id?: string }) {
           {messages.forecastAdvisorSubtitle}
         </p>
       </div>
-    </div>
-  );
-}
-
-function AdvisorFooter({ llm }: { llm: ForecastLlmAnalysis }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-4 text-[11px] text-muted">
-      <p className="me-auto leading-5">
-        {messages.forecastAdvisorAdvisoryNote}
-      </p>
-      <span
-        dir="ltr"
-        title={messages.forecastAdvisorModel}
-        className="rounded-lg border border-line bg-canvas px-2 py-1 font-mono text-[10px] font-bold text-ink-soft"
-      >
-        {llm.model}
-      </span>
-      <span
-        title={messages.forecastAdvisorLatency}
-        className="inline-flex items-center gap-1 rounded-lg border border-line bg-canvas px-2 py-1 text-[10px] font-bold text-ink-soft"
-      >
-        <ClockIcon className="h-3 w-3" />
-        {formatDurationMs(llm.latencyMs)}
-      </span>
     </div>
   );
 }
@@ -221,8 +192,6 @@ export function AdvisorCard({ result }: { result: ForecastResult }) {
             ) : null}
           </div>
         ) : null}
-
-        <AdvisorFooter llm={llm} />
       </div>
     </section>
   );
