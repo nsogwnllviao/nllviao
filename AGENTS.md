@@ -138,7 +138,9 @@ runtime را معادل `requirements.txt` فهرست می‌کند و وابس�
 - `main` خط اصلی است. کار معنادار روی branch جدا + PR؛ گیت CI جاب `ci-success` است.
 - workflow در `.github/workflows/ci.yml`: پایتون، پایتون-integration (Redis واقعی)،
   API (Postgres/Redis واقعی + lint/unit/e2e/build)، Web (verify)، audit (npm audit ‏high/critical
-  برای runtime + اسکن secret)، و E2E کامل Playwright. جزئیات: `docs/guides/SAAS_CI_FA.md`.
+  برای runtime + اسکن secret)، و E2E کامل Playwright. jobهای CI روی رانر self-hosted
+  `signalo-runner` با `runs-on: [self-hosted, linux, x64, signalo]` اجرا می‌شوند و
+  `deploy-staging.yml` عمداً روی `ubuntu-latest` می‌ماند. جزئیات: `docs/guides/SAAS_CI_FA.md`.
 - **فایل‌های تولیدشده کامیت نمی‌شوند:** `data/outputs/`، `node_modules/`، `.next/`،
   `infra/.env`، `infra/certs/`، بک‌آپ‌ها (`*.dump`)، کلاینت Prisma ساخته‌شده.
 - پیام کامیت توصیفی؛ در PR بنویسید چه چیزی/چرا، تست‌های اجراشده و ریسک باقی‌مانده.

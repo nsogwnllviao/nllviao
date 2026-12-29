@@ -9,7 +9,7 @@
 
 ## ۱. دامنه
 
-- workflow فقط gateهای موجود repo را روی GitHub runner اجرا می‌کند؛ deploy/CD، registry، Kubernetes و ابزار سنگین SAST/DAST/Trivy/Snyk در دامنه نیستند.
+- workflow فقط gateهای موجود repo را روی رانر self-hosted پروژه اجرا می‌کند؛ deploy/CD، registry، Kubernetes و ابزار سنگین SAST/DAST/Trivy/Snyk در دامنه نیستند.
 - هیچ secret واقعی در workflow نیست. مقادیر Postgres/Redis در job `api` صرفاً credentialهای disposable و ثابت CI هستند و فقط داخل همان job و دیتابیس موقت استفاده می‌شوند.
 - فایل `infra/.env` فقط داخل runner توسط `make env` ساخته می‌شود، در `.gitignore` است و هرگز به artifact آپلود نمی‌شود.
 - workflow از `pull_request` (نه `pull_request_target`) استفاده می‌کند و permission آن فقط `contents: read` است.
@@ -23,11 +23,20 @@
 | permission | `contents: read` (بدون write، بدون secret) |
 | concurrency | `ci-${{ github.workflow }}-${{ github.ref }}` با `cancel-in-progress: true` |
 | env سراسری | `CI=true`، `NEXT_TELEMETRY_DISABLED=1` |
-| runner | همه‌ی jobها `ubuntu-latest` |
+| runner | jobهای `ci.yml`: `[self-hosted, linux, x64, signalo]` (رانر `signalo-runner`)؛ `deploy-staging.yml`: `ubuntu-latest` |
 | پین actionها (#23) | همه‌ی `uses:` با SHA کامل commit پین شده‌اند و کامنت نسخه (major فعلی) کنارشان است؛ هیچ ref متغیری (برچسب major) در workflowها نیست. به‌روزرسانی: resolve برچسب با `gh api repos/{owner}/{repo}/commits/{tag}`، راستی‌آزمایی SHA و جایگزینی در همان PR؛ هرگز برنگردید به برچسب متغیر |
 | credential توکن checkout (#23) | همه‌ی stepهای `actions/checkout` در `ci.yml` و `deploy-staging.yml` با `persist-credentials: false` اجرا می‌شوند؛ هیچ jobی به credential توکار push نیاز ندارد. اگر روزی jobای push کند، آن استثنا باید صریح، مستند و محدود به همان job باشد |
 
 `cancel-in-progress` فقط اجرای قبلی همان ref را لغو می‌کند؛ بنابراین push جدید روی یک PR از ادامه‌ی اجرای قدیمی و اشغال بی‌دلیل runner جلوگیری می‌کند.
+
+### رانر self-hosted (از 2026-12-29)
+
+- همه‌ی jobهای `ci.yml` روی رانر repo-level به نام `signalo-runner` با برچسب‌های `self-hosted`، `Linux`، `X64` و `signalo` اجرا می‌شوند (`runs-on: [self-hosted, linux, x64, signalo]`).
+- این رانر روی ماشین مجازی CI (Ubuntu، ۴ vCPU، حدود ۸ گیگابایت RAM) در `/home/cirunner/signalo-runner` نصب است و با سرویس systemd `actions.runner.mohammad-fazeli-signalo.signalo-runner.service` تحت کاربر `cirunner` اجرا می‌شود. سرویس enabled است و override مربوط به وابستگی `docker.service` و `Restart=always` دارد.
+- رانر تک‌نمونه است و هر بار یک job اجرا می‌کند؛ بنابراین jobهای موازی یک workflow در صف اجرا می‌شوند.
+- پیش‌نیازهای میزبان برای jobها: `docker` و `docker compose` (کاربر runner در گروه `docker`)، `make`، `openssl`، `git`، `curl`، `python3-venv` و `sudo` بدون رمز برای نصب وابستگی‌های سیستم Playwright در job `e2e`. خود `actions/setup-python` و `actions/setup-node` نسخه‌های Python 3.12 و Node 22 را نصب می‌کنند.
+- ثبت رانر با token کوتاه‌عمر ثبت‌نام (خارج از repo) انجام می‌شود؛ فایل‌های `.runner`، `.credentials*`، `_work/` و لاگ‌های `_diag/` فقط روی میزبان می‌مانند و هرگز در repo commit نمی‌شوند.
+- `deploy-staging.yml` عمداً روی `ubuntu-latest` می‌ماند: آن workflow کلید SSH استیجینگ را در `~/.ssh/signalo-staging-ci` می‌نویسد و اجرای آن روی رانر پایدار self-hosted کلید را روی میزبان CI باقی می‌گذارد؛ jobهای CI نباید به کلید deploy دسترسی داشته باشند.
 
 ## ۳. jobها
 
@@ -341,6 +350,7 @@ PY
 - از #23: `pip-audit==2.10.1` gate سخت job `audit` است (`--strict` روی union حل‌شده هر دو requirements؛ بدون baseline). اجرای محلی روی درخت تمیز سبز بود و فایل موقت با نسخه آسیب‌پذیر پین‌شده gate را قرمز کرد (جزئیات در «جزئیات `audit`»). requirements همچنان lockfile ندارند؛ قیدها بازه‌ای‌اند و pip-audit آن‌ها را هنگام حل به نسخه‌های مشخص تبدیل می‌کند، پس نتیجه به تاریخ حل وابسته است — این محدودیت در #23 رفع نشده و فقط gate روی محیط حل‌شده اضافه شده است.
 - از #23: همه‌ی `uses:` در هر دو workflow با SHA کامل پین شده‌اند (همان majorهای قبلی) و با `gh api` راستی‌آزمایی شدند؛ grep روی workflowها هیچ ref متغیر `@v…`ای نشان نمی‌دهد و همه‌ی checkoutها `persist-credentials: false` دارند.
 - از #23: secret scan گسترده روی درخت تمیز سبز است (از جمله `.env.example` و fixtureهای `testonly-...` بدون حذف فایل از اسکن) و انتساب حساس ساختگی با مقدار hex بلند در فایل tracked موقت را فقط با نام فایل گرفت (exit 1، بدون چاپ مقدار)؛ fixture پس از آزمون حذف شد.
+- از 2026-12-29: رانر self-hosted `signalo-runner` با برچسب‌های `self-hosted`، `Linux`، `X64` و `signalo` ثبت و با API گیت‌هاب `online` تأیید شد؛ `ci.yml` به `[self-hosted, linux, x64, signalo]` تغییر کرد و `deploy-staging.yml` عمداً روی `ubuntu-latest` ماند.
 
 ## ۹. سیاست secret
 

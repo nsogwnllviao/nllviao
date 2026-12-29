@@ -7,6 +7,11 @@ name: CI
 # and whether branch protection is enabled are server-side GitHub settings
 # that cannot be verified from inside the repository. See
 # docs/guides/SAAS_CI_FA.md.
+#
+# All jobs run on the repository's self-hosted runner (labels: self-hosted,
+# linux, x64, signalo). The repository is private and this workflow uses no
+# secrets. deploy-staging.yml intentionally stays on ubuntu-latest because it
+# handles a deploy SSH key that must not persist on the self-hosted host.
 
 on:
   push:
@@ -28,7 +33,7 @@ env:
 jobs:
   python:
     name: python
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, signalo]
     timeout-minutes: 40
     steps:
       - name: Check out repository
@@ -86,7 +91,7 @@ jobs:
 
   python-integration:
     name: python-integration
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, signalo]
     timeout-minutes: 15
     services:
       redis:
@@ -126,7 +131,7 @@ jobs:
 
   api:
     name: api
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, signalo]
     timeout-minutes: 30
     services:
       postgres:
@@ -214,7 +219,7 @@ jobs:
 
   web:
     name: web
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, signalo]
     timeout-minutes: 20
     steps:
       - name: Check out repository
@@ -240,7 +245,7 @@ jobs:
 
   audit:
     name: audit
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, signalo]
     timeout-minutes: 20
     steps:
       - name: Check out repository
@@ -342,7 +347,7 @@ jobs:
   e2e:
     name: e2e
     needs: [python, api, web]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, signalo]
     timeout-minutes: 45
     steps:
       - name: Check out repository
@@ -393,7 +398,7 @@ jobs:
     name: ci-success
     if: always()
     needs: [python, python-integration, api, web, audit, e2e]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, signalo]
     timeout-minutes: 5
     steps:
       - name: Fail if a required job did not succeed
