@@ -1,0 +1,15 @@
+# pip-audit baseline (procedure: docs/guides/SAAS_CI_FA.md, audit job).
+# One vulnerability ID per non-comment line; the CI audit step passes each
+# ID as --ignore-vuln. Remove an ID as soon as a fixed version resolves.
+#
+# CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9 — Pillow ImageMath INT32_MIN %/-1
+# SIGFPE (CWE-190). No fixed Pillow release exists upstream yet
+# (PyPI/OSV "fixed_in" is empty), so upgrading is currently impossible.
+# Accepted temporarily because signalo never imports PIL.ImageMath and
+# never evaluates ImageMath expressions; its only PIL uses are
+# Image.open() on chart PNGs it has just rendered itself with matplotlib
+# (strategies/technicalview/chart.py, candlepattern/chart_renderer.py),
+# followed by convert("RGB"). No user-supplied TIFF reaches Pillow.
+# Review owner: mohammad-fazeli. Next review: 2027-01-29 — drop this entry
+# when a fixed Pillow version resolves from requirements.txt.
+CVE-2026-137940

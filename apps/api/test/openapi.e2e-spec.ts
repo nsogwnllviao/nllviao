@@ -130,6 +130,8 @@ describe('OpenAPI document (e2e)', () => {
   let document: OpenApiDocument;
   let contract: ContractSchema;
 
+  // 30s hook timeout: Nest app init exceeds Jest's 5s default on the
+  // shared self-hosted runner; harmless on faster hosts.
   beforeAll(async () => {
     // AppModule validates env when it is imported, so the flag must be set
     // before the dynamic import (the shared setup file defaults it to false).
@@ -181,7 +183,7 @@ describe('OpenAPI document (e2e)', () => {
         'utf8',
       ),
     ) as ContractSchema;
-  });
+  }, 30000);
 
   afterAll(async () => {
     await app.close();

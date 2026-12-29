@@ -56,9 +56,11 @@ jobs:
           fi
           uv python install 3.12
           PYBIN="$(uv python find 3.12)"
-          echo "$(dirname "$PYBIN")" >> "$GITHUB_PATH"
-          export PATH="$(dirname "$PYBIN"):$PATH"
-          "$PYBIN" -m pip --version >/dev/null 2>&1 || "$PYBIN" -m ensurepip --upgrade
+          # uv CPython is externally managed (PEP 668): use a venv in
+          # RUNNER_TEMP so pip/pytest/ruff install into it, not the base.
+          "$PYBIN" -m venv "$RUNNER_TEMP/py312"
+          echo "$RUNNER_TEMP/py312/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/py312/bin:$PATH"
           python --version
 
       - name: Install Python dependencies
@@ -138,9 +140,11 @@ jobs:
           fi
           uv python install 3.12
           PYBIN="$(uv python find 3.12)"
-          echo "$(dirname "$PYBIN")" >> "$GITHUB_PATH"
-          export PATH="$(dirname "$PYBIN"):$PATH"
-          "$PYBIN" -m pip --version >/dev/null 2>&1 || "$PYBIN" -m ensurepip --upgrade
+          # uv CPython is externally managed (PEP 668): use a venv in
+          # RUNNER_TEMP so pip/pytest/ruff install into it, not the base.
+          "$PYBIN" -m venv "$RUNNER_TEMP/py312"
+          echo "$RUNNER_TEMP/py312/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/py312/bin:$PATH"
           python --version
 
       - name: Install Python dependencies
@@ -298,9 +302,11 @@ jobs:
           fi
           uv python install 3.12
           PYBIN="$(uv python find 3.12)"
-          echo "$(dirname "$PYBIN")" >> "$GITHUB_PATH"
-          export PATH="$(dirname "$PYBIN"):$PATH"
-          "$PYBIN" -m pip --version >/dev/null 2>&1 || "$PYBIN" -m ensurepip --upgrade
+          # uv CPython is externally managed (PEP 668): use a venv in
+          # RUNNER_TEMP so pip/pytest/ruff install into it, not the base.
+          "$PYBIN" -m venv "$RUNNER_TEMP/py312"
+          echo "$RUNNER_TEMP/py312/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/py312/bin:$PATH"
           python --version
 
       - name: Gate API runtime dependencies at High/Critical
@@ -311,16 +317,22 @@ jobs:
 
       # Pinned pip-audit (#23): resolves requirements.txt +
       # requirements-worker.txt as one union (including transitive
-      # dependencies) and fails on any known vulnerability. There is no
-      # baseline/ignore file: the gate is strict. Introducing a baseline
-      # (--ignore-vuln <ID> entries with per-ID justification in a tracked
-      # file) requires the procedure in docs/guides/SAAS_CI_FA.md.
+      # dependencies) and fails on any known vulnerability. Ignored IDs
+      # come only from .github/pip-audit-baseline.txt (per-ID justification,
+      # review owner and review date; procedure in docs/guides/SAAS_CI_FA.md).
       - name: Gate Python dependencies (pip-audit, resolved requirements)
         run: |
           set -euo pipefail
           python -m venv "$RUNNER_TEMP/pip-audit-venv"
           "$RUNNER_TEMP/pip-audit-venv/bin/pip" install "pip-audit==2.10.1"
-          "$RUNNER_TEMP/pip-audit-venv/bin/pip-audit" --strict \
+          IGNORE_ARGS=()
+          if [ -f .github/pip-audit-baseline.txt ]; then
+            while IFS= read -r vuln_id; do
+              case "$vuln_id" in ''|'#'*) continue ;; esac
+              IGNORE_ARGS+=(--ignore-vuln "$vuln_id")
+            done < .github/pip-audit-baseline.txt
+          fi
+          "$RUNNER_TEMP/pip-audit-venv/bin/pip-audit" --strict "${IGNORE_ARGS[@]}" \
             -r requirements.txt \
             -r requirements-worker.txt
 
