@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import { adminMessages } from "@/lib/admin-messages";
 
@@ -24,7 +26,7 @@ export interface DataTableProps<T> {
 }
 
 const headerCellClasses =
-  "whitespace-nowrap px-3 py-2.5 text-right text-[11px] font-bold tracking-wide text-muted";
+  "whitespace-nowrap px-3 py-2.5 text-start text-caption font-bold tracking-wide text-muted";
 const bodyCellClasses = "px-3 py-2.5 text-xs text-ink-soft";
 
 export function DataTable<T>({
@@ -49,27 +51,17 @@ export function DataTable<T>({
 
   if (errorMessage) {
     return (
-      <div
-        role="alert"
-        className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+      <Alert
+        action={
+          onRetry ? (
+            <Button variant="danger" size="sm" onClick={onRetry}>
+              {retryLabel}
+            </Button>
+          ) : null
+        }
       >
-        <p className="flex items-start gap-2.5 font-medium">
-          <span
-            aria-hidden="true"
-            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-          />
-          {errorMessage}
-        </p>
-        {onRetry ? (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="self-start rounded-xl bg-red-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 sm:self-auto"
-          >
-            {retryLabel}
-          </button>
-        ) : null}
-      </div>
+        {errorMessage}
+      </Alert>
     );
   }
 
@@ -83,7 +75,12 @@ export function DataTable<T>({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-paper shadow-card">
-      <div className="overflow-x-auto">
+      <div
+        className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2"
+        role="region"
+        aria-label={caption ?? adminMessages.tableLabel}
+        tabIndex={0}
+      >
         <table className={`min-w-full ${minWidthClassName}`}>
           {caption ? <caption className="sr-only">{caption}</caption> : null}
           <thead>

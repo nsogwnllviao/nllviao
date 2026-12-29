@@ -66,18 +66,35 @@ describe("LoginForm", () => {
     expect(mocks.login).not.toHaveBeenCalled();
   });
 
-  it("clears a field error when the user edits that field", async () => {
+  it("moves focus to the email field on an empty submit", async () => {
     const user = userEvent.setup();
 
     render(<LoginForm />);
 
     await user.click(screen.getByRole("button", { name: messages.login }));
-    expect(screen.getByText(messages.emailRequired)).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(messages.email), "u");
+    expect(screen.getByLabelText(messages.email)).toHaveFocus();
+  });
 
-    expect(screen.queryByText(messages.emailRequired)).not.toBeInTheDocument();
+  it("keeps the error while the edited value is still invalid and clears it after revalidation", async () => {
+    const user = userEvent.setup();
+
+    render(<LoginForm />);
+
+    await user.click(screen.getByRole("button", { name: messages.login }));
+
+    const emailInput = screen.getByLabelText(messages.email);
+
+    await user.type(emailInput, "u");
+
+    expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(messages.emailInvalid)).toBeInTheDocument();
     expect(screen.getByText(messages.passwordRequired)).toBeInTheDocument();
+
+    await user.type(emailInput, "ser@example.com");
+
+    expect(screen.queryByText(messages.emailInvalid)).not.toBeInTheDocument();
+    expect(emailInput).not.toHaveAttribute("aria-invalid");
   });
 
   it("submits the trimmed email and untrimmed password, then redirects to the dashboard", async () => {
@@ -118,9 +135,9 @@ describe("LoginForm", () => {
     await user.type(screen.getByLabelText(messages.password), "wrong-password");
     await user.click(screen.getByRole("button", { name: messages.login }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      messages.invalidCredentialsError,
-    );
+    expect(
+      await screen.findByText(messages.invalidCredentialsError),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText("invalid email or password"),
     ).not.toBeInTheDocument();
@@ -139,9 +156,9 @@ describe("LoginForm", () => {
     await user.type(screen.getByLabelText(messages.password), "password123");
     await user.click(screen.getByRole("button", { name: messages.login }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      messages.invalidRequestError,
-    );
+    expect(
+      await screen.findByText(messages.invalidRequestError),
+    ).toBeInTheDocument();
   });
 
   it("shows the network message when the request cannot reach the server", async () => {
@@ -156,9 +173,9 @@ describe("LoginForm", () => {
     await user.type(screen.getByLabelText(messages.password), "password123");
     await user.click(screen.getByRole("button", { name: messages.login }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      messages.networkError,
-    );
+    expect(
+      await screen.findByText(messages.networkError),
+    ).toBeInTheDocument();
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 

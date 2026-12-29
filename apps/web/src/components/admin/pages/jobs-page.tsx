@@ -2,13 +2,14 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
-import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable } from "@/components/admin/data-table";
 import { FilterBar, FilterField } from "@/components/admin/filter-bar";
-import { Modal } from "@/components/admin/modal";
+import { Alert } from "@/components/ui/alert";
+import { Modal } from "@/components/ui/modal";
 import { Pagination } from "@/components/admin/pagination";
 import { AdminAccessDenied } from "@/components/admin/require-admin";
-import { AdminStatusBadge } from "@/components/admin/status-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useAdminCursorPage } from "@/components/admin/use-admin-cursor";
 import { Loading } from "@/components/ui/loading";
 import {
@@ -21,7 +22,7 @@ import type {
   AdminJobListFilters,
 } from "@/lib/admin-contracts";
 import { formatDate } from "@/lib/admin-format";
-import { adminMessages } from "@/lib/admin-messages";
+import { adminMessages, getJobStatusLabel } from "@/lib/admin-messages";
 import type {
   ForecastAnalysis,
   ForecastMethod,
@@ -64,7 +65,7 @@ function DetailRow({
 }) {
   return (
     <div className="rounded-xl border border-line bg-canvas/50 px-3 py-2">
-      <dt className="text-[11px] font-semibold text-muted">{label}</dt>
+      <dt className="text-caption font-semibold text-muted">{label}</dt>
       <dd className="mt-1 break-words text-xs font-medium text-ink-soft">
         {children}
       </dd>
@@ -295,7 +296,7 @@ export function AdminJobsPage() {
             id: "symbol",
             header: adminMessages.jobsColumnSymbol,
             render: (job) => (
-              <span dir="ltr" className="font-mono text-[11px] font-bold">
+              <span dir="ltr" className="font-mono text-caption font-bold">
                 {job.symbol ?? adminMessages.notAvailable}
               </span>
             ),
@@ -313,7 +314,10 @@ export function AdminJobsPage() {
             id: "status",
             header: adminMessages.jobsColumnStatus,
             render: (job) => (
-              <AdminStatusBadge status={job.status} kind="job" />
+              <StatusBadge
+                status={job.status}
+                label={getJobStatusLabel(job.status)}
+              />
             ),
           },
           {
@@ -330,7 +334,7 @@ export function AdminJobsPage() {
               return (
                 <span
                   dir="ltr"
-                  className="block max-w-52 truncate text-[11px] text-red-700"
+                  className="block max-w-52 truncate text-caption text-danger-700"
                   title={message ?? code ?? undefined}
                 >
                   {code ?? adminMessages.notAvailable}
@@ -356,7 +360,7 @@ export function AdminJobsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedId(job.id)}
-                  className="font-semibold text-mint-800 underline-offset-4 hover:text-ink hover:underline"
+                  className="inline-flex min-h-11 items-center font-semibold text-mint-800 underline-offset-4 hover:text-ink hover:underline"
                 >
                   {adminMessages.jobsViewDetail}
                 </button>
@@ -367,7 +371,7 @@ export function AdminJobsPage() {
                       setRetryError(null);
                       setRetryTarget(job);
                     }}
-                    className="font-semibold text-red-700 underline-offset-4 hover:text-red-900 hover:underline"
+                    className="inline-flex min-h-11 items-center font-semibold text-danger-700 underline-offset-4 hover:text-danger-900 hover:underline"
                   >
                     {adminMessages.jobsRetry}
                   </button>
@@ -396,18 +400,13 @@ export function AdminJobsPage() {
         {detailLoading ? <Loading /> : null}
 
         {!detailLoading && detailError ? (
-          <p
-            role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
-          >
-            {detailError}
-          </p>
+          <Alert size="xs">{detailError}</Alert>
         ) : null}
 
         {!detailLoading && !detailError && jobDetail ? (
           <dl className="grid gap-2 sm:grid-cols-2">
             <DetailRow label={adminMessages.jobsDetailId}>
-              <span dir="ltr" className="font-mono text-[11px]">
+              <span dir="ltr" className="font-mono text-caption">
                 {jobDetail.id}
               </span>
             </DetailRow>
@@ -420,9 +419,9 @@ export function AdminJobsPage() {
               </span>
             </DetailRow>
             <DetailRow label={adminMessages.jobsColumnStatus}>
-              <AdminStatusBadge
+              <StatusBadge
                 status={jobDetail.status}
-                kind="job"
+                label={getJobStatusLabel(jobDetail.status)}
               />
             </DetailRow>
             <DetailRow label={adminMessages.jobsColumnSymbol}>

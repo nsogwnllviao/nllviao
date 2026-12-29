@@ -5,6 +5,8 @@ import { AdminAccessDenied } from "@/components/admin/require-admin";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { DataTable } from "@/components/admin/data-table";
 import { StatCard } from "@/components/admin/stat-card";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import { adminApi, getAdminErrorMessage, isAdminForbidden } from "@/lib/admin-api";
 import type { AdminAuditEntry, AdminOverview } from "@/lib/admin-contracts";
@@ -20,9 +22,12 @@ export function AdminOverviewPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [audit, setAudit] = useState<AdminAuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [auditLoading, setAuditLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [auditError, setAuditError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const [nonce, setNonce] = useState(0);
+  const [auditNonce, setAuditNonce] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -34,20 +39,15 @@ export function AdminOverviewPage() {
       setForbidden(false);
 
       try {
-        const [nextOverview, auditItems] = await Promise.all([
-          adminApi.getOverview({ signal: controller.signal }),
-          adminApi
-            .listAudit({ limit: 6 }, { signal: controller.signal })
-            .then((page) => page.items)
-            .catch(() => [] as AdminAuditEntry[]),
-        ]);
+        const nextOverview = await adminApi.getOverview({
+          signal: controller.signal,
+        });
 
         if (!active) {
           return;
         }
 
         setOverview(nextOverview);
-        setAudit(auditItems);
       } catch (requestError: unknown) {
         if (!active) {
           return;
@@ -76,6 +76,56 @@ export function AdminOverviewPage() {
     };
   }, [nonce]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    void (async () => {
+      setAuditLoading(true);
+      setAuditError(null);
+      setForbidden(false);
+
+      try {
+        const page = await adminApi.listAudit(
+          { limit: 6 },
+          { signal: controller.signal },
+        );
+
+        if (!active) {
+          return;
+        }
+
+        setAudit(page.items);
+      } catch (requestError: unknown) {
+        if (!active) {
+          return;
+        }
+
+        setAudit([]);
+
+        if (isAdminForbidden(requestError)) {
+          setForbidden(true);
+        } else {
+          setAuditError(
+            getAdminErrorMessage(
+              requestError,
+              adminMessages.overviewAuditLoadError,
+            ),
+          );
+        }
+      } finally {
+        if (active) {
+          setAuditLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [nonce, auditNonce]);
+
   if (forbidden) {
     return <AdminAccessDenied />;
   }
@@ -98,19 +148,19 @@ export function AdminOverviewPage() {
       />
 
       {error ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          action={
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setNonce((current) => current + 1)}
+            >
+              {adminMessages.retry}
+            </Button>
+          }
         >
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={() => setNonce((current) => current + 1)}
-            className="self-start rounded-xl bg-red-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-800 sm:self-auto"
-          >
-            {adminMessages.retry}
-          </button>
-        </div>
+          {error}
+        </Alert>
       ) : null}
 
       {loading && !overview ? (
@@ -175,6 +225,11 @@ export function AdminOverviewPage() {
               label={adminMessages.overviewPendingPayments}
               value={formatNumber(overview.payments.pendingCount)}
               tone="muted"
+            />
+            <StatCard
+              label={adminMessages.overviewStuckPayments}
+              value={formatNumber(overview.payments.stuckCount)}
+              tone={overview.payments.stuckCount > 0 ? "danger" : "muted"}
             />
             <StatCard
               label={adminMessages.overviewJobsLast24h}
@@ -289,7 +344,7 @@ export function AdminOverviewPage() {
               >
                 {adminMessages.overviewRecentAudit}
               </h2>
-              <span className="text-[11px] font-semibold text-muted">
+              <span className="text-caption font-semibold text-muted">
                 {adminMessages.overviewRecentAuditHint}
               </span>
             </div>
@@ -298,6 +353,9 @@ export function AdminOverviewPage() {
               caption={adminMessages.overviewRecentAudit}
               rows={audit}
               getRowKey={(entry) => entry.id}
+              loading={auditLoading}
+              errorMessage={auditError}
+              onRetry={() => setAuditNonce((current) => current + 1)}
               emptyMessage={adminMessages.overviewNoRecentAudit}
               columns={[
                 {
@@ -320,7 +378,7 @@ export function AdminOverviewPage() {
                   render: (entry) => (
                     <span
                       dir="ltr"
-                      className="font-mono text-[11px] text-muted"
+                      className="font-mono text-caption text-muted"
                     >
                       {getAuditTargetLabel(entry.targetType)}
                       {entry.targetId ? ` / ${entry.targetId}` : ""}

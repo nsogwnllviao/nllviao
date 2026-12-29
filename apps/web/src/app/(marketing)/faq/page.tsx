@@ -362,7 +362,7 @@ export default function FaqPage() {
       <JsonLd />
       <section
         aria-labelledby="faq-hero"
-        className="relative overflow-hidden rounded-[2rem] border border-line bg-paper p-6 shadow-card sm:p-8 lg:p-10"
+        className="relative overflow-hidden rounded-panel border border-line bg-paper p-6 shadow-card sm:p-8 lg:p-10"
       >
         <div className="relative max-w-3xl">
           <p className="eyebrow">
@@ -378,7 +378,7 @@ export default function FaqPage() {
           >
             جواب سؤالتان همین‌جاست
           </h1>
-          <p className="mt-3 max-w-2xl text-sm leading-8 text-muted sm:text-[15px] sm:leading-9">
+          <p className="mt-3 max-w-2xl text-sm leading-8 text-muted sm:text-subtitle sm:leading-9">
             پرتکرارترین سؤال‌ها درباره شروع کار، گزارش‌های پیش‌بینی، سهمیه‌ها و
             پرداخت، و حساب و امنیت را در چهار بخش گرد هم آورده‌ایم. اگر جوابتان
             را پیدا نکردید، در انتهای صفحه راه تماس با پشتیبانی را گذاشته‌ایم.
@@ -423,8 +423,8 @@ export default function FaqPage() {
                 key={item.q}
                 className="group rounded-2xl border border-line bg-paper px-5 py-4 shadow-card"
               >
-                <summary className="cursor-pointer list-none text-sm font-black text-ink [&::-webkit-details-marker]:hidden">
-                  <span className="flex items-center justify-between gap-3">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center text-sm font-black text-ink [&::-webkit-details-marker]:hidden">
+                  <span className="flex w-full items-center justify-between gap-3">
                     {item.q}
                     <span
                       aria-hidden="true"
@@ -434,7 +434,7 @@ export default function FaqPage() {
                     </span>
                   </span>
                 </summary>
-                <p className="mt-2 text-[13px] leading-8 text-muted">{item.a}</p>
+                <p className="mt-2 text-body leading-8 text-muted">{item.a}</p>
               </details>
             ))}
           </div>
@@ -443,7 +443,7 @@ export default function FaqPage() {
 
       <section
         aria-labelledby="faq-cta"
-        className="mt-8 rounded-[2rem] border border-mint-200 bg-mint-50 p-6 text-center shadow-card sm:p-10"
+        className="mt-8 rounded-panel border border-mint-200 bg-mint-50 p-6 text-center shadow-card sm:p-10"
       >
         <h2
           id="faq-cta"

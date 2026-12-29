@@ -220,6 +220,7 @@ export interface AdminOverview {
     refundedLast30DaysToman: number;
     refundedLast30DaysCount: number;
     pendingCount: number;
+    stuckCount: number;
   };
   jobs: {
     byStatus: Partial<Record<JobStatus, number>>;
@@ -345,6 +346,7 @@ export interface AdminSessionsResponse {
 
 export interface AdminApiKeysResponse {
   apiKeys: AdminApiKey[];
+  nextCursor: string | null;
 }
 
 export interface AdminPaymentResponse {
@@ -385,8 +387,11 @@ export interface AdminBlogPost {
   tags: AdminBlogTag[];
 }
 
+/** List responses omit the full Markdown body; fetch the detail for it. */
+export type AdminBlogPostListItem = Omit<AdminBlogPost, "content">;
+
 export interface AdminBlogPostListResponse {
-  posts: AdminBlogPost[];
+  posts: AdminBlogPostListItem[];
   total: number;
   limit: number;
   offset: number;

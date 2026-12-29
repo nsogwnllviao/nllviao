@@ -1,4 +1,4 @@
-import { formatNumber, formatPercent } from "@/lib/format";
+import { formatNumber, formatPercent, formatPrice } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import type { ForecastOperation, ForecastResult } from "@/lib/contracts";
 
@@ -20,7 +20,7 @@ function getOperationClasses(operation: ForecastOperation): string {
     case "long":
       return "bg-mint-100 text-mint-900";
     case "short":
-      return "bg-red-50 text-red-800";
+      return "bg-danger-50 text-danger-800";
     case "stayout":
       return "bg-canvas text-ink-soft";
     default:
@@ -32,7 +32,7 @@ export function SignalCard({ result }: { result: ForecastResult }) {
   const { signal } = result;
   const takeProfits =
     signal.takeProfits.length > 0
-      ? signal.takeProfits.map((price) => formatNumber(price)).join("، ")
+      ? signal.takeProfits.map((price) => formatPrice(price)).join("، ")
       : messages.notAvailable;
 
   return (
@@ -88,18 +88,18 @@ export function SignalCard({ result }: { result: ForecastResult }) {
             <dt className="text-xs text-muted">{messages.forecastEntry}</dt>
             <dd
               dir="ltr"
-              className="mt-1.5 text-left font-semibold tabular-nums text-ink-soft"
+              className="mt-1.5 text-start font-semibold tabular-nums text-ink-soft"
             >
-              {formatNumber(signal.entry)}
+              {formatPrice(signal.entry)}
             </dd>
           </div>
           <div>
             <dt className="text-xs text-muted">{messages.forecastStopLoss}</dt>
             <dd
               dir="ltr"
-              className="mt-1.5 text-left font-semibold tabular-nums text-red-700"
+              className="mt-1.5 text-start font-semibold tabular-nums text-danger-700"
             >
-              {formatNumber(signal.stopLoss)}
+              {formatPrice(signal.stopLoss)}
             </dd>
           </div>
           <div>
@@ -108,7 +108,7 @@ export function SignalCard({ result }: { result: ForecastResult }) {
             </dt>
             <dd
               dir="ltr"
-              className="mt-1.5 text-left font-semibold tabular-nums text-mint-800"
+              className="mt-1.5 text-start font-semibold tabular-nums text-mint-800"
             >
               {takeProfits}
             </dd>

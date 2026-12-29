@@ -1,3 +1,5 @@
+import type { JobStatus } from "./contracts";
+
 export const messages = {
   appTitle: "سیگنالو",
   appDescription: "پیش‌بینی بازار با تحلیل تکنیکال و مدل‌های یادگیری ماشین",
@@ -70,6 +72,14 @@ export const messages = {
   recentJobsTitle: "پیش‌بینی‌های اخیر",
   dashboardLoadError: "بارگذاری داشبورد ممکن نشد. دوباره تلاش کنید.",
   retry: "تلاش دوباره",
+  close: "بستن",
+  confirm: "تأیید",
+  cancel: "لغو",
+  operationInProgress: "در حال انجام...",
+  details: "جزئیات",
+  reason: "دلیل",
+  reasonPlaceholder: "دلیل این اقدام را برای ثبت در گزارش audit بنویسید...",
+  reasonRequired: "نوشتن دلیل برای این اقدام الزامی است.",
   plan: "پلن",
   usagePlanActive: "جاری",
   planFree: "رایگان",
@@ -87,6 +97,7 @@ export const messages = {
   jobStatusExpired: "منقضی شد",
   jobStatusUnknown: "نامشخص",
   recentJobsCaption: "فهرست پیش‌بینی‌های اخیر",
+  recentJobsTableLabel: "جدول پیش‌بینی‌های اخیر",
   jobSymbol: "نماد",
   jobTimeframe: "تایم‌فریم",
   jobStatus: "وضعیت",
@@ -102,6 +113,13 @@ export const messages = {
   forecastMarketStock: "سهام",
   forecastSymbol: "نماد",
   forecastTimeframe: "تایم‌فریم",
+  forecastSession: "سشن بازار",
+  forecastSessionUtc: "UTC",
+  forecastSessionNewYork: "نیویورک",
+  forecastSessionJapan: "ژاپن (توکیو)",
+  forecastSessionCalifornia: "کالیفرنیا",
+  forecastSessionEngland: "انگلیس (لندن)",
+  forecastSessionLondon: "لندن",
   forecastAnalysis: "تحلیل‌ها",
   forecastAnalysisTechnical: "تکنیکال",
   forecastAnalysisFundamental: "بنیادی",
@@ -205,6 +223,7 @@ export const messages = {
   forecastPivotLevel: "پیوت",
   forecastModelsTitle: "مدل‌ها",
   forecastModelsCaption: "جزئیات مدل‌های استفاده‌شده در پیش‌بینی",
+  forecastModelsTableLabel: "جدول مدل‌های پیش‌بینی",
   forecastModelName: "نام",
   forecastModelKind: "نوع",
   forecastModelMethod: "روش",
@@ -255,6 +274,8 @@ export const messages = {
   forecastStrategy: "استراتژی",
   forecastStrategyLoading: "در حال دریافت استراتژی‌ها...",
   forecastStrategyLoadError: "دریافت فهرست استراتژی‌ها ممکن نشد. دوباره تلاش کنید.",
+  forecastStrategyRetry: "تلاش دوباره",
+  forecastStrategyEmpty: "در حال حاضر استراتژی‌ای برای انتخاب در دسترس نیست.",
   forecastStrategySelect: "یک استراتژی انتخاب کنید",
   forecastStrategyTimeframeHint: (timeframes: string): string =>
     `تایم‌فریم‌های مجاز: ${timeframes}`,
@@ -267,6 +288,7 @@ export const messages = {
   forecastStrategyDirection: "جهت",
   forecastStrategyReasons: "دلایل",
   forecastStrategyEntryOrders: "سفارش‌های ورود",
+  forecastStrategyOrdersTableLabel: "جدول سفارش‌های ورود",
   forecastStrategyOrderPrice: "قیمت",
   forecastStrategyOrderType: "نوع",
   forecastStrategyOrderStatus: "وضعیت",
@@ -274,6 +296,29 @@ export const messages = {
   forecastStrategyWarnings: "هشدارهای استراتژی",
   forecastStrategyNoWarnings: "هشداری از استراتژی گزارش نشده است.",
   forecastStrategyDeferredTarget: "هدف سود پس از پر شدن سفارش ورود تعیین می‌شود.",
+  forecastStrategyDirectionLong: "خرید/لانگ",
+  forecastStrategyDirectionShort: "فروش/شورت",
+  forecastStrategyDirectionNoTrade: "بدون معامله",
+  forecastStrategyActionabilityActionable: "قابل اقدام",
+  forecastStrategyActionabilityObservation: "مشاهده",
+  forecastStrategyStatusReady: "آماده",
+  forecastStrategyStatusNoTrade: "بدون معامله",
+  forecastStrategySetupValidated: "تأییدشده",
+  forecastStrategySetupConfirmed: "تأییدشده",
+  forecastStrategySetupNoSignal: "بدون سیگنال",
+  forecastStrategySetupInvalid: "نامعتبر",
+  forecastStrategySetupInvalidated: "باطل‌شده",
+  forecastStrategyOrderTypeBuyLimit: "خرید محدود",
+  forecastStrategyOrderTypeSellLimit: "فروش محدود",
+  forecastStrategyOrderTypeLimit: "محدود",
+  forecastStrategyOrderTypeMarket: "بازار",
+  forecastStrategyOrderTypeStop: "استاپ",
+  forecastStrategyOrderStatusPending: "در انتظار",
+  forecastStrategyOrderStatusFilled: "پر شده",
+  forecastStrategyOrderStatusPartiallyFilled: "بخشی پر شده",
+  forecastStrategyOrderStatusCancelled: "لغو شده",
+  forecastStrategyOrderStatusExpired: "منقضی شده",
+  forecastStrategyOrderStatusRejected: "رد شده",
   forecastStrategyResultEyebrow: "گزارش استراتژی",
   forecastStrategyResult: "نتیجه استراتژی",
   forecastChartZones: "نواحی کلیدی",
@@ -284,8 +329,8 @@ export const messages = {
   forecastChartPrediction: "پیش‌بینی",
   forecastChartStrategyLegend: "لایه‌های استراتژی",
   forecastChartCandles: "کندل",
-  forecastChartEma12: "EMA 12",
-  forecastChartEma26: "EMA 26",
+  forecastChartEma12: "EMA ۱۲",
+  forecastChartEma26: "EMA ۲۶",
   forecastChartBbUpper: "باند بالای بولینگر",
   forecastChartBbLower: "باند پایین بولینگر",
   forecastChartVwap: "VWAP",
@@ -297,6 +342,17 @@ export const messages = {
   forecastChartStrategyOverlays: "لایه‌های استراتژی",
   forecastChartLayers: "لایه‌های نمودار",
   forecastChartShowAllLayers: "نمایش همه",
+  forecastChartSegment: "قطعه روند",
+  forecastChartGoldenFib: "ناحیه طلایی فیبوناچی",
+  forecastChartFibonacciLevel: (percent: string): string =>
+    `فیبوناچی ${percent}`,
+  forecastChartSummaryTitle: "خلاصه نمودار قیمت",
+  forecastChartSummaryLastClose: "آخرین قیمت بسته‌شدن",
+  forecastChartAtr: "ATR",
+  forecastChartBbWidth: "پهنای باند بولینگر",
+  forecastChartChannelPos: "موقعیت در کانال",
+  forecastChartRange: (low: string, high: string): string =>
+    `${low} تا ${high}`,
   forecastAdvisorTitle: "مشاور هوشمند",
   forecastAdvisorSubtitle: "خوانش روایی داده‌های همین تحلیل",
   forecastAdvisorDirectionLong: "متمایل به صعود",
@@ -314,6 +370,7 @@ export const messages = {
   forecastTakeProfitLine: (index: string): string => `هدف سود ${index}`,
   plansUsageTitle: "مصرف فعلی",
   plansListTitle: "پلن‌های موجود",
+  pricingComparisonTableLabel: "جدول مقایسه پلن‌ها",
   plansLoadError: "بارگذاری پلن‌ها ممکن نشد. دوباره تلاش کنید.",
   plansUsageUnavailable: "اطلاعات مصرف فعلی در دسترس نیست.",
   plansUsageRefreshError:
@@ -367,3 +424,20 @@ export const messages = {
   plansRenewPaid: "تمدید ۳۰ روزه",
   plansRedirecting: "در حال انتقال به درگاه...",
 };
+
+export function getJobStatusLabel(status: JobStatus): string {
+  switch (status) {
+    case "QUEUED":
+      return messages.jobStatusQueued;
+    case "RUNNING":
+      return messages.jobStatusRunning;
+    case "DONE":
+      return messages.jobStatusDone;
+    case "FAILED":
+      return messages.jobStatusFailed;
+    case "EXPIRED":
+      return messages.jobStatusExpired;
+    default:
+      return messages.jobStatusUnknown;
+  }
+}

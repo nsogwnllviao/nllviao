@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { BlogPostView, BlogTagView } from "@/lib/blog-contracts";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import type { BlogPostListItem, BlogTagView } from "@/lib/blog-contracts";
 import { formatBlogDate } from "@/lib/blog-query";
 import { blogMessages } from "@/lib/blog-messages";
 import {
@@ -21,7 +23,7 @@ export { BLOG_PAGE_SIZE, BLOG_SEARCH_DEBOUNCE_MS, parsePage, buildBlogQuery, bui
 export type { BlogListSearchParams, BlogQuery };
 
 export interface BlogListProps {
-  initialPosts: BlogPostView[];
+  initialPosts: BlogPostListItem[];
   initialTotal: number;
   initialTags: BlogTagView[];
   searchParams: BlogListSearchParams;
@@ -49,13 +51,58 @@ export function BlogList({
   const page = parsePage(searchParams.page);
   const totalPages = Math.max(1, Math.ceil(initialTotal / BLOG_PAGE_SIZE));
 
+  // The input is controlled locally so a debounced router.push (which re-renders
+  // this component with new searchParams) never remounts it and never drops
+  // focus or the caret. The URL still wins for navigations the user did not
+  // type: back/forward and links (see the effects below).
+  const [query, setQuery] = useState(initialQuery);
+  // Last query we handed to router.push; prop updates equal to it are our own
+  // navigation echo and must be ignored.
+  const pushedQueryRef = useRef(initialQuery);
+
+  const syncFromUrl = useCallback((nextQuery: string) => {
+    if (debounceRef.current !== null) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+
+    pushedQueryRef.current = nextQuery;
+    setQuery(nextQuery);
+  }, []);
+
   useEffect(() => {
+    function handlePopState(): void {
+      syncFromUrl(new URLSearchParams(window.location.search).get("q") ?? "");
+    }
+
+    window.addEventListener("popstate", handlePopState);
+
     return () => {
+      window.removeEventListener("popstate", handlePopState);
       if (debounceRef.current !== null) {
         clearTimeout(debounceRef.current);
       }
     };
-  }, []);
+  }, [syncFromUrl]);
+
+  // Adopt searchParams only when they describe the URL currently shown and did
+  // not come from our own push. This covers back/forward and link navigation
+  // without overwriting what the user typed (or a stale in-flight prop update).
+  useEffect(() => {
+    if (initialQuery === pushedQueryRef.current) {
+      return;
+    }
+
+    const urlQuery = new URLSearchParams(window.location.search).get("q") ?? "";
+
+    if (initialQuery !== urlQuery) {
+      return;
+    }
+
+    // The URL is an external store; adopting it here is the intended sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    syncFromUrl(initialQuery);
+  }, [initialQuery, syncFromUrl]);
 
   function pushSearch(nextQuery: string): void {
     if (debounceRef.current !== null) {
@@ -63,7 +110,10 @@ export function BlogList({
     }
 
     debounceRef.current = setTimeout(() => {
+      debounceRef.current = null;
       const trimmed = nextQuery.trim();
+
+      pushedQueryRef.current = trimmed;
 
       startTransition(() => {
         router.push(
@@ -80,7 +130,8 @@ export function BlogList({
   return (
     <section className="space-y-6" aria-labelledby="blog-heading">
       {/* HERO */}
-      <div className="relative overflow-hidden rounded-[2rem] border border-line bg-paper p-6 shadow-card sm:p-8">
+      <div className="relative overflow-hidden rounded-panel border border-line bg-paper p-6 shadow-card sm:p-8">
+        {/* Decorative ornament: physical left/right offsets are intentional (visual composition, not layout). */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -left-10 -top-10 h-40 w-40 rounded-full bg-mint-100/80"
@@ -100,7 +151,7 @@ export function BlogList({
           <p className="mt-2 max-w-2xl text-sm leading-8 text-muted">
             {blogMessages.blogLead}
           </p>
-          <p className="max-w-2xl text-xs leading-7 text-muted/90">
+          <p className="max-w-2xl text-xs leading-7 text-muted">
             از کندل‌شناسی تا خواندن جدول مدل‌ها — کوتاه، کاربردی و قابل اجرا در داشبورد.
           </p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -110,15 +161,15 @@ export function BlogList({
               </label>
               <input
                 id="blog-search"
-                key={initialQuery}
                 type="search"
-                defaultValue={initialQuery}
+                value={query}
                 placeholder={blogMessages.blogSearchPlaceholder}
                 aria-label={blogMessages.blogSearchLabel}
                 onChange={(event) => {
+                  setQuery(event.target.value);
                   pushSearch(event.target.value);
                 }}
-                className="w-full rounded-2xl border border-line-strong bg-white/80 py-3 pe-4 ps-11 text-sm text-ink shadow-sm placeholder:text-muted/60 focus:outline-2 focus:outline-mint-700"
+                className="w-full rounded-2xl border border-line-strong bg-white/80 py-3 pe-4 ps-11 text-sm text-ink shadow-sm placeholder:text-muted focus:outline-2 focus:outline-mint-700"
               />
               <span aria-hidden="true" className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-muted">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" className="h-4 w-4">
@@ -137,11 +188,11 @@ export function BlogList({
 
       {initialTags.length > 0 ? (
         <nav aria-label={blogMessages.blogTagsLabel} className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-paper px-4 py-3 shadow-card">
-          <span className="text-[11px] font-bold text-muted">برچسب‌ها:</span>
+          <span className="text-caption font-bold text-muted">برچسب‌ها:</span>
           <Link
             href="/blog"
             aria-current={activeTag ? undefined : "page"}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               activeTag
                 ? "border border-line bg-paper text-muted hover:border-ink/25 hover:text-ink"
                 : "bg-ink text-paper shadow"
@@ -157,7 +208,7 @@ export function BlogList({
                 key={tag.slug}
                 href={`/blog/tag/${encodeURIComponent(tag.slug)}`}
                 aria-current={isActive ? "page" : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   isActive
                     ? "bg-ink text-paper shadow"
                     : "border border-line bg-paper text-muted hover:border-ink/25 hover:text-ink"
@@ -168,7 +219,7 @@ export function BlogList({
                   <span
                     aria-hidden="true"
                     dir="ltr"
-                    className={`rounded-full px-1.5 text-[10px] font-bold ${isActive ? "bg-paper/20 text-paper" : "bg-canvas text-muted"}`}
+                    className={`rounded-full px-1.5 text-2xs font-bold ${isActive ? "bg-paper/20 text-paper" : "bg-canvas text-muted"}`}
                   >
                     {tag.count.toLocaleString("fa-IR")}
                   </span>
@@ -187,21 +238,22 @@ export function BlogList({
       ) : null}
 
       {loadError ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 p-5 shadow-card sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          className="p-5 shadow-card"
+          action={
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                router.refresh();
+              }}
+            >
+              {blogMessages.blogRetry}
+            </Button>
+          }
         >
-          <p className="text-sm leading-7 text-red-800">{blogMessages.blogLoadError}</p>
-          <button
-            type="button"
-            onClick={() => {
-              router.refresh();
-            }}
-            className="btn-primary shrink-0 px-4 py-2 text-xs"
-          >
-            {blogMessages.blogRetry}
-          </button>
-        </div>
+          {blogMessages.blogLoadError}
+        </Alert>
       ) : null}
 
       {initialPosts.length === 0 && !loadError && !isPending ? (
@@ -232,13 +284,14 @@ export function BlogList({
               />
             ) : (
               <div aria-hidden="true" className="relative h-28 w-full overflow-hidden bg-gradient-to-bl from-mint-100 via-canvas to-paper">
+                {/* Decorative ornament: physical left/right offsets are intentional (visual composition, not layout). */}
                 <div className="absolute -left-6 top-1/2 h-24 w-24 -translate-y-1/2 rounded-full bg-mint-200/70" />
                 <div className="absolute left-14 top-1/2 h-16 w-16 -translate-y-1/2 rounded-full border border-ink/10" />
                 <div className="absolute bottom-3 right-4 font-black italic text-line-strong" dir="ltr">S</div>
               </div>
             )}
             <article className="flex flex-1 flex-col space-y-3 p-5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-muted">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-caption text-muted">
                 {post.publishedAt ? (
                   <time dateTime={post.publishedAt} aria-label={blogMessages.blogPublishedAt}>
                     {formatBlogDate(post.publishedAt)}
@@ -246,7 +299,7 @@ export function BlogList({
                 ) : null}
                 {post.authorName ? (
                   <span className="inline-flex items-center gap-1.5">
-                    <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full bg-mint-100 text-[10px] font-black text-mint-800">
+                    <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full bg-mint-100 text-2xs font-black text-mint-800">
                       {post.authorName.trim().charAt(0)}
                     </span>
                     {post.authorName}
@@ -254,12 +307,12 @@ export function BlogList({
                 ) : null}
               </div>
               <h2 className="text-lg font-black leading-8 text-ink">
-                <Link href={`/blog/${post.slug}`} className="transition-colors group-hover:text-mint-800">
+                <Link href={`/blog/${post.slug}`} className="inline-flex min-h-11 items-center transition-colors group-hover:text-mint-800">
                   {post.title}
                 </Link>
               </h2>
               {post.excerpt ? (
-                <p className="line-clamp-2 text-[13px] leading-7 text-muted">{post.excerpt}</p>
+                <p className="line-clamp-2 text-body leading-7 text-muted">{post.excerpt}</p>
               ) : null}
               {post.tags.length > 0 ? (
                 <span className="inline-flex flex-wrap gap-1.5">
@@ -267,7 +320,7 @@ export function BlogList({
                     <Link
                       key={tag.slug}
                       href={`/blog/tag/${encodeURIComponent(tag.slug)}`}
-                      className="rounded-full border border-line bg-canvas/60 px-2.5 py-0.5 text-[11px] font-semibold text-muted transition-colors hover:border-ink/25 hover:text-ink"
+                      className="inline-flex min-h-11 items-center rounded-full border border-line bg-canvas/60 px-2.5 py-0.5 text-caption font-semibold text-muted transition-colors hover:border-ink/25 hover:text-ink"
                     >
                       {tag.name}
                     </Link>
@@ -277,7 +330,7 @@ export function BlogList({
               <div className="mt-auto pt-2">
                 <Link
                   href={`/blog/${post.slug}`}
-                  className="inline-flex items-center gap-1.5 text-sm font-bold text-mint-800 transition-colors hover:text-ink"
+                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-mint-800 transition-colors hover:text-ink"
                 >
                   {blogMessages.blogReadMore}
                   <span aria-hidden="true">←</span>

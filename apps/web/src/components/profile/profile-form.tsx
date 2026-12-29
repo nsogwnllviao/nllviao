@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { FormField } from "@/components/auth/form-field";
+import { Alert } from "@/components/ui/alert";
 import { CheckIcon } from "@/components/ui/icons";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { formatDateTime } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { updateProfile } from "@/lib/profile-api";
@@ -21,6 +23,8 @@ export function ProfileForm() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusFirstError = useFocusFirstError(formRef);
 
   useEffect(() => {
     let active = true;
@@ -40,11 +44,23 @@ export function ProfileForm() {
     return null;
   }
 
+  function validateDisplayName(value: string): string | undefined {
+    return value.trim().length > DISPLAY_NAME_MAX_LENGTH
+      ? profileMessages.displayNameTooLong
+      : undefined;
+  }
+
   function handleDisplayNameChange(event: ChangeEvent<HTMLInputElement>) {
-    setDisplayName(event.target.value);
-    setFieldError(undefined);
+    const value = event.target.value;
+
+    setDisplayName(value);
+    setFieldError((current) => (current ? validateDisplayName(value) : current));
     setFormError(null);
     setSuccessMessage(null);
+  }
+
+  function handleDisplayNameBlur() {
+    setFieldError(validateDisplayName(displayName));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -58,9 +74,11 @@ export function ProfileForm() {
     setSuccessMessage(null);
 
     const trimmed = displayName.trim();
+    const displayNameError = validateDisplayName(displayName);
 
-    if (trimmed.length > DISPLAY_NAME_MAX_LENGTH) {
-      setFieldError(profileMessages.displayNameTooLong);
+    if (displayNameError) {
+      setFieldError(displayNameError);
+      focusFirstError();
       return;
     }
 
@@ -103,10 +121,10 @@ export function ProfileForm() {
           </p>
         </div>
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-caption font-bold ${
             isVerified
               ? "bg-mint-100 text-mint-900"
-              : "bg-amber-100 text-amber-900"
+              : "bg-warning-100 text-warning-900"
           }`}
         >
           {isVerified ? (
@@ -120,31 +138,20 @@ export function ProfileForm() {
         </span>
       </div>
 
-      <form noValidate onSubmit={handleSubmit} className="mt-6 space-y-5">
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={handleSubmit}
+        className="mt-6 space-y-5"
+      >
         {formError ? (
-          <p
-            role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm font-medium text-red-800"
-          >
-            <span
-              aria-hidden="true"
-              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-            />
-            {formError}
-          </p>
+          <Alert>{formError}</Alert>
         ) : null}
 
         {successMessage ? (
-          <p
-            role="status"
-            className="flex items-start gap-2.5 rounded-xl border border-mint-200 bg-mint-50 px-3.5 py-3 text-sm font-medium text-mint-900"
-          >
-            <span
-              aria-hidden="true"
-              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-500"
-            />
+          <Alert tone="success" role="status">
             {successMessage}
-          </p>
+          </Alert>
         ) : null}
 
         <FormField
@@ -154,6 +161,7 @@ export function ProfileForm() {
           autoComplete="name"
           value={displayName}
           onChange={handleDisplayNameChange}
+          onBlur={handleDisplayNameBlur}
           hint={profileMessages.displayNameHint}
           error={fieldError}
         />

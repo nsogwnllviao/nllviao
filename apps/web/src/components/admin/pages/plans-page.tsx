@@ -8,9 +8,10 @@ import {
 } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { DataTable } from "@/components/admin/data-table";
-import { Modal } from "@/components/admin/modal";
+import { Alert } from "@/components/ui/alert";
+import { Modal } from "@/components/ui/modal";
 import { AdminAccessDenied } from "@/components/admin/require-admin";
-import { AdminStatusBadge } from "@/components/admin/status-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Loading } from "@/components/ui/loading";
 import {
   adminApi,
@@ -88,7 +89,7 @@ function FormField({
       <span>{label}</span>
       {children}
       {hint ? (
-        <span className="text-[11px] font-normal text-muted">{hint}</span>
+        <span className="text-caption font-normal text-muted">{hint}</span>
       ) : null}
     </label>
   );
@@ -383,29 +384,24 @@ function PlanForm({
         />
         <span>
           {adminMessages.plansFieldActive}
-          <span className="mt-1 block text-[11px] font-normal leading-5 text-muted">
+          <span className="mt-1 block text-caption font-normal leading-5 text-muted">
             {adminMessages.plansDeactivationWarning}
           </span>
         </span>
       </label>
 
       {isFreePlan ? (
-        <p className="rounded-xl border border-mint-200 bg-mint-50 px-3 py-2 text-[11px] font-medium text-mint-900">
+        <p className="rounded-xl border border-mint-200 bg-mint-50 px-3 py-2 text-caption font-medium text-mint-900">
           {adminMessages.plansFreeProtection}
         </p>
       ) : null}
 
-      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900">
+      <p className="rounded-xl border border-warning-200 bg-warning-50 px-3 py-2 text-caption font-medium text-warning-900">
         {adminMessages.plansQuotaWarning}
       </p>
 
       {error ? (
-        <p
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
-        >
-          {error}
-        </p>
+        <Alert size="xs">{error}</Alert>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
@@ -533,7 +529,7 @@ export function AdminPlansPage() {
       />
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <p className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs leading-6 text-amber-900">
+        <p className="rounded-2xl border border-warning-200 bg-warning-50/80 px-4 py-3 text-xs leading-6 text-warning-900">
           {adminMessages.plansQuotaWarning}
         </p>
         <p className="rounded-2xl border border-line bg-paper px-4 py-3 text-xs leading-6 text-muted shadow-card">
@@ -564,7 +560,7 @@ export function AdminPlansPage() {
             id: "id",
             header: adminMessages.plansColumnId,
             render: (plan) => (
-              <span dir="ltr" className="font-mono text-[11px] font-bold">
+              <span dir="ltr" className="font-mono text-caption font-bold">
                 {plan.id}
               </span>
             ),
@@ -580,9 +576,13 @@ export function AdminPlansPage() {
             id: "status",
             header: adminMessages.plansColumnStatus,
             render: (plan) => (
-              <AdminStatusBadge
+              <StatusBadge
                 status={plan.isActive ? "ACTIVE" : "DISABLED"}
-                kind="user"
+                label={
+                  plan.isActive
+                    ? adminMessages.plansActive
+                    : adminMessages.plansInactive
+                }
               />
             ),
           },
@@ -622,7 +622,7 @@ export function AdminPlansPage() {
               <button
                 type="button"
                 onClick={() => openEdit(plan)}
-                className="font-semibold text-mint-800 underline-offset-4 hover:text-ink hover:underline"
+                className="inline-flex min-h-11 items-center font-semibold text-mint-800 underline-offset-4 hover:text-ink hover:underline"
               >
                 {adminMessages.edit}
               </button>

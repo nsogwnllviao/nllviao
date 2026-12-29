@@ -18,6 +18,7 @@ import { hashAuthToken } from '../src/modules/auth/services/auth-token.service';
 import { hashRefreshToken } from '../src/modules/auth/utils/refresh-token';
 import { MailService } from '../src/modules/mail/mail.service';
 import type { MailMessage } from '../src/modules/mail/mail.types';
+import { waitForMail } from './mail-outbox';
 
 const TEST_EMAIL_PREFIX = 'profile-e2e-';
 const PASSWORD = 'CorrectHorse123!';
@@ -150,24 +151,22 @@ describe('Profile and account security (e2e, real Postgres)', () => {
   const rawEmailTokens: string[] = [];
   const rawRefreshTokens: string[] = [];
 
-  function findMailTo(to: string, pathFragment: string): MailMessage {
-    for (let index = sent.length - 1; index >= 0; index -= 1) {
-      const message = sent[index];
-
-      if (
-        message !== undefined &&
-        message.to === to &&
-        message.text.includes(pathFragment)
-      ) {
-        return message;
-      }
-    }
-
-    throw new Error(`mail to ${to} containing ${pathFragment} was not sent`);
+  async function findMailTo(
+    to: string,
+    pathFragment: string,
+  ): Promise<MailMessage> {
+    return waitForMail(
+      sent,
+      (message) => message.to === to && message.text.includes(pathFragment),
+      { description: `mail to ${to} containing ${pathFragment}` },
+    );
   }
 
-  function findMailToken(to: string, pathFragment: string): string {
-    const token = extractToken(findMailTo(to, pathFragment));
+  async function findMailToken(
+    to: string,
+    pathFragment: string,
+  ): Promise<string> {
+    const token = extractToken(await findMailTo(to, pathFragment));
     rawEmailTokens.push(token);
     return token;
   }
@@ -277,7 +276,7 @@ describe('Profile and account security (e2e, real Postgres)', () => {
   describe('registration, free subscription, and email verification', () => {
     it('creates a free subscription and queues a verification email without storing raw tokens', async () => {
       const user = await registerUser('register');
-      const verifyMail = findMailTo(user.email, 'verify-email');
+      const verifyMail = await findMailTo(user.email, 'verify-email');
       const token = extractToken(verifyMail);
       rawEmailTokens.push(token);
 
@@ -349,7 +348,7 @@ describe('Profile and account security (e2e, real Postgres)', () => {
 
     it('consumes a verification token once and marks emailVerifiedAt', async () => {
       const user = await registerUser('verify');
-      const token = findMailToken(user.email, 'verify-email');
+      const token = await findMailToken(user.email, 'verify-email');
 
       const first = await request(app.getHttpServer())
         .post('/api/auth/email/verify')
@@ -393,7 +392,7 @@ describe('Profile and account security (e2e, real Postgres)', () => {
 
     it('resend invalidates the previous verification token', async () => {
       const user = await registerUser('resend');
-      const firstToken = findMailToken(user.email, 'verify-email');
+      const firstToken = await findMailToken(user.email, 'verify-email');
 
       const beforeResend = sent.filter(
         (message) =>
@@ -409,7 +408,7 @@ describe('Profile and account security (e2e, real Postgres)', () => {
       expect(resend.status).toBe(202);
       expect(resend.body).toEqual({ status: 'accepted' });
 
-      const secondToken = findMailToken(user.email, 'verify-email');
+      const secondToken = await findMailToken(user.email, 'verify-email');
       expect(secondToken).not.toBe(firstToken);
 
       const afterResend = sent.filter(
@@ -611,11 +610,48 @@ describe('Profile and account security (e2e, real Postgres)', () => {
       ).resolves.toBe(0);
     });
 
-    it('sends a reset link, consumes it once, revokes sessions, and changes the password', async () => {
+    it('sends a reset link, consumes it once, revokes sessions and API keys, and changes the password', async () => {
       const user = await registerUser('reset');
       const beforePassword = await prisma.user.findUniqueOrThrow({
         where: { id: user.id },
         select: { passwordHash: true },
+      });
+
+      const apiKeyResponse = await request(app.getHttpServer())
+        .post('/api/api-keys')
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .send({ name: 'reset-test' });
+
+      responseBodies.push(apiKeyResponse.body);
+      expect(apiKeyResponse.status).toBe(201);
+      const oldApiKey = apiKeyResponse.body.apiKey.key as string;
+
+      // A pending email-change link and a second live reset row (the race a
+      // concurrent forgot request can produce) must not survive the reset.
+      const pendingEmail = uniqueEmail('reset-pending-email');
+      const emailChangeRequest = await request(app.getHttpServer())
+        .post('/api/auth/email/change')
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .send({ currentPassword: PASSWORD, newEmail: pendingEmail });
+
+      responseBodies.push(emailChangeRequest.body);
+      expect(emailChangeRequest.status).toBe(202);
+      const pendingEmailToken = await findMailToken(
+        pendingEmail,
+        'confirm-email-change',
+      );
+
+      const extraResetToken = `extra-reset-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 10)}`;
+      rawEmailTokens.push(extraResetToken);
+      await prisma.authToken.create({
+        data: {
+          userId: user.id,
+          purpose: AuthTokenPurpose.PASSWORD_RESET,
+          tokenHash: hashAuthToken(extraResetToken),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        },
       });
 
       const before = sent.length;
@@ -628,9 +664,11 @@ describe('Profile and account security (e2e, real Postgres)', () => {
 
       expect(forgot.status).toBe(202);
       expect(forgot.body).toEqual({ status: 'accepted' });
-      expect(sent.length).toBe(before + 1);
 
-      const token = findMailToken(user.email, 'reset-password');
+      // Delivery is detached from the response (issue #70): wait for the
+      // reset mail before counting it.
+      const token = await findMailToken(user.email, 'reset-password');
+      expect(sent.length).toBe(before + 1);
 
       const stored = await prisma.authToken.findUnique({
         where: { tokenHash: hashAuthToken(token) },
@@ -666,6 +704,51 @@ describe('Profile and account security (e2e, real Postgres)', () => {
         where: { userId: user.id, revokedAt: null },
       });
       expect(activeSessions).toBe(0);
+
+      const apiKeyRow = await prisma.apiKey.findFirst({
+        where: { userId: user.id },
+        select: { revokedAt: true },
+      });
+      expect(apiKeyRow?.revokedAt).toBeInstanceOf(Date);
+
+      const oldApiKeyAuth = await request(app.getHttpServer())
+        .get('/api/me')
+        .set('X-API-Key', oldApiKey);
+
+      responseBodies.push(oldApiKeyAuth.body);
+
+      expect(oldApiKeyAuth.status).toBe(401);
+      expectErrorEnvelope(
+        oldApiKeyAuth.body,
+        'UNAUTHORIZED',
+        'authentication required',
+      );
+
+      const extraReset = await request(app.getHttpServer())
+        .post('/api/auth/password/reset')
+        .send({ token: extraResetToken, newPassword: 'AnotherPassword789!' });
+
+      responseBodies.push(extraReset.body);
+
+      expect(extraReset.status).toBe(400);
+      expectErrorEnvelope(
+        extraReset.body,
+        'INVALID_TOKEN',
+        'token is invalid or expired',
+      );
+
+      const pendingEmailConfirm = await request(app.getHttpServer())
+        .post('/api/auth/email/change/confirm')
+        .send({ token: pendingEmailToken });
+
+      responseBodies.push(pendingEmailConfirm.body);
+
+      expect(pendingEmailConfirm.status).toBe(400);
+      expectErrorEnvelope(
+        pendingEmailConfirm.body,
+        'INVALID_TOKEN',
+        'token is invalid or expired',
+      );
 
       const reuse = await request(app.getHttpServer())
         .post('/api/auth/password/reset')
@@ -703,6 +786,21 @@ describe('Profile and account security (e2e, real Postgres)', () => {
 
       const newLogin = await loginUser(user.email, NEW_PASSWORD);
       expect(newLogin.id).toBe(user.id);
+
+      const newKeyResponse = await request(app.getHttpServer())
+        .post('/api/api-keys')
+        .set('Authorization', `Bearer ${newLogin.accessToken}`)
+        .send({ name: 'after-reset' });
+
+      responseBodies.push(newKeyResponse.body);
+
+      expect(newKeyResponse.status).toBe(201);
+
+      const newKeyAuth = await request(app.getHttpServer())
+        .get('/api/me')
+        .set('X-API-Key', newKeyResponse.body.apiKey.key as string);
+
+      expect(newKeyAuth.status).toBe(200);
 
       expect(
         sent.some(
@@ -743,6 +841,28 @@ describe('Profile and account security (e2e, real Postgres)', () => {
       expect(second.id).toBe(user.id);
       expect(second.refreshToken).not.toBe(user.refreshToken);
 
+      const apiKeyResponse = await request(app.getHttpServer())
+        .post('/api/api-keys')
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .send({ name: 'password-change' });
+
+      responseBodies.push(apiKeyResponse.body);
+      expect(apiKeyResponse.status).toBe(201);
+      const apiKey = apiKeyResponse.body.apiKey.key as string;
+
+      const pendingResetToken = `pending-reset-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 10)}`;
+      rawEmailTokens.push(pendingResetToken);
+      await prisma.authToken.create({
+        data: {
+          userId: user.id,
+          purpose: AuthTokenPurpose.PASSWORD_RESET,
+          tokenHash: hashAuthToken(pendingResetToken),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        },
+      });
+
       const response = await request(app.getHttpServer())
         .post('/api/auth/password/change')
         .set('Authorization', `Bearer ${user.accessToken}`)
@@ -773,6 +893,38 @@ describe('Profile and account security (e2e, real Postgres)', () => {
       const currentRefresh = await refreshWithToken(user.refreshToken);
       expect(currentRefresh.status).toBe(200);
       expect(currentRefresh.body.accessToken).toEqual(expect.any(String));
+
+      const pendingReset = await prisma.authToken.findUnique({
+        where: { tokenHash: hashAuthToken(pendingResetToken) },
+        select: { usedAt: true },
+      });
+      expect(pendingReset?.usedAt).toBeInstanceOf(Date);
+
+      const resetWithPending = await request(app.getHttpServer())
+        .post('/api/auth/password/reset')
+        .send({ token: pendingResetToken, newPassword: 'AnotherPassword789!' });
+
+      responseBodies.push(resetWithPending.body);
+
+      expect(resetWithPending.status).toBe(400);
+      expectErrorEnvelope(
+        resetWithPending.body,
+        'INVALID_TOKEN',
+        'token is invalid or expired',
+      );
+
+      // API keys are not sessions: the product copy only promises that other
+      // sessions close, so the key stays usable after a password change.
+      const apiKeyStored = await prisma.apiKey.findFirst({
+        where: { userId: user.id },
+        select: { revokedAt: true },
+      });
+      expect(apiKeyStored?.revokedAt).toBeNull();
+
+      const apiKeyAuth = await request(app.getHttpServer())
+        .get('/api/me')
+        .set('X-API-Key', apiKey);
+      expect(apiKeyAuth.status).toBe(200);
 
       const oldLogin = await request(app.getHttpServer())
         .post('/api/auth/login')
@@ -882,7 +1034,7 @@ describe('Profile and account security (e2e, real Postgres)', () => {
       expect(requestChange.status).toBe(202);
       expect(requestChange.body).toEqual({ status: 'accepted' });
 
-      const token = findMailToken(newEmail, 'confirm-email-change');
+      const token = await findMailToken(newEmail, 'confirm-email-change');
 
       const unchanged = await prisma.user.findUniqueOrThrow({
         where: { id: user.id },
@@ -901,6 +1053,23 @@ describe('Profile and account security (e2e, real Postgres)', () => {
         usedAt: null,
       });
       expect(stored?.tokenHash).not.toBe(token);
+
+      // A sibling pending link (e.g. a second requested target) must die when
+      // one email change is confirmed.
+      const siblingEmail = uniqueEmail('email-change-sibling');
+      const siblingToken = `sibling-email-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 10)}`;
+      rawEmailTokens.push(siblingToken);
+      await prisma.authToken.create({
+        data: {
+          userId: user.id,
+          purpose: AuthTokenPurpose.EMAIL_CHANGE,
+          newEmail: siblingEmail,
+          tokenHash: hashAuthToken(siblingToken),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        },
+      });
 
       const clearBeforeConfirm = await prisma.refreshToken.count({
         where: { userId: user.id, revokedAt: null },
@@ -962,6 +1131,25 @@ describe('Profile and account security (e2e, real Postgres)', () => {
       expect(reuse.status).toBe(400);
       expectErrorEnvelope(
         reuse.body,
+        'INVALID_TOKEN',
+        'token is invalid or expired',
+      );
+
+      const siblingStored = await prisma.authToken.findUnique({
+        where: { tokenHash: hashAuthToken(siblingToken) },
+        select: { usedAt: true },
+      });
+      expect(siblingStored?.usedAt).toBeInstanceOf(Date);
+
+      const siblingConfirm = await request(app.getHttpServer())
+        .post('/api/auth/email/change/confirm')
+        .send({ token: siblingToken });
+
+      responseBodies.push(siblingConfirm.body);
+
+      expect(siblingConfirm.status).toBe(400);
+      expectErrorEnvelope(
+        siblingConfirm.body,
         'INVALID_TOKEN',
         'token is invalid or expired',
       );
@@ -1031,6 +1219,40 @@ describe('Profile and account security (e2e, real Postgres)', () => {
       const user = await registerUser('logout-all');
       const second = await loginUser(user.email, PASSWORD);
 
+      const apiKeyResponse = await request(app.getHttpServer())
+        .post('/api/api-keys')
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .send({ name: 'logout-all' });
+
+      responseBodies.push(apiKeyResponse.body);
+      expect(apiKeyResponse.status).toBe(201);
+      const apiKey = apiKeyResponse.body.apiKey.key as string;
+
+      const pendingResetToken = `logout-reset-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 10)}`;
+      const pendingEmailToken = `logout-email-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 10)}`;
+      rawEmailTokens.push(pendingResetToken, pendingEmailToken);
+      await prisma.authToken.createMany({
+        data: [
+          {
+            userId: user.id,
+            purpose: AuthTokenPurpose.PASSWORD_RESET,
+            tokenHash: hashAuthToken(pendingResetToken),
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          },
+          {
+            userId: user.id,
+            purpose: AuthTokenPurpose.EMAIL_CHANGE,
+            newEmail: uniqueEmail('logout-pending-email'),
+            tokenHash: hashAuthToken(pendingEmailToken),
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          },
+        ],
+      });
+
       const response = await request(app.getHttpServer())
         .post('/api/auth/logout-all')
         .set('Authorization', `Bearer ${user.accessToken}`)
@@ -1057,6 +1279,27 @@ describe('Profile and account security (e2e, real Postgres)', () => {
         where: { userId: user.id, revokedAt: null },
       });
       expect(activeSessions).toBe(0);
+
+      const pendingTokens = await prisma.authToken.findMany({
+        where: {
+          tokenHash: {
+            in: [
+              hashAuthToken(pendingResetToken),
+              hashAuthToken(pendingEmailToken),
+            ],
+          },
+        },
+        select: { usedAt: true },
+      });
+      expect(pendingTokens).toHaveLength(2);
+      expect(pendingTokens.every((row) => row.usedAt !== null)).toBe(true);
+
+      // "Log out everywhere" is scoped to sessions; API keys are managed in
+      // their own section and stay valid.
+      const apiKeyAuth = await request(app.getHttpServer())
+        .get('/api/me')
+        .set('X-API-Key', apiKey);
+      expect(apiKeyAuth.status).toBe(200);
     });
   });
 
@@ -1316,7 +1559,7 @@ describe('Profile and account security (e2e, real Postgres)', () => {
 
     it('disables the account, revokes sessions, and blocks login with 403 ACCOUNT_DISABLED', async () => {
       const user = await registerUser('deletion');
-      const verificationToken = findMailToken(user.email, 'verify-email');
+      const verificationToken = await findMailToken(user.email, 'verify-email');
 
       const response = await request(app.getHttpServer())
         .post('/api/me/deletion-request')

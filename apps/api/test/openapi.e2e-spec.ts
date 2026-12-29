@@ -30,9 +30,15 @@ interface OpenApiSchema {
   example?: Record<string, any>;
 }
 
+interface OpenApiExample {
+  summary?: string;
+  value?: Record<string, any>;
+}
+
 interface OpenApiContent {
   schema?: OpenApiSchema;
   example?: Record<string, any>;
+  examples?: Record<string, OpenApiExample>;
 }
 
 interface OpenApiResponse {
@@ -82,8 +88,11 @@ function responseExample(
   status: string,
 ): Record<string, any> | undefined {
   const content = operation.responses[status]?.content?.['application/json'];
+  const namedExample = content?.examples
+    ? Object.values(content.examples)[0]?.value
+    : undefined;
 
-  return content?.example ?? content?.schema?.example;
+  return namedExample ?? content?.example ?? content?.schema?.example;
 }
 
 function hasSecurity(operation: OpenApiOperation, scheme: string): boolean {
@@ -256,12 +265,10 @@ describe('OpenAPI document (e2e)', () => {
     );
   });
 
-  it('allows bearer or api-key on user-scoped endpoints', () => {
+  it('allows bearer or api-key on user-scoped read endpoints', () => {
     for (const path of [
       '/api/me/usage',
-      '/api/subscriptions',
       '/api/payments',
-      '/api/payments/checkout',
       '/api/payments/{paymentId}',
     ]) {
       for (const operation of Object.values(document.paths[path])) {
@@ -274,6 +281,23 @@ describe('OpenAPI document (e2e)', () => {
     expect(hasSecurity(document.paths['/api/me'].get, 'api-key')).toBe(true);
     expect(hasSecurity(document.paths['/api/me'].patch, 'bearer')).toBe(true);
     expect(hasSecurity(document.paths['/api/me'].patch, 'api-key')).toBe(false);
+
+    expect(
+      hasSecurity(document.paths['/api/subscriptions'].get, 'bearer'),
+    ).toBe(true);
+    expect(
+      hasSecurity(document.paths['/api/subscriptions'].get, 'api-key'),
+    ).toBe(true);
+  });
+
+  it('restricts subscription activation and checkout to bearer JWT', () => {
+    const activate = document.paths['/api/subscriptions'].post;
+    expect(hasSecurity(activate, 'bearer')).toBe(true);
+    expect(hasSecurity(activate, 'api-key')).toBe(false);
+
+    const checkout = document.paths['/api/payments/checkout'].post;
+    expect(hasSecurity(checkout, 'bearer')).toBe(true);
+    expect(hasSecurity(checkout, 'api-key')).toBe(false);
   });
 
   it('documents the admin surface as bearer-JWT only', () => {
@@ -376,6 +400,23 @@ describe('OpenAPI document (e2e)', () => {
       },
       accessToken: '<access-token>',
     });
+
+    // Issue #38: the no-session branch is documented next to the session one.
+    const registerExamples =
+      document.paths['/api/auth/register'].post.responses['201']?.content?.[
+        'application/json'
+      ]?.examples;
+    expect(Object.keys(registerExamples ?? {})).toEqual([
+      'session',
+      'verificationRequired',
+    ]);
+    expect(registerExamples?.verificationRequired?.value).toMatchObject({
+      user: { email: 'user@example.com' },
+      requiresEmailVerification: true,
+    });
+    expect(registerExamples?.verificationRequired?.value).not.toHaveProperty(
+      'accessToken',
+    );
 
     const forecastExample = responseExample(
       document.paths['/api/forecast'].post,

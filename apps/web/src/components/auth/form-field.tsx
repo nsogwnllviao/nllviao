@@ -31,7 +31,7 @@ export function FormField({
       .join(" ") || undefined;
 
   const stateClasses = error
-    ? "border-red-400 focus-visible:border-red-500 focus-visible:ring-red-500/15"
+    ? "border-danger-400 focus-visible:border-danger-500 focus-visible:ring-danger-500/15"
     : "";
 
   const isPassword = inputProps.type === "password";
@@ -43,7 +43,7 @@ export function FormField({
     : inputProps.type;
 
   return (
-    <div className="space-y-2">
+    <div className="@container space-y-2">
       <label htmlFor={id} className="field-label">
         {label}
       </label>
@@ -86,11 +86,18 @@ export function FormField({
           {hint}
         </p>
       ) : null}
-      {error ? (
-        <p id={errorId} className="text-sm font-medium text-red-700">
-          {error}
-        </p>
-      ) : null}
+      {/*
+        The error slot is always mounted with a reserved line height: showing
+        or clearing an error must never reflow the form (issue #155). The
+        persistent live region also announces the message when it is set.
+      */}
+      <p
+        id={errorId}
+        role="alert"
+        className="min-h-[2.5rem] text-sm font-medium text-danger-700 @min-[32rem]:min-h-[1.25rem]"
+      >
+        {error ?? ""}
+      </p>
     </div>
   );
 }

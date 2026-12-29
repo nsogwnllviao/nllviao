@@ -2,19 +2,21 @@
 # Update Signalo from the current branch and redeploy the Docker stack.
 #
 # What it does, in order:
-#   1. selects a working outbound HTTP proxy (3128, then 8888) and verifies that
-#      GitHub, npm, PyPI and Debian are reachable through it
-#   2. fetches the latest commit of the *current* branch through that proxy and
-#      fast-forwards the worktree
-#   3. builds the api, web and worker images with the proxy injected only as a
+#   1. selects a working outbound HTTP proxy from PROXY_URL /
+#      UPDATE_DEPLOY_PROXIES (or uses direct access when neither is set) and
+#      verifies that GitHub, npm, PyPI and Debian are reachable through it
+#   2. fetches the latest commit of the *current* branch (through the selected
+#      proxy when one is used) and fast-forwards the worktree
+#   3. builds the api, web, worker and migrate(tools) images with the proxy injected only as a
 #      build argument
 #   4. runs the one-shot migration/seed service
 #   5. starts the stack and waits for every healthcheck
 #   6. verifies nginx + API health, then removes every temporary proxy setting
 #
-# The proxy is never written to infra/.env, .git/config or the Docker daemon.
-# It only exists in this process environment and in --build-arg values, so it
-# disappears when the script exits (and is explicitly unset before the summary).
+# No proxy host is hardcoded. The proxy is never written to infra/.env,
+# .git/config or the Docker daemon: it only exists in this process environment
+# and in --build-arg values, so it disappears when the script exits (and is
+# explicitly unset before the summary).
 #
 # NOTE: `docker compose build` and `docker compose up` may ask dockerd to pull
 # base/runtime images. dockerd does not inherit this process's proxy variables.
@@ -28,18 +30,22 @@
 #   GIT_RESET_HARD=1 ./scripts/update-deploy.sh # reset local branch to remote (destructive)
 #
 # Optional overrides:
-#   PROXY_URL=http://host:port   # use one explicit proxy instead of the default list
-#   GIT_FETCH_URL=https://...    # fetch from an explicit URL (useful for private repos)
+#   PROXY_URL=http://host:port
+#       Use one explicit proxy.
+#   UPDATE_DEPLOY_PROXIES="http://a:3128 http://b:8888"
+#       Ordered proxy candidates, space- and/or comma-separated.
+#   GIT_FETCH_URL=https://...
+#       Fetch from an explicit URL (useful for private repos).
+#
+# When neither PROXY_URL nor UPDATE_DEPLOY_PROXIES is set, direct access is
+# tested and the script stops with guidance if GitHub/npm/PyPI/Debian are
+# unreachable. These are process-local settings on purpose: do NOT put them in
+# infra/.env (the HTTP(S)_PROXY keys there are runtime worker configuration).
 #
 # Run it as the owner of the checkout (on the server: root). It must be able to
 # talk to the Docker daemon and must be able to write infra/.env and infra/certs.
 
 set -Eeuo pipefail
-
-readonly DEFAULT_PROXIES=(
-  "http://141.11.45.127:3128"
-  "http://141.11.45.127:8888"
-)
 
 # Internal Compose names must never go through the proxy. This list is used for
 # the fetch/build phases; it is not written to infra/.env.
@@ -63,7 +69,6 @@ readonly REPO_ROOT
 
 readonly ENV_FILE="$REPO_ROOT/infra/.env"
 readonly COMPOSE_FILE="$REPO_ROOT/infra/compose.yml"
-readonly SERVER_OVERLAY="$REPO_ROOT/infra/compose.server.yml"
 readonly ENV_HELPER="$REPO_ROOT/scripts/gen-env.sh"
 readonly CERT_HELPER="$REPO_ROOT/scripts/dev-certs.sh"
 
@@ -137,23 +142,46 @@ require_command() {
   command -v "$1" >/dev/null 2>&1 || die "required command not found: $1"
 }
 
-proxy_check() {
-  local proxy="$1"
-  local url="$2"
-
+# curl with every inherited proxy variable stripped. Extra curl arguments are
+# passed through (--proxy for proxy mode, nothing for direct mode).
+clean_curl() {
   env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
       -u ALL_PROXY -u all_proxy -u NO_PROXY -u no_proxy \
-      curl -fsSL --connect-timeout 8 --max-time 25 \
-        --proxy "$proxy" -o /dev/null "$url" >/dev/null 2>&1
+      curl -fsSL --connect-timeout 8 --max-time 25 -o /dev/null "$@" >/dev/null 2>&1
+}
+
+proxy_check() {
+  clean_curl --proxy "$1" "$2"
+}
+
+direct_check() {
+  clean_curl "$1"
 }
 
 select_proxy() {
-  local -a candidates=("${DEFAULT_PROXIES[@]}")
+  local -a candidates=()
   local candidate url attempt
 
   if [ -n "${PROXY_URL:-}" ]; then
     candidates=("$PROXY_URL")
     info "PROXY_URL override in use"
+  elif [ -n "${UPDATE_DEPLOY_PROXIES:-}" ]; then
+    # Space- and/or comma-separated candidates, in priority order.
+    read -r -a candidates <<< "${UPDATE_DEPLOY_PROXIES//,/ }"
+    [ "${#candidates[@]}" -gt 0 ] \
+      || die "UPDATE_DEPLOY_PROXIES is set but contains no proxy URL"
+    info "${#candidates[@]} proxy candidate(s) from UPDATE_DEPLOY_PROXIES"
+  fi
+
+  if [ "${#candidates[@]}" -eq 0 ]; then
+    log "No proxy configured; testing direct access"
+    for url in "${PROXY_CHECKS[@]}"; do
+      direct_check "$url" \
+        || die "cannot reach $url directly; set PROXY_URL or UPDATE_DEPLOY_PROXIES (see docs/guides/SAAS_OPERATIONS_FA.md)"
+    done
+    PROXY=""
+    info "direct access is usable for git, npm, PyPI and Debian"
+    return 0
   fi
 
   for candidate in "${candidates[@]}"; do
@@ -185,7 +213,10 @@ select_proxy() {
 }
 
 activate_proxy() {
-  [ -n "$PROXY" ] || die "internal error: no proxy selected"
+  if [ -z "$PROXY" ]; then
+    info "no proxy active for this run (direct access)"
+    return 0
+  fi
 
   export http_proxy="$PROXY"
   export https_proxy="$PROXY"
@@ -216,8 +247,9 @@ detect_branch() {
   REMOTE_REF="refs/remotes/$REMOTE/$BRANCH"
 }
 
-# Convert SSH remotes to HTTPS so the HTTP proxy can actually be used. The
-# origin remote stays SSH for normal developer use; only this fetch is rewritten.
+# Convert SSH remotes to HTTPS so an HTTP proxy can actually be used. The
+# origin remote stays SSH for normal developer use; only this fetch is
+# rewritten, and only when a proxy is in use (direct mode keeps SSH auth).
 to_https_url() {
   local url="$1"
 
@@ -255,18 +287,23 @@ check_worktree() {
 
 fetch_latest() {
   local origin_url fetch_url current remote_commit
+  local -a git_proxy_args=()
+
+  if [ -n "$PROXY" ]; then
+    git_proxy_args=(-c "http.proxy=$PROXY" -c "https.proxy=$PROXY")
+  fi
 
   origin_url="$(git -C "$REPO_ROOT" remote get-url "$REMOTE")"
   if [ -n "${GIT_FETCH_URL:-}" ]; then
     fetch_url="$GIT_FETCH_URL"
-  else
+  elif [ -n "$PROXY" ]; then
     fetch_url="$(to_https_url "$origin_url")"
+  else
+    fetch_url="$origin_url"
   fi
 
-  log "Fetching $REMOTE/$BRANCH through proxy"
-  GIT_TERMINAL_PROMPT=0 git -C "$REPO_ROOT" \
-    -c "http.proxy=$PROXY" \
-    -c "https.proxy=$PROXY" \
+  log "Fetching $REMOTE/$BRANCH${PROXY:+ through proxy}"
+  GIT_TERMINAL_PROMPT=0 git -C "$REPO_ROOT" "${git_proxy_args[@]}" \
     fetch --prune --no-tags "$fetch_url" \
     "+$LOCAL_REF:$REMOTE_REF"
 
@@ -296,11 +333,13 @@ apply_update() {
   fi
 
   if [ -f "$REPO_ROOT/.gitmodules" ]; then
-    log "Updating git submodules through proxy"
-    git -C "$REPO_ROOT" -c "http.proxy=$PROXY" -c "https.proxy=$PROXY" \
-      submodule sync --recursive
-    git -C "$REPO_ROOT" -c "http.proxy=$PROXY" -c "https.proxy=$PROXY" \
-      submodule update --init --recursive
+    local -a git_proxy_args=()
+    if [ -n "$PROXY" ]; then
+      git_proxy_args=(-c "http.proxy=$PROXY" -c "https.proxy=$PROXY")
+    fi
+    log "Updating git submodules${PROXY:+ through proxy}"
+    git -C "$REPO_ROOT" "${git_proxy_args[@]}" submodule sync --recursive
+    git -C "$REPO_ROOT" "${git_proxy_args[@]}" submodule update --init --recursive
   fi
 }
 
@@ -320,6 +359,21 @@ ensure_env_file() {
 
   if [ -f "$ENV_FILE" ]; then
     info "using $ENV_FILE"
+    # Issue #21: upgrade a pre-#21 env in place (append a generated
+    # RUNTIME_DB_PASSWORD when absent; rewrite only DATABASE_URL /
+    # DIRECT_URL, preserving the owner password and all other secrets).
+    # Check-only mode must not modify files, so it only warns here; the
+    # normal run performs the upgrade before compose validation and the
+    # migrate service bootstraps the runtime role as owner.
+    if [ -f "$REPO_ROOT/scripts/ensure-runtime-db-env.sh" ]; then
+      if [ "${CHECK_ONLY:-0}" = "1" ]; then
+        if ! grep -q '^RUNTIME_DB_PASSWORD=' "$ENV_FILE"; then
+          warn "infra/.env predates the runtime DB role (#21); a normal run will append RUNTIME_DB_PASSWORD and rewrite DATABASE_URL/DIRECT_URL"
+        fi
+      else
+        bash "$REPO_ROOT/scripts/ensure-runtime-db-env.sh" "$ENV_FILE"
+      fi
+    fi
     return 0
   fi
 
@@ -357,7 +411,9 @@ ensure_certs() {
 check_image_proxy_leak() {
   local image envs
 
-  for image in signalo-api:local signalo-web:local signalo-worker:local; do
+  [ -n "$PROXY" ] || return 0
+
+  for image in signalo-api:local signalo-api-tools:local signalo-web:local signalo-worker:local; do
     docker image inspect "$image" >/dev/null 2>&1 || continue
     envs="$(docker image inspect "$image" --format '{{range .Config.Env}}{{println .}}{{end}}')"
     if [[ "$envs" == *"$PROXY"* ]]; then
@@ -375,7 +431,6 @@ main() {
   log "Selecting an outbound proxy"
   select_proxy
   activate_proxy
-  info "proxy active for this run: $PROXY"
 
   docker_preflight
 
@@ -390,12 +445,7 @@ main() {
     ensure_env_file
     ensure_certs
     log "Validating Compose configuration"
-    COMPOSE_FILES=(-f "$COMPOSE_FILE")
-    if [ -f "$SERVER_OVERLAY" ]; then
-      COMPOSE_FILES+=(-f "$SERVER_OVERLAY")
-      info "server overlay detected: $SERVER_OVERLAY"
-    fi
-    docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" config --quiet
+    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config --quiet
     log "Check-only mode complete; only remote-tracking refs were refreshed (no worktree, image or container changes)"
     return 0
   fi
@@ -405,54 +455,85 @@ main() {
   ensure_env_file
   ensure_certs
 
-  COMPOSE_FILES=(-f "$COMPOSE_FILE")
-  if [ -f "$SERVER_OVERLAY" ]; then
-    COMPOSE_FILES+=(-f "$SERVER_OVERLAY")
-    info "server overlay detected: $SERVER_OVERLAY"
-    # This host blocks egress from the default Docker bridge. The production
-    # deploy script uses the legacy builder with host networking for that reason.
-    export DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-0}"
-    export COMPOSE_BUILD_NETWORK="${COMPOSE_BUILD_NETWORK:-host}"
-  else
-    export DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-1}"
-  fi
-  info "DOCKER_BUILDKIT=$DOCKER_BUILDKIT, COMPOSE_BUILD_NETWORK=${COMPOSE_BUILD_NETWORK:-default}"
+  export DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-1}"
+  info "DOCKER_BUILDKIT=$DOCKER_BUILDKIT"
 
-  COMPOSE=(docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}")
+  COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 
   log "Validating Compose configuration"
   "${COMPOSE[@]}" config --quiet
 
-  log "Building api, web and worker images through proxy"
-  if ! "${COMPOSE[@]}" build \
-    --build-arg "http_proxy=$PROXY" \
-    --build-arg "https_proxy=$PROXY" \
-    --build-arg "HTTP_PROXY=$PROXY" \
-    --build-arg "HTTPS_PROXY=$PROXY" \
-    --build-arg "all_proxy=$PROXY" \
-    --build-arg "ALL_PROXY=$PROXY" \
-    --build-arg "ftp_proxy=$PROXY" \
-    --build-arg "FTP_PROXY=$PROXY" \
-    --build-arg "no_proxy=$NO_PROXY_VALUE" \
-    --build-arg "NO_PROXY=$NO_PROXY_VALUE" \
-    api web worker; then
+  local -a build_proxy_args=()
+  if [ -n "$PROXY" ]; then
+    build_proxy_args=(
+      --build-arg "http_proxy=$PROXY"
+      --build-arg "https_proxy=$PROXY"
+      --build-arg "HTTP_PROXY=$PROXY"
+      --build-arg "HTTPS_PROXY=$PROXY"
+      --build-arg "all_proxy=$PROXY"
+      --build-arg "ALL_PROXY=$PROXY"
+      --build-arg "ftp_proxy=$PROXY"
+      --build-arg "FTP_PROXY=$PROXY"
+      --build-arg "no_proxy=$NO_PROXY_VALUE"
+      --build-arg "NO_PROXY=$NO_PROXY_VALUE"
+    )
+  fi
+
+  log "Building api, web, worker and migrate(tools) images${PROXY:+ through proxy}"
+  if ! "${COMPOSE[@]}" build "${build_proxy_args[@]}" api web worker migrate; then
     die "Docker build failed. If base-image pulls failed, dockerd needs its own proxy; client proxy variables cannot proxy daemon pulls."
   fi
 
   check_image_proxy_leak
 
+  # Runtime containers must take their environment only from infra/.env
+  # interpolation (#13 allowlists), never from this script's exported
+  # temporary build proxy: Compose gives the shell precedence over
+  # --env-file, so strip the proxy names for every runtime invocation.
+  # The build above keeps them (build args only; check_image_proxy_leak
+  # still guards the images).
+  # Recreate the data services with the current compose config BEFORE
+  # migrating (#28 follow-up, same guard as deploy-staging.sh): a
+  # postgres/redis container created by an older config may be
+  # restart-looping (e.g. the bad #96 caps on an existing 0700 data dir),
+  # and `migrate` depends on a healthy postgres, so migrating first would
+  # deadlock against the stale container and the fixed caps would never be
+  # applied. `up` recreates stale-config containers in place (same images/
+  # volumes; no-op when unchanged/healthy; creates them on first deploy).
+  # This script takes no pre-migrate backup, so there is no backup step to
+  # reorder here.
+  log "Ensuring postgres/redis run the current compose config"
+  if ! env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
+    -u ALL_PROXY -u all_proxy -u FTP_PROXY -u ftp_proxy \
+    -u NO_PROXY -u no_proxy \
+    "${COMPOSE[@]}" up -d --wait --wait-timeout 300 postgres redis; then
+    die "postgres/redis did not become healthy with the current compose config; refusing to migrate against a stale/broken data-plane container"
+  fi
+
   log "Applying database migrations and seed"
-  "${COMPOSE[@]}" --profile tools run --rm migrate
+  env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
+    -u ALL_PROXY -u all_proxy -u FTP_PROXY -u ftp_proxy \
+    -u NO_PROXY -u no_proxy \
+    "${COMPOSE[@]}" --profile tools run --rm migrate
 
   log "Starting the stack and waiting for healthchecks"
-  if ! "${COMPOSE[@]}" up -d --wait --wait-timeout 300; then
+  if ! env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
+    -u ALL_PROXY -u all_proxy -u FTP_PROXY -u ftp_proxy \
+    -u NO_PROXY -u no_proxy \
+    "${COMPOSE[@]}" up -d --wait --wait-timeout 300; then
     die "Stack did not become healthy; inspect with: docker compose --env-file $ENV_FILE -f $COMPOSE_FILE ps / logs"
   fi
 
   log "Verifying nginx and API health"
-  "${COMPOSE[@]}" exec -T nginx \
+  env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
+    -u ALL_PROXY -u all_proxy -u FTP_PROXY -u ftp_proxy \
+    -u NO_PROXY -u no_proxy \
+    "${COMPOSE[@]}" exec -T nginx \
     curl -fsSk --noproxy '*' https://127.0.0.1/healthz >/dev/null
-  "${COMPOSE[@]}" exec -T api \
+  env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
+    -u ALL_PROXY -u all_proxy -u FTP_PROXY -u ftp_proxy \
+    -u NO_PROXY -u no_proxy \
+    "${COMPOSE[@]}" exec -T api \
     node -e "fetch('http://127.0.0.1:3001/api/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
   info "nginx and API are healthy"
 
@@ -465,7 +546,11 @@ main() {
   log "Deployment summary"
   info "branch: $BRANCH"
   info "commit: $(git -C "$REPO_ROOT" log -1 --oneline)"
-  info "temporary update proxy removed; infra/.env and .git/config were not modified"
+  if [ -n "$PROXY" ]; then
+    info "temporary update proxy removed; infra/.env and .git/config were not modified"
+  else
+    info "no proxy was used; infra/.env and .git/config were not modified"
+  fi
 }
 
 main "$@"

@@ -21,6 +21,7 @@ describe('validateEnv', () => {
       JWT_ACCESS_SECRET: VALID_JWT_ACCESS_SECRET,
       JWT_ACCESS_TTL_SECONDS: 900,
       REFRESH_TOKEN_TTL_DAYS: 30,
+      REFRESH_TOKEN_REUSE_GRACE_SECONDS: 10,
       BILLING_MODE: 'disabled',
       ZARINPAL_MERCHANT_ID: '',
       ZARINPAL_SANDBOX: true,
@@ -45,10 +46,25 @@ describe('validateEnv', () => {
       FORECAST_RETRY_MAX_SECONDS: 300,
       FORECAST_RESULTS_TRIM_ENABLED: true,
       FORECAST_RESULTS_TRIM_EVERY: 100,
+      FORECAST_DLQ_MAXLEN: 10000,
+      FORECAST_DLQ_ALERT_AT: 8000,
       FORECAST_RETENTION_ENABLED: true,
       FORECAST_RETENTION_DAYS: 30,
       FORECAST_RETENTION_BATCH_SIZE: 500,
       FORECAST_RETENTION_MAX_BATCHES: 20,
+      AUTH_RETENTION_ENABLED: true,
+      AUTH_RETENTION_BATCH_SIZE: 500,
+      AUTH_RETENTION_MAX_BATCHES: 20,
+      PAYMENTS_RECONCILE_ENABLED: true,
+      PAYMENTS_RECONCILE_INTERVAL_SECONDS: 300,
+      PAYMENTS_RECONCILE_BATCH_SIZE: 50,
+      PAYMENTS_RECONCILE_MAX_BATCHES: 4,
+      PAYMENTS_RECONCILE_MIN_AGE_SECONDS: 60,
+      PAYMENTS_RECONCILE_RETRY_BASE_SECONDS: 30,
+      PAYMENTS_RECONCILE_RETRY_MAX_SECONDS: 3600,
+      PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS: 5,
+      REFRESH_TOKEN_RETENTION_DAYS: 30,
+      HEALTH_READY_CACHE_TTL_MS: 5000,
       THROTTLE_ENABLED: true,
       ENABLE_SWAGGER: false,
       MAIL_MODE: 'disabled',
@@ -106,6 +122,7 @@ describe('validateEnv', () => {
       JWT_ACCESS_SECRET: 'explicit-test-secret-that-is-long-enough',
       JWT_ACCESS_TTL_SECONDS: 3600,
       REFRESH_TOKEN_TTL_DAYS: 45,
+      REFRESH_TOKEN_REUSE_GRACE_SECONDS: 10,
       BILLING_MODE: 'zarinpal',
       ZARINPAL_MERCHANT_ID: '11111111-1111-4111-8111-111111111111',
       ZARINPAL_SANDBOX: false,
@@ -130,10 +147,25 @@ describe('validateEnv', () => {
       FORECAST_RETRY_MAX_SECONDS: 300,
       FORECAST_RESULTS_TRIM_ENABLED: true,
       FORECAST_RESULTS_TRIM_EVERY: 100,
+      FORECAST_DLQ_MAXLEN: 10000,
+      FORECAST_DLQ_ALERT_AT: 8000,
       FORECAST_RETENTION_ENABLED: true,
       FORECAST_RETENTION_DAYS: 30,
       FORECAST_RETENTION_BATCH_SIZE: 500,
       FORECAST_RETENTION_MAX_BATCHES: 20,
+      AUTH_RETENTION_ENABLED: true,
+      AUTH_RETENTION_BATCH_SIZE: 500,
+      AUTH_RETENTION_MAX_BATCHES: 20,
+      PAYMENTS_RECONCILE_ENABLED: true,
+      PAYMENTS_RECONCILE_INTERVAL_SECONDS: 300,
+      PAYMENTS_RECONCILE_BATCH_SIZE: 50,
+      PAYMENTS_RECONCILE_MAX_BATCHES: 4,
+      PAYMENTS_RECONCILE_MIN_AGE_SECONDS: 60,
+      PAYMENTS_RECONCILE_RETRY_BASE_SECONDS: 30,
+      PAYMENTS_RECONCILE_RETRY_MAX_SECONDS: 3600,
+      PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS: 5,
+      REFRESH_TOKEN_RETENTION_DAYS: 30,
+      HEALTH_READY_CACHE_TTL_MS: 5000,
       THROTTLE_ENABLED: true,
       ENABLE_SWAGGER: true,
       MAIL_MODE: 'disabled',
@@ -318,6 +350,38 @@ describe('validateEnv', () => {
     },
   );
 
+  it.each(['-1', '301', 'abc', '2.5'])(
+    'fails for invalid REFRESH_TOKEN_REUSE_GRACE_SECONDS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({
+          ...VALID_ENV,
+          REFRESH_TOKEN_REUSE_GRACE_SECONDS: value,
+        }),
+      ).toThrow(
+        'REFRESH_TOKEN_REUSE_GRACE_SECONDS must be an integer between 0 and 300',
+      );
+    },
+  );
+
+  it('defaults REFRESH_TOKEN_REUSE_GRACE_SECONDS to 10 and accepts the bounds', () => {
+    expect(
+      validateEnv({ ...VALID_ENV }).REFRESH_TOKEN_REUSE_GRACE_SECONDS,
+    ).toBe(10);
+    expect(
+      validateEnv({
+        ...VALID_ENV,
+        REFRESH_TOKEN_REUSE_GRACE_SECONDS: '0',
+      }).REFRESH_TOKEN_REUSE_GRACE_SECONDS,
+    ).toBe(0);
+    expect(
+      validateEnv({
+        ...VALID_ENV,
+        REFRESH_TOKEN_REUSE_GRACE_SECONDS: '300',
+      }).REFRESH_TOKEN_REUSE_GRACE_SECONDS,
+    ).toBe(300);
+  });
+
   it('rejects an empty FORECAST_JOBS_STREAM', () => {
     expect(() =>
       validateEnv({ ...VALID_ENV, FORECAST_JOBS_STREAM: '   ' }),
@@ -361,8 +425,11 @@ describe('validateEnv', () => {
       900,
     );
     expect(
-      validateEnv({ ...VALID_ENV, FORECAST_JOB_TIMEOUT_SECONDS: '60' })
-        .FORECAST_JOB_TIMEOUT_SECONDS,
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_JOB_TIMEOUT_SECONDS: '60',
+        FORECAST_RETRY_ENABLED: 'false',
+      }).FORECAST_JOB_TIMEOUT_SECONDS,
     ).toBe(60);
     expect(
       validateEnv({ ...VALID_ENV, FORECAST_JOB_TIMEOUT_SECONDS: '86400' })
@@ -553,6 +620,56 @@ describe('validateEnv', () => {
     );
   });
 
+  it('rejects a job timeout that is not longer than the max retry backoff', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_JOB_TIMEOUT_SECONDS: '60',
+        FORECAST_RETRY_MAX_SECONDS: '300',
+      }),
+    ).toThrow(
+      'FORECAST_JOB_TIMEOUT_SECONDS must be greater than FORECAST_RETRY_MAX_SECONDS when FORECAST_RETRY_ENABLED=true',
+    );
+
+    expect(() =>
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_JOB_TIMEOUT_SECONDS: '300',
+        FORECAST_RETRY_MAX_SECONDS: '300',
+      }),
+    ).toThrow(
+      'FORECAST_JOB_TIMEOUT_SECONDS must be greater than FORECAST_RETRY_MAX_SECONDS when FORECAST_RETRY_ENABLED=true',
+    );
+  });
+
+  it('accepts a job timeout above the max retry backoff', () => {
+    expect(
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_JOB_TIMEOUT_SECONDS: '301',
+        FORECAST_RETRY_MAX_SECONDS: '300',
+      }).FORECAST_JOB_TIMEOUT_SECONDS,
+    ).toBe(301);
+  });
+
+  it('skips the timeout vs backoff check when retry is disabled or impossible', () => {
+    expect(
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_JOB_TIMEOUT_SECONDS: '60',
+        FORECAST_RETRY_ENABLED: 'false',
+      }).FORECAST_JOB_TIMEOUT_SECONDS,
+    ).toBe(60);
+
+    expect(
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_JOB_TIMEOUT_SECONDS: '60',
+        FORECAST_MAX_ATTEMPTS: '1',
+      }).FORECAST_JOB_TIMEOUT_SECONDS,
+    ).toBe(60);
+  });
+
   it.each(['yes', '1', 'TRUE', 'enabled'])(
     'fails for invalid FORECAST_RESULTS_TRIM_ENABLED: %s',
     (value) => {
@@ -573,12 +690,73 @@ describe('validateEnv', () => {
     },
   );
 
+  it('defaults the DLQ cap and derives the alert threshold from it', () => {
+    expect(validateEnv({ ...VALID_ENV })).toMatchObject({
+      FORECAST_DLQ_MAXLEN: 10000,
+      FORECAST_DLQ_ALERT_AT: 8000,
+    });
+
+    expect(
+      validateEnv({ ...VALID_ENV, FORECAST_DLQ_MAXLEN: '500' }),
+    ).toMatchObject({
+      FORECAST_DLQ_MAXLEN: 500,
+      FORECAST_DLQ_ALERT_AT: 400,
+    });
+  });
+
+  it('accepts an explicit DLQ alert threshold below the cap', () => {
+    expect(
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_DLQ_MAXLEN: '500',
+        FORECAST_DLQ_ALERT_AT: '450',
+      }),
+    ).toMatchObject({
+      FORECAST_DLQ_MAXLEN: 500,
+      FORECAST_DLQ_ALERT_AT: 450,
+    });
+  });
+
+  it('rejects a DLQ alert threshold above the cap', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_ENV,
+        FORECAST_DLQ_MAXLEN: '100',
+        FORECAST_DLQ_ALERT_AT: '101',
+      }),
+    ).toThrow('FORECAST_DLQ_ALERT_AT must be an integer between 1 and 100');
+  });
+
+  it.each(['0', '10000001', 'abc', '2.5'])(
+    'fails for invalid FORECAST_DLQ_MAXLEN: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_DLQ_MAXLEN: value }),
+      ).toThrow(
+        'FORECAST_DLQ_MAXLEN must be an integer between 1 and 10000000',
+      );
+    },
+  );
+
+  it.each(['0', '10001', 'abc', '2.5'])(
+    'fails for invalid FORECAST_DLQ_ALERT_AT: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, FORECAST_DLQ_ALERT_AT: value }),
+      ).toThrow('FORECAST_DLQ_ALERT_AT must be an integer between 1 and 10000');
+    },
+  );
+
   it('defaults retention settings and accepts explicit values', () => {
     expect(validateEnv({ ...VALID_ENV })).toMatchObject({
       FORECAST_RETENTION_ENABLED: true,
       FORECAST_RETENTION_DAYS: 30,
       FORECAST_RETENTION_BATCH_SIZE: 500,
       FORECAST_RETENTION_MAX_BATCHES: 20,
+      AUTH_RETENTION_ENABLED: true,
+      AUTH_RETENTION_BATCH_SIZE: 500,
+      AUTH_RETENTION_MAX_BATCHES: 20,
+      REFRESH_TOKEN_RETENTION_DAYS: 30,
     });
 
     expect(
@@ -639,11 +817,201 @@ describe('validateEnv', () => {
     },
   );
 
+  it('defaults auth retention settings and accepts explicit values', () => {
+    expect(validateEnv({ ...VALID_ENV })).toMatchObject({
+      AUTH_RETENTION_ENABLED: true,
+      AUTH_RETENTION_BATCH_SIZE: 500,
+      AUTH_RETENTION_MAX_BATCHES: 20,
+      REFRESH_TOKEN_RETENTION_DAYS: 30,
+    });
+
+    expect(
+      validateEnv({
+        ...VALID_ENV,
+        AUTH_RETENTION_ENABLED: 'false',
+        AUTH_RETENTION_BATCH_SIZE: '1',
+        AUTH_RETENTION_MAX_BATCHES: '1000',
+        REFRESH_TOKEN_RETENTION_DAYS: '3650',
+      }),
+    ).toMatchObject({
+      AUTH_RETENTION_ENABLED: false,
+      AUTH_RETENTION_BATCH_SIZE: 1,
+      AUTH_RETENTION_MAX_BATCHES: 1000,
+      REFRESH_TOKEN_RETENTION_DAYS: 3650,
+    });
+  });
+
+  it.each(['yes', '1', 'TRUE', 'enabled'])(
+    'fails for invalid AUTH_RETENTION_ENABLED: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, AUTH_RETENTION_ENABLED: value }),
+      ).toThrow('AUTH_RETENTION_ENABLED must be true or false');
+    },
+  );
+
+  it.each(['0', '5001', 'abc', '2.5'])(
+    'fails for invalid AUTH_RETENTION_BATCH_SIZE: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, AUTH_RETENTION_BATCH_SIZE: value }),
+      ).toThrow(
+        'AUTH_RETENTION_BATCH_SIZE must be an integer between 1 and 5000',
+      );
+    },
+  );
+
+  it.each(['0', '1001', 'abc', '2.5'])(
+    'fails for invalid AUTH_RETENTION_MAX_BATCHES: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, AUTH_RETENTION_MAX_BATCHES: value }),
+      ).toThrow(
+        'AUTH_RETENTION_MAX_BATCHES must be an integer between 1 and 1000',
+      );
+    },
+  );
+
+  it.each(['0', '3651', 'abc', '2.5'])(
+    'fails for invalid REFRESH_TOKEN_RETENTION_DAYS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, REFRESH_TOKEN_RETENTION_DAYS: value }),
+      ).toThrow(
+        'REFRESH_TOKEN_RETENTION_DAYS must be an integer between 1 and 3650',
+      );
+    },
+  );
+
+  it('defaults payments reconciliation settings and accepts explicit values', () => {
+    expect(validateEnv({ ...VALID_ENV })).toMatchObject({
+      PAYMENTS_RECONCILE_ENABLED: true,
+      PAYMENTS_RECONCILE_INTERVAL_SECONDS: 300,
+      PAYMENTS_RECONCILE_BATCH_SIZE: 50,
+      PAYMENTS_RECONCILE_MAX_BATCHES: 4,
+      PAYMENTS_RECONCILE_MIN_AGE_SECONDS: 60,
+      PAYMENTS_RECONCILE_RETRY_BASE_SECONDS: 30,
+      PAYMENTS_RECONCILE_RETRY_MAX_SECONDS: 3600,
+      PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS: 5,
+    });
+
+    expect(
+      validateEnv({
+        ...VALID_ENV,
+        PAYMENTS_RECONCILE_ENABLED: 'false',
+        PAYMENTS_RECONCILE_INTERVAL_SECONDS: '10',
+        PAYMENTS_RECONCILE_BATCH_SIZE: '1',
+        PAYMENTS_RECONCILE_MAX_BATCHES: '100',
+        PAYMENTS_RECONCILE_MIN_AGE_SECONDS: '0',
+        PAYMENTS_RECONCILE_RETRY_BASE_SECONDS: '1',
+        PAYMENTS_RECONCILE_RETRY_MAX_SECONDS: '86400',
+        PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS: '1000',
+      }),
+    ).toMatchObject({
+      PAYMENTS_RECONCILE_ENABLED: false,
+      PAYMENTS_RECONCILE_INTERVAL_SECONDS: 10,
+      PAYMENTS_RECONCILE_BATCH_SIZE: 1,
+      PAYMENTS_RECONCILE_MAX_BATCHES: 100,
+      PAYMENTS_RECONCILE_MIN_AGE_SECONDS: 0,
+      PAYMENTS_RECONCILE_RETRY_BASE_SECONDS: 1,
+      PAYMENTS_RECONCILE_RETRY_MAX_SECONDS: 86400,
+      PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS: 1000,
+    });
+  });
+
+  it.each(['yes', '1', 'TRUE', 'enabled'])(
+    'fails for invalid PAYMENTS_RECONCILE_ENABLED: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, PAYMENTS_RECONCILE_ENABLED: value }),
+      ).toThrow('PAYMENTS_RECONCILE_ENABLED must be true or false');
+    },
+  );
+
+  it.each(['9', '86401', 'abc', '2.5'])(
+    'fails for invalid PAYMENTS_RECONCILE_INTERVAL_SECONDS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({
+          ...VALID_ENV,
+          PAYMENTS_RECONCILE_INTERVAL_SECONDS: value,
+        }),
+      ).toThrow(
+        'PAYMENTS_RECONCILE_INTERVAL_SECONDS must be an integer between 10 and 86400',
+      );
+    },
+  );
+
+  it('fails when PAYMENTS_RECONCILE_RETRY_MAX_SECONDS is below the base', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_ENV,
+        PAYMENTS_RECONCILE_RETRY_BASE_SECONDS: '120',
+        PAYMENTS_RECONCILE_RETRY_MAX_SECONDS: '60',
+      }),
+    ).toThrow(
+      'PAYMENTS_RECONCILE_RETRY_MAX_SECONDS must be greater than or equal to PAYMENTS_RECONCILE_RETRY_BASE_SECONDS',
+    );
+  });
+
+  it('defaults HEALTH_READY_CACHE_TTL_MS to 5000 and accepts an override', () => {
+    expect(validateEnv({ ...VALID_ENV }).HEALTH_READY_CACHE_TTL_MS).toBe(5000);
+    expect(
+      validateEnv({ ...VALID_ENV, HEALTH_READY_CACHE_TTL_MS: '0' })
+        .HEALTH_READY_CACHE_TTL_MS,
+    ).toBe(0);
+    expect(
+      validateEnv({ ...VALID_ENV, HEALTH_READY_CACHE_TTL_MS: '15000' })
+        .HEALTH_READY_CACHE_TTL_MS,
+    ).toBe(15000);
+  });
+
+  it.each(['-1', '60001', '1.5', 'five'])(
+    'fails for invalid HEALTH_READY_CACHE_TTL_MS: %s',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...VALID_ENV, HEALTH_READY_CACHE_TTL_MS: value }),
+      ).toThrow(
+        'HEALTH_READY_CACHE_TTL_MS must be an integer between 0 and 60000',
+      );
+    },
+  );
+
   it('defaults THROTTLE_ENABLED to true and accepts false', () => {
     expect(validateEnv({ ...VALID_ENV }).THROTTLE_ENABLED).toBe(true);
     expect(
       validateEnv({ ...VALID_ENV, THROTTLE_ENABLED: 'false' }).THROTTLE_ENABLED,
     ).toBe(false);
+  });
+
+  it('rejects THROTTLE_ENABLED=false in production', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_ENV,
+        NODE_ENV: 'production',
+        THROTTLE_ENABLED: 'false',
+      }),
+    ).toThrow('THROTTLE_ENABLED must not be false when NODE_ENV=production');
+  });
+
+  it('allows THROTTLE_ENABLED=true in production', () => {
+    const result = validateEnv({
+      ...VALID_ENV,
+      NODE_ENV: 'production',
+      THROTTLE_ENABLED: 'true',
+    });
+
+    expect(result.THROTTLE_ENABLED).toBe(true);
+  });
+
+  it('allows THROTTLE_ENABLED=false outside production', () => {
+    const result = validateEnv({
+      ...VALID_ENV,
+      NODE_ENV: 'development',
+      THROTTLE_ENABLED: 'false',
+    });
+
+    expect(result.THROTTLE_ENABLED).toBe(false);
   });
 
   it.each(['yes', '1', 'TRUE', 'enabled', 'off'])(

@@ -1,4 +1,4 @@
-import { formatNumber } from "@/lib/format";
+import { formatPrice } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import type { ForecastResult } from "@/lib/contracts";
 
@@ -7,7 +7,7 @@ function formatLevels(levels: number[]): string {
     return messages.notAvailable;
   }
 
-  return levels.map((level) => formatNumber(level)).join("، ");
+  return levels.map((level) => formatPrice(level)).join("، ");
 }
 
 export function LevelsCard({ result }: { result: ForecastResult }) {
@@ -32,11 +32,11 @@ export function LevelsCard({ result }: { result: ForecastResult }) {
             {formatLevels(result.levels.support)}
           </dd>
         </div>
-        <div className="rounded-2xl border border-red-100 bg-red-50/50 p-3.5">
-          <dt className="text-xs font-medium text-red-700">
+        <div className="rounded-2xl border border-danger-100 bg-danger-50/50 p-3.5">
+          <dt className="text-xs font-medium text-danger-700">
             {messages.forecastResistanceLevels}
           </dt>
-          <dd className="mt-1.5 font-bold tabular-nums text-red-900">
+          <dd className="mt-1.5 font-bold tabular-nums text-danger-900">
             {formatLevels(result.levels.resistance)}
           </dd>
         </div>
@@ -46,9 +46,9 @@ export function LevelsCard({ result }: { result: ForecastResult }) {
           </dt>
           <dd
             dir="ltr"
-            className="mt-1.5 text-left font-bold tabular-nums text-ink"
+            className="mt-1.5 text-start font-bold tabular-nums text-ink"
           >
-            {formatNumber(result.levels.pivot)}
+            {formatPrice(result.levels.pivot)}
           </dd>
         </div>
       </dl>

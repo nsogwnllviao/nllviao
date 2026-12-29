@@ -1,4 +1,4 @@
-import { formatNumber } from "@/lib/format";
+import { formatPrice } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { ShieldCheckIcon } from "@/components/ui/icons";
 import type { ForecastResult, RiskLevel } from "@/lib/contracts";
@@ -21,9 +21,9 @@ function getRiskClasses(level: RiskLevel): string {
     case "low":
       return "bg-mint-100 text-mint-900";
     case "medium":
-      return "bg-amber-50 text-amber-900";
+      return "bg-warning-50 text-warning-900";
     case "high":
-      return "bg-red-50 text-red-800";
+      return "bg-danger-50 text-danger-800";
     default:
       return "bg-canvas text-muted";
   }
@@ -31,11 +31,11 @@ function getRiskClasses(level: RiskLevel): string {
 
 function getRiskSegments(level: RiskLevel): string[] {
   if (level === "high") {
-    return ["bg-red-400", "bg-red-400", "bg-red-400"];
+    return ["bg-danger-400", "bg-danger-400", "bg-danger-400"];
   }
 
   if (level === "medium") {
-    return ["bg-amber-400", "bg-amber-400", "bg-ink/10"];
+    return ["bg-warning-400", "bg-warning-400", "bg-ink/10"];
   }
 
   if (level === "low") {
@@ -82,9 +82,9 @@ export function RiskCard({ result }: { result: ForecastResult }) {
           </dt>
           <dd
             dir="ltr"
-            className="mt-1.5 text-left font-semibold tabular-nums text-ink-soft"
+            className="mt-1.5 text-start font-semibold tabular-nums text-ink-soft"
           >
-            {formatNumber(result.risk.riskPerUnit)}
+            {formatPrice(result.risk.riskPerUnit)}
           </dd>
         </div>
       </dl>

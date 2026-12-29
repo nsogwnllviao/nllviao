@@ -36,7 +36,7 @@ make test-api-auth            # API e2e با Postgres/Redis واقعی
 make test-e2e                 # Playwright از nginx تا worker
 ```
 
-`make test-all` شامل API و E2E نیست؛ این دو جداگانه اجرا می‌شوند. گزارش پذیرش MVP و نتایج gateها: [`docs/reports/SAAS_LAYER_REPORT_FA.md`](docs/reports/SAAS_LAYER_REPORT_FA.md). گزارش امنیتی T65: [`docs/reports/SAAS_SECURITY_REVIEW_FA.md`](docs/reports/SAAS_SECURITY_REVIEW_FA.md). قرارداد wire: [`contracts/README.md`](contracts/README.md). workflow CI و راهنمای branch protection: [`docs/guides/SAAS_CI_FA.md`](docs/guides/SAAS_CI_FA.md) (pipeline آماده شده است؛ اجرای GitHub و branch protection نیازمند remote است).
+`make test-all` شامل API و E2E نیست؛ این دو جداگانه اجرا می‌شوند. گزارش پذیرش MVP و نتایج gateها: [`docs/reports/SAAS_LAYER_REPORT_FA.md`](docs/reports/SAAS_LAYER_REPORT_FA.md). گزارش امنیتی T65: [`docs/reports/SAAS_SECURITY_REVIEW_FA.md`](docs/reports/SAAS_SECURITY_REVIEW_FA.md). قرارداد wire: [`contracts/README.md`](contracts/README.md). workflow CI و راهنمای branch protection: [`docs/guides/SAAS_CI_FA.md`](docs/guides/SAAS_CI_FA.md) (pipeline آماده است؛ وضعیت اجرا و branch protection تنظیمات سمت GitHub است و از داخل ریپو قابل تأیید نیست).
 
 پنل ادمین و پروفایل کاربر نیز اضافه شده‌اند: راهنمای ادمین در [`docs/guides/SAAS_ADMIN_FA.md`](docs/guides/SAAS_ADMIN_FA.md) و پروفایل/امنیت حساب در [`docs/guides/SAAS_PROFILE_FA.md`](docs/guides/SAAS_PROFILE_FA.md). اولین ادمین را بعد از ثبت‌نام با `make admin-grant EMAIL=...` بسازید.
 
@@ -66,7 +66,7 @@ signalo/
 │   ├── api/                # روترهای FastAPI مالی/ترکیبی
 │   ├── scheduler/          # اجرای چرخه‌ای (cycle_runner)
 │   ├── finance/            # موتور مدیریت مالی شخصی
-│   └── intelligence/       # موتورهای تحلیل پیشرفته (بک‌تست، ریسک، مونت‌کارلو، ...)
+│   └── intelligence/       # موتورهای تحلیل زنده (مونت‌کارلو، واک‌فوروارد، رژیم، ساختار، ...)
 ├── tests/                  # تست‌ها (pytest)
 ├── scripts/                # اسکریپت‌های یک‌بارمصرف/تولید خروجی
 ├── config/                 # کانفیگ‌ها + رجیستری استراتژی‌ها + دانش مالی
@@ -80,7 +80,7 @@ signalo/
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # requirements.txt + وابستگی‌های تست (pytest و...)
 pip install -e .            # نصب پکیج signalo به‌صورت editable
 ```
 
@@ -93,44 +93,80 @@ python -m signalo.runners.testfinal --raw-csv data/samples/crypto_data.csv --can
 # اجرای تعاملی مرحله‌به‌مرحله
 python -m signalo.runners.fasttest
 
+# APIهای legacy به‌طور پیش‌فرض احراز هویت/rate-limit ندارند؛ فقط روی loopback اجرا کنید (127.0.0.1)
+# و در شبکه عمومی قرار ندهید. احراز هویت اختیاری توکنی: SIGNALO_API_TOKEN را ست کنید
+#   SIGNALO_API_TOKEN=<token> uvicorn signalo.app:app --host 127.0.0.1 --port 8000
+# آن‌گاه همه مسیرها به‌جز /health به «Authorization: Bearer <token>» یا «X-API-Token: <token>»
+# نیاز دارند و در غیر این صورت 401 عمومی {"detail":"unauthorized"} برمی‌گردد.
+# /health عمداً باز است تا probeها بدون توکن کار کنند.
+
 # API پیش‌بینی
-uvicorn signalo.app:app --host 0.0.0.0 --port 8000
+uvicorn signalo.app:app --host 127.0.0.1 --port 8000
 # POST /predict  |  GET /health
+# مسیرهای این API محدودند: raw_csv فقط زیر data/samples یا data/outputs،
+# output_dir فقط زیر data/outputs (پیش‌فرض: data/outputs/<app>)؛ بقیه ‎422‎
 
 # API مالی شخصی
-uvicorn signalo.api.fastapi_managment:app --host 0.0.0.0 --port 8001
+uvicorn signalo.api.fastapi_managment:app --host 127.0.0.1 --port 8001
 
 # API ترکیبی مالی + بازار
-uvicorn signalo.api.fastapi_combined:app --host 0.0.0.0 --port 8002
+uvicorn signalo.api.fastapi_combined:app --host 127.0.0.1 --port 8002
+
+# همان احراز هویت اختیاری برای APIهای استراتژی هم اعمال می‌شود
+# (alirezastrategy، market_predictor، fast_signal_finder، personal_full_run).
 ```
 
 پارامترهای اصلی CLI: `--market {crypto,forex,stock}`، `--symbol`، `--timeframe`،
 `--analysis technical,fundamental,candle,indicator`، `--method ml,dl`، `--candles`،
-`--session`، `--futures`، `--raw-csv`، `--output-dir`.
+`--session`، `--futures`، `--raw-csv`، `--output-dir`، `--include-llm`/`--llm`
+(فعال‌سازی اختیاری بلوک مشاوره‌ای LLM؛ نیازمند envهای `LLM_*` — توکن `llm`
+داخل `--analysis` هم همین اثر را دارد).
 
 ## تست
 
 ```bash
-pytest                 # تست‌های اصلی (~۱ دقیقه)
-pytest src/signalo/strategies -q   # تست‌های استراتژی‌ها
-pytest tests/test_smoke.py -q      # تست دودکش سرتاسری (کند، ~چند دقیقه)
+ruff check .                      # لینت پایتون (ruff پین‌شده در requirements-dev.txt؛ baseline در pyproject.toml)
+pytest                            # سوئیت پیش‌فرض (tests/؛ integration و slow حذف شده) — ~۱۰۱ ثانیه
+pytest -m slow -q                 # تست‌های کند (آموزش مدل و smoke) — ~۱۰ دقیقه
+pytest -m slow tests/test_smoke.py -q   # تست دودکش سرتاسری (عضو گروه slow)
+pytest src/signalo/strategies -q   # تست‌های داخلی استراتژی‌ها
 ```
+
+مدت‌ها اندازه‌گیری‌شده‌اند (۲۰۲۶-۱۲-۱۷، Python 3.12، ماشین توسعه):
+- سوئیت پیش‌فرض: ۴۵۲ passed، ۱ skipped، ۶ deselected در ۱۰۱٫۷۳ ثانیه.
+- سوئیت کامل (با slow): ۴۵۸ passed، ۱ skipped در ۶۹۸٫۳۷ ثانیه.
+
+معیار `slow`: تست‌های با زمان اجرای اندازه‌گیری‌شده ≥۳۰ ثانیه (کندترین تست غیر-slow: ۹٫۷ ثانیه)؛
+جزئیات در [`docs/STRUCTURE.md`](docs/STRUCTURE.md) بخش «وضعیت تست‌ها».
 
 ## داده‌ها و خروجی‌ها
 
 - ورودی نمونه: `data/samples/crypto_data.csv` — دیتاست واقعی `leverage_dataset.csv` در `data/`
-- همه خروجی‌های اجرا در `data/outputs/` نوشته می‌شوند و **کامیت نمی‌شوند** (بازتولیدپذیرند).
+- پیش‌فرض خروجی به مسیر اجرا بستگی دارد؛ همه خروجی‌ها در `data/outputs/` نیستند:
+  - API پیش‌بینی (`signalo.app`): پیش‌فرض `data/outputs/predict`؛ روتر `fasttest` آن: `data/outputs/fasttest`.
+  - API مالی (`fastapi_managment`): پیش‌فرض `data/outputs`؛ API ترکیبی (`fastapi_combined`): پیش‌فرض `data/outputs` (هر دو بخش مالی و بازار).
+  - سرویس‌های استراتژی معمولاً زیر `data/outputs/<app>` می‌نویسند (از جمله `alirezastrategy`،
+    `candlepattern`، `technicalview`، و اسکن‌های `fast_signal_finder/runs/<model>_<stamp>_<id>` و
+    `personal_full_run/runs/<prefix>_<model>_<stamp>`) و زمان‌بند چرخه‌ای در `data/outputs/cycle_runs/<profile>/<cycle>`.
+  - CLI اصلی (`signalo.cli` / `runners.testfinal`): پیش‌فرض `--output-dir=.`، یعنی پوشه جاری —
+    برای اجرای CLI مسیر خروجی را صریح (`--output-dir`) بدهید.
+  - runner تعاملی `fasttest` و `fasttest_final2`: پیش‌فرض به‌ترتیب `fasttest_output/` و
+    `fasttest_final2_output/`؛ در مقابل `fasttest_final`، `fasttest_combined` و `fasttest_managment`
+    پیش‌فرض `data/outputs` دارند.
+  - استثناهای قدیمی: سه استراتژی `scalp` پیش‌فرض `results/scalp/<setup>` دارند و اسکریپت دستی تعاملی
+    `technicalview/test.py` در حالت تعاملی `results/technicalview` پیشنهاد می‌دهد؛
+    `market_predictor` بدون `output_dir` هیچ فایلی نمی‌نویسد.
+- خروجی‌های تولیدشده در مسیرهای پیش‌فرض بالا عموماً در `.gitignore` هستند (`data/outputs/`،
+  `results/`، `*_output/`) و **کامیت نمی‌شوند** (بازتولیدپذیرند)؛ خروجی CLI با پیش‌فرض `.` در پوشه
+  جاری نوشته می‌شود، پس آن را با `--output-dir` به مسیر دلخواه (مثلاً زیر `data/outputs/`) هدایت کنید.
 - جزئیات: [`data/README.md`](data/README.md)
 
 ## پیکربندی
 
 | فایل | کاربرد |
 |---|---|
-| `config/fasttest_config.yaml` | بازارها، تایم‌فریم‌ها، هزینه‌ها، واک‌فوروارد |
-| `config/management_config.json` | تنظیمات موتور مالی |
 | `config/strategy_registry.json` | رجیستری استراتژی‌های بک‌تست |
 | `config/strategy_catalog.json` | کاتالوگ واحد ۱۵ استراتژی اجرایی SaaS / personal runner |
-| `config/knowledge_base/` | قوانین دانش مالی/بازار |
 
 ## داکیومنت‌ها
 

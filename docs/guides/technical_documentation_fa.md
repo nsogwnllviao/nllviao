@@ -3,9 +3,9 @@
 **نسخه:** 2.0  
 **زبان مستند:** فارسی  
 **دامنه:** کریپتو، فارکس و سهام  
-**نقطهٔ ورود اصلی:** `testfinal.py`  
-**رابط خط فرمان:** `main2.py`  
-**رابط HTTP:** `fast.py`
+**نقطهٔ ورود اصلی:** `src/signalo/runners/testfinal.py` (`python -m signalo.runners.testfinal`)  
+**رابط خط فرمان:** `src/signalo/cli.py` (`python -m signalo.cli`، تابع `run_prediction`)  
+**رابط HTTP:** `src/signalo/app.py` (`POST /predict`)
 
 > این سند، معماری و رفتار نسخهٔ فعلی کد را توضیح می‌دهد. سامانه ابزار تحلیل و پژوهش است و هیچ سفارش معاملاتی ارسال نمی‌کند. پیش‌بینی قیمت قطعی نیست و در بازارهای اهرمی ریسک از دست رفتن سرمایه وجود دارد.
 
@@ -33,7 +33,7 @@
 
 ```mermaid
 flowchart LR
-    U[کاربر یا Backend] --> E[testfinal.py / main2.py]
+    U[کاربر یا Backend] --> E[runners/testfinal.py / cli.py]
     E --> A[data_pipeline.py\nCandleCrawler]
     A --> C1[Binance REST\nCrypto Klines]
     A --> C2[Yahoo Chart API\nForex / Stock]
@@ -57,7 +57,7 @@ flowchart LR
     X --> G
     G --> Q[Target + Confidence + Risk]
     Q --> O[JSON / Console output]
-    E --> H[fast.py\nFastAPI]
+    E --> H[app.py\nFastAPI]
     H --> O
 ```
 
@@ -69,9 +69,9 @@ flowchart LR
 | `newsSentiments.py` | دریافت خبر و امتیازدهی sentiment | نماد و بازار | امتیاز دارایی، بازار، اقتصاد و ژئوپلیتیک |
 | `indi.py` | ساخت اندیکاتورها و channel | OHLCV | featureهای EMA/MACD/RSI/ATR/OBV و پیش‌بینی indicator |
 | `models.py` | آموزش و ارزیابی شاخه‌های مدل | دادهٔ خام و featureها | prediction و متریک‌های تست |
-| `main2.py` | orchestration و تجمیع | پارامترهای کاربر | گزارش JSON نهایی |
-| `fast.py` | API HTTP | JSON درخواست | JSON پاسخ پیش‌بینی |
-| `testfinal.py` | entry point اجرای کامل یا انتخابی | CLI | خروجی کنسول/JSON |
+| `src/signalo/cli.py` | orchestration و تجمیع (`run_prediction`) | پارامترهای کاربر | گزارش JSON نهایی |
+| `src/signalo/app.py` | API HTTP | JSON درخواست | JSON پاسخ پیش‌بینی |
+| `src/signalo/runners/testfinal.py` | entry point اجرای کامل یا انتخابی (واگذار به `cli.run_prediction`) | CLI | خروجی کنسول/JSON |
 
 ## 3. DFD سطح صفر؛ نمودار زمینه
 
@@ -125,9 +125,9 @@ flowchart LR
 ```mermaid
 flowchart TB
     subgraph Interface[لایهٔ رابط]
-      TF[testfinal.py]
-      CLI[main2.py]
-      API[fast.py / FastAPI]
+      TF[runners/testfinal.py]
+      CLI[cli.py]
+      API[app.py / FastAPI]
     end
     subgraph Services[لایهٔ سرویس]
       Crawler[CandleCrawler]
@@ -214,7 +214,7 @@ classDiagram
 
 ### مرحلهٔ اول: دریافت ورودی
 
-`testfinal.py` یا `main2.py` پارامترها را دریافت می‌کند. مقادیر خالی با defaults جایگزین می‌شوند. رشتهٔ تحلیل با کاما جدا شده و به فهرستی از `technical`، `fundamental`، `candle` و `indicator` تبدیل می‌شود. رشتهٔ روش نیز به `ml` و `dl` تبدیل می‌شود.
+`src/signalo/runners/testfinal.py` یا `src/signalo/cli.py` پارامترها را دریافت می‌کند (testfinal به `run_prediction` در cli.py واگذار می‌کند). مقادیر خالی با defaults جایگزین می‌شوند. رشتهٔ تحلیل با کاما جدا شده و به فهرستی از `technical`، `fundamental`، `candle` و `indicator` تبدیل می‌شود. رشتهٔ روش نیز به `ml` و `dl` تبدیل می‌شود.
 
 ### مرحلهٔ دوم: دریافت دادهٔ بازار
 
@@ -280,13 +280,39 @@ target نهایی از میانهٔ پیش‌بینی‌های معتبر مدل
   "candles": 5000,
   "session": "new_york",
   "futures": false,
-  "leverage": 1,
   "raw_csv": null,
-  "output_dir": "."
+  "output_dir": "data/outputs/predict"
 }
 ```
 
 خروجی شامل `market`، `symbol`، `timeframe`، تعداد کندل دریافت‌شده، `news`، دیکشنری `models`، جدول `test_accuracy`، قیمت فعلی و target و شیء `risk` است.
+
+مسیرهای `raw_csv` و `output_dir` در مرز API محدود می‌شوند (#11): `raw_csv` فقط زیر `data/samples` یا `data/outputs` و `output_dir` فقط زیر `data/outputs` (با دنبال‌کردن symlink)؛ مسیر بیرون از این ریشه‌ها با HTTP 422 رد می‌شود و پیش‌فرض `output_dir` برابر `data/outputs/predict` است.
+
+کران ورودی‌های عددی/لیستی در همه اپ‌های legacy یکدست شد (#15) و مقدار بیرون از کران با HTTP 422 رد می‌شود (مقادیر پیش‌فرض قبلی بدون تغییرند):
+
+| ورودی | کران |
+|---|---|
+| `candles` در `/predict` و `/combined/analyze` | ۱۰۰ تا ۲۰۰۰۰ |
+| `candle_count` در APIهای `alirezastrategy` و `market_predictor` | ۱ تا ۲۰۰۰۰ |
+| `max_rows` در `/fasttest/run` | ۱ تا ۲۰۰۰۰ |
+| `simulations` در `/fasttest/run` | ۰ تا ۱۰۰۰۰ |
+| `candles` و `model_predictions` در `/api/v2/trading/analyze` | حداکثر ۲۰۰۰۰ عضو در هر لیست |
+| `analysis_candles` در پروفایل scheduler | ۸۰ تا ۲۰۰۰۰ (با `ValueError` رد می‌شود) |
+| `chart_candles` در پروفایل scheduler | ۱۵ تا ۳۰۰ |
+| `interval_minutes` در پروفایل scheduler | ۱ تا ۵۲۵۶۰۰ |
+| `target_signals` در پروفایل scheduler | ۰ تا ۱۰۰۰۰ |
+| `universe.limit` در پروفایل scheduler | ۰ تا ۱۰۰۰۰ (روی جهان ثابت ۱۵۰ نمادی بریده می‌شود) |
+| مجموع jobهای یک پروفایل | حداکثر ۵۰۰۰ |
+| مجموع اجرای timeframe در یک پروفایل | حداکثر ۱۰۰۰۰ |
+
+پروفایل‌های scheduler (#52) هنگام ساخت اعتبارسنجی می‌شوند و هر خطای پیکربندی با `ValueError` و نام پروفایل گزارش می‌شود (نه `KeyError` خام): `name` اجباری و یکتا است، `model` هر job و هر مدل باید در `MODEL_TIMEFRAMES` باشد و فیلدهای بدشکل (نوع اشتباه `schedule`/`symbols`/`universe`/`jobs`/`models`/`timeframes`/`output_dir`، `enabled` غیربولین و `universe.source` غیر از `fixed`) رد می‌شوند. سقف ۵۰۰۰ job و ۱۰۰۰۰ اجرای timeframe از انفجار یک پروفایل اشتباه جلوگیری می‌کند؛ پروفایل پیش‌فرض `full_scalp_scan` با ۱۵۰ نماد × ۶ مدل = ۹۰۰ job و ۱۸۰۰ اجرا زیر این سقف‌ها می‌ماند (و با `target_signals` زودتر هم متوقف می‌شود). `output_dir` مطلق همان‌طور استفاده می‌شود؛ مسیر نسبی نسبت به `base_dir` حل می‌شود که پیش‌فرض آن `OUTPUTS_DIR` (`data/outputs`) است و اگر `output_dir` حذف شود مقدار پیش‌فرض `data/outputs/cycle_runs` است (هرگز کنار `profiles.json` در درخت سورس نوشته نمی‌شود). ماژول legacy_runner فقط در اولین استفاده بارگذاری می‌شود، پس `import signalo.scheduler` آن را اجرا یا در `sys.modules` ثبت نمی‌کند، و در `run_forever` خطای یک پروفایل فقط با `logging.exception` ثبت شده و بقیه پروفایل‌ها ادامه می‌دهند؛ وضعیت زمان‌بندی با index نگهداری می‌شود تا نام‌های تکراری روی هم نیفتند.
+
+ادعاهای سلامت/اطمینان ساختگی در مسیر legacy حذف شدند (#17): در `GET /api/v2/trading/health` چون مدل پایداری بارگذاری نمی‌شود (پیش‌بینی‌ها به‌ازای هر درخواست ارسال می‌شوند) و ورودی ریسک پرتفوی وجود ندارد، `model_status` و `risk_status` برابر `UNKNOWN` هستند (`UNAVAILABLE` فقط وقتی assistant ساخته نشود)؛ کلیدهای پاسخ بدون تغییرند و فقط مقدارها اصلاح شده‌اند. در `TradingAssistant.analyze` مؤلفه‌های `mtf` و `historical` که محاسبه نمی‌شوند `None` هستند (موتور اطمینان `None` را حذف و وزن‌ها را نرمال می‌کند، نه ۰٫۵ ثابت) و `risk_status` تا وقتی `RiskGuard.check` عملاً صدا زده نشود `UNKNOWN` می‌ماند، پس موتور سیگنال با دلیل `RISK_GUARD` معامله را مسدود می‌کند (پیش‌فرض `decide` نیز `UNKNOWN` است، نه `PASS`). در `fasttest_final` نیز `validation_summary` از ردیف‌های واقعی اجرا محاسبه می‌شود (هزینه، فولدهای walk-forward، Monte Carlo و پایداری پارامتر فقط با شواهد موجود در ردیف‌ها `PASS` می‌گیرند) و بررسی‌هایی که این ماژول انجام نمی‌دهد (`look_ahead`، `data_leakage`، `regime`) صادقانه `UNKNOWN` هستند؛ فیلد افزودهٔ `walk_forward_folds` در هر ردیف تعداد فولدهای اجراشده را ثبت می‌کند.
+
+در مسیر مالی legacy (#20) اطمینان و تازگی دادهٔ ساختگی حذف و کران تخصیص enforced شد: مؤلفه‌های `confidence` از وضعیت واقعی snapshotها و ورودی کاربر می‌آیند (`data_quality` نسبت ورودی‌های `known` است و چون snapshotهای فعلی پیکربندی نشده و همه `unknown` هستند برابر ۰ می‌شود؛ مؤلفه‌های محاسبه‌نشده مانند `source_agreement` و `historical_stability` مقدار `None` دارند و مانند موتور اطمینان intelligence حذف و وزن‌ها روی مؤلفه‌های اندازه‌گیری‌شده نرمال می‌شوند، پس ورودی کاملاً `unknown` حالت `conservative` دارد نه `standard`)؛ تابع `unknown()` مقدار `retrieved_at=None` و `stale=True` برمی‌گرداند؛ درصد تخصیص هر دارایی ابتدا به کران پروفایل ریسک (`max_crypto_pct`/`max_single_asset_pct`) clip و سپس renormalise می‌شود تا مجموع برابر ۱۰۰٪ و هر درصد ≤ کران بماند (و `validation` نیز نقض کران را خطا می‌دهد)؛ `FinanceInput.__post_init__` مقدار `safety_buffer_pct` خارج از [۰,۱]، افق منفی، مبالغ منفی (`budget` و…​)، `debt_interest_rate` منفی و نرخ‌های `exchange_rates` نامعتبر (≤۰) را با `ValueError` نام‌برده رد می‌کند — تابع `currency.convert` در برابر نرخ صفر/منفی/نامعتبر (مستقیم یا معکوس) به‌جای `ZeroDivisionError` وضعیت `unknown` برمی‌گرداند؛ در APIهای `/management/analyze` و `/combined/analyze` ورودی نامعتبر یا `validation.passed=false` با HTTP 422 رد می‌شود و پاسخ موفق بدون تغییر است.
+
+قرارداد خطای اپ‌های legacy (#37): پاسخ خطا به کلاینت کوتاه و امن است و هرگز متن خام استثنا (`str(exc)`) که ممکن است مسیر مطلق یا بخشی از traceback را آشکار کند برگردانده نمی‌شود. خطاهای 4xx ورودی نامعتبر پیام ثابت یا فیلدمحورِ امن دارند (برای مسیر نامعتبر: `path is outside the allowed directory` بدون تکرار مسیر ورودی) و خطاهای پیش‌بینی‌نشده با `internal error` پاسخ داده می‌شوند؛ بدنهٔ 422 خود pydantic بدون تغییر می‌ماند. استثنای کامل همراه traceback و زمینهٔ درخواست فقط سمت سرور با `logging.exception` ثبت می‌شود. در jobهای scan، `traceback` در فیلد غیرعمومی می‌ماند و خروجی عمومی `public()` هیچ `traceback` یا `output_dir` مطلقی ندارد (مسیر نسبی یا نام پاک‌شده). routerهای `app.py` بدون `try/except` وارد می‌شوند تا شکست import در startup آشکارا متوقف شود، نه اینکه API ناقص بالا بیاید. در `/combined/analyze` نیز ورودی بازار پیش از نوشتن فایل‌های مالی اعتبارسنجی می‌شود تا درخواست نامعتبر (مثلاً `candles` نامعتبر) هیچ فایل مالی به جا نگذارد.
 
 ## 9. ساختار خروجی مدل
 
@@ -315,13 +341,14 @@ R² منفی یا دقت جهت نزدیک به 50 درصد به معنی وجو
 ## 11. روش اجرا و تست
 
 ```bash
-pip install -r requirements.txt
-python testfinal.py --raw-csv crypto_data.csv --candles 500 --output-dir ./run
-python main2.py --market crypto --symbol BTCUSDT --timeframe 4h --analysis technical,fundamental,candle,indicator --method ml,dl --candles 5000
-uvicorn fast:app --host 0.0.0.0 --port 8000
+pip install -r requirements-dev.txt
+pip install -e .
+python -m signalo.runners.testfinal --raw-csv data/samples/crypto_data.csv --candles 500 --output-dir ./run
+python -m signalo.cli --market crypto --symbol BTCUSDT --timeframe 4h --analysis technical,fundamental,candle,indicator --method ml,dl --candles 5000
+uvicorn signalo.app:app --host 127.0.0.1 --port 8000
 ```
 
-برای اجرای آفلاین، `--raw-csv` بدهید. برای دریافت آنلاین، آن را حذف کنید. تست smoke موجود در `smoke_test.py` تولید سه CSV، import شدن FastAPI و پاسخ `POST /predict` را کنترل می‌کند.
+برای اجرای آفلاین، `--raw-csv` بدهید. برای دریافت آنلاین، آن را حذف کنید. API legacy به‌طور پیش‌فرض احراز هویت ندارد؛ فقط روی loopback (`127.0.0.1`) اجرا شود. از #3 احراز هویت اختیاری توکنی هم هست: اگر `SIGNALO_API_TOKEN` ست باشد، همه مسیرها به‌جز `/health` هدر `Authorization: Bearer <token>` یا `X-API-Token: <token>` می‌خواهند (در غیر این صورت 401 عمومی `{"detail":"unauthorized"}`)؛ بدون آن رفتار قبلی حفظ می‌شود و هشدار startup دربارهٔ نبود احراز هویت لاگ می‌شود. پیش‌فرض `--output-dir` در CLI/testfinal برابر `.` (پوشه جاری) است، پس مثل مثال بالا مسیر خروجی را صریح بدهید؛ پیش‌فرض `POST /predict` برابر `data/outputs/predict` است (بخش ۸). تست smoke موجود در `tests/test_smoke.py` تولید سه CSV، import شدن FastAPI و پاسخ `POST /predict` را کنترل می‌کند.
 
 ## 12. مبنای علمی انتخاب روش
 

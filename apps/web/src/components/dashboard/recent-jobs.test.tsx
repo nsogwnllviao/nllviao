@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { statusBadgeClasses } from "@/components/ui/status-badge";
 import type { JobListItem } from "@/lib/contracts";
 import { messages } from "@/lib/messages";
 import { RecentJobs } from "./recent-jobs";
@@ -33,6 +34,13 @@ describe("RecentJobs", () => {
     });
 
     expect(table).toBeInTheDocument();
+
+    const region = screen.getByRole("region", {
+      name: messages.recentJobsTableLabel,
+    });
+
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toContainElement(table);
     expect(
       screen.getByRole("columnheader", { name: messages.jobSymbol }),
     ).toBeInTheDocument();
@@ -57,6 +65,17 @@ describe("RecentJobs", () => {
     expect(
       screen.getAllByRole("link", { name: messages.viewJob })[0],
     ).toHaveAttribute("href", "/forecast/job-1");
+  });
+
+  it("renders job statuses through the shared status badge tone map", () => {
+    render(<RecentJobs jobs={[{ ...job, status: "EXPIRED" }]} />);
+
+    const badge = screen
+      .getAllByText(messages.jobStatusExpired)[0]
+      .closest("[data-tone]");
+
+    expect(badge).toHaveAttribute("data-tone", "error");
+    expect(badge?.className).toBe(statusBadgeClasses("EXPIRED"));
   });
 
   it("uses a dash when the symbol or timeframe is missing", () => {

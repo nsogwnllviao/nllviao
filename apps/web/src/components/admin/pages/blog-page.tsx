@@ -7,11 +7,13 @@ import {
   type ReactNode,
 } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
-import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { BlogTagManager } from "@/components/admin/blog-tags";
 import { DataTable } from "@/components/admin/data-table";
 import { FilterBar, FilterField } from "@/components/admin/filter-bar";
-import { Modal } from "@/components/admin/modal";
+import { Alert } from "@/components/ui/alert";
+import { Modal } from "@/components/ui/modal";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Pagination } from "@/components/admin/pagination";
 import { AdminAccessDenied } from "@/components/admin/require-admin";
 import {
@@ -21,6 +23,7 @@ import {
 } from "@/lib/admin-api";
 import type {
   AdminBlogPost,
+  AdminBlogPostListItem,
   AdminBlogPostInput,
   AdminBlogPostStatus,
 } from "@/lib/admin-contracts";
@@ -29,6 +32,8 @@ import { adminMessages, getBlogStatusLabel } from "@/lib/admin-messages";
 
 const PAGE_SIZE = 20;
 const MAX_SLUG_LENGTH = 128;
+// Mirrors BLOG_CONTENT_MAX_LENGTH in the API's blog DTO.
+const MAX_CONTENT_LENGTH = 100_000;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const STATUS_OPTIONS: AdminBlogPostStatus[] = [
@@ -36,33 +41,6 @@ const STATUS_OPTIONS: AdminBlogPostStatus[] = [
   "PUBLISHED",
   "ARCHIVED",
 ];
-
-function BlogStatusBadge({ status }: { status: AdminBlogPostStatus }) {
-  const toneClass =
-    status === "PUBLISHED"
-      ? "border-mint-200 bg-mint-100 text-mint-900"
-      : status === "ARCHIVED"
-        ? "border-amber-200 bg-amber-50 text-amber-900"
-        : "border-line bg-canvas text-ink-soft";
-  const dotClass =
-    status === "PUBLISHED"
-      ? "bg-mint-500"
-      : status === "ARCHIVED"
-        ? "bg-amber-500"
-        : "bg-muted";
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${toneClass}`}
-    >
-      <span
-        aria-hidden="true"
-        className={`h-1.5 w-1.5 rounded-full ${dotClass}`}
-      />
-      {getBlogStatusLabel(status)}
-    </span>
-  );
-}
 
 function FormField({
   label,
@@ -79,13 +57,13 @@ function FormField({
     <div className="space-y-1.5">
       <label
         htmlFor={htmlFor}
-        className="flex items-center gap-1.5 text-[13px] font-bold text-ink"
+        className="flex items-center gap-1.5 text-body font-bold text-ink"
       >
         {label}
       </label>
       {children}
       {hint ? (
-        <p className="text-[11px] font-normal leading-5 text-muted">{hint}</p>
+        <p className="text-caption font-normal leading-5 text-muted">{hint}</p>
       ) : null}
     </div>
   );
@@ -282,7 +260,7 @@ function BlogPostForm({
             placeholder="signalo-launch"
             disabled={post !== null}
             aria-disabled={post !== null}
-            className="input-surface text-left font-mono text-[13px] disabled:opacity-60"
+            className="input-surface text-start font-mono text-body disabled:opacity-60"
           />
         </FormField>
 
@@ -327,7 +305,7 @@ function BlogPostForm({
               }
               dir="ltr"
               placeholder="https://…/cover.jpg"
-              className="input-surface text-left font-mono text-[13px]"
+              className="input-surface text-start font-mono text-body"
             />
           </FormField>
         </div>
@@ -351,7 +329,7 @@ function BlogPostForm({
               className="input-surface min-h-24 resize-y text-sm leading-7"
             />
           </FormField>
-          <p className="mt-1 text-left text-[11px] text-muted" dir="ltr">
+          <p className="mt-1 text-start text-caption text-muted" dir="ltr">
             {values.excerpt.length} / 300
           </p>
         </div>
@@ -365,11 +343,12 @@ function BlogPostForm({
                 updateValue("content", event.target.value)
               }
               rows={12}
+              maxLength={MAX_CONTENT_LENGTH}
               placeholder={"متن کامل مقاله…\n\nاز تیترهای ## برای بخش‌بندی استفاده کنید."}
-              className="input-surface min-h-64 resize-y font-mono text-[13px] leading-7"
+              className="input-surface min-h-64 resize-y font-mono text-body leading-7"
             />
           </FormField>
-          <p className="mt-1 flex items-center justify-between text-[11px] text-muted">
+          <p className="mt-1 flex items-center justify-between text-caption text-muted">
             <span>از Markdown و تیترهای ## پشتیبانی می‌شود</span>
             <span dir="ltr">{values.content.length} chars</span>
           </p>
@@ -393,7 +372,7 @@ function BlogPostForm({
               onChange={(event) => updateValue("tags", event.target.value)}
               dir="ltr"
               placeholder="news, analysis"
-              className="input-surface text-left font-mono text-[13px]"
+              className="input-surface text-start font-mono text-body"
             />
           </FormField>
         </div>
@@ -432,13 +411,7 @@ function BlogPostForm({
       </FormSection>
 
       {error ? (
-        <p
-          role="alert"
-          className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] font-medium leading-7 text-red-800"
-        >
-          <span aria-hidden="true" className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
-          {error}
-        </p>
+        <Alert size="md">{error}</Alert>
       ) : null}
 
       <div className="sticky bottom-0 -mx-5 flex flex-col-reverse gap-2 border-t border-line bg-paper/95 px-5 py-3 backdrop-blur sm:-mx-6 sm:flex-row sm:items-center sm:justify-end sm:px-6">
@@ -464,7 +437,7 @@ function BlogPostForm({
 }
 
 export function AdminBlogPage() {
-  const [posts, setPosts] = useState<AdminBlogPost[]>([]);
+  const [posts, setPosts] = useState<AdminBlogPostListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [pageIndex, setPageIndex] = useState(0);
   const [status, setStatus] = useState("");
@@ -477,7 +450,9 @@ export function AdminBlogPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<AdminBlogPost | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AdminBlogPost | null>(null);
+  const [editLoadingId, setEditLoadingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] =
+    useState<AdminBlogPostListItem | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -538,9 +513,31 @@ export function AdminBlogPage() {
     setFormOpen(true);
   }
 
-  function openEdit(post: AdminBlogPost) {
-    setEditingPost(post);
-    setFormOpen(true);
+  async function openEdit(post: AdminBlogPostListItem) {
+    if (editLoadingId) {
+      return;
+    }
+
+    setEditLoadingId(post.id);
+    setError(null);
+
+    try {
+      // The list projection omits the Markdown body; load it before editing
+      // so saving cannot wipe the content.
+      const response = await adminBlogApi.getPost(post.id);
+      setEditingPost(response.post);
+      setFormOpen(true);
+    } catch (requestError: unknown) {
+      if (isAdminForbidden(requestError)) {
+        setForbidden(true);
+      } else {
+        setError(
+          getAdminErrorMessage(requestError, adminMessages.blogLoadError),
+        );
+      }
+    } finally {
+      setEditLoadingId(null);
+    }
   }
 
   function handleSaved(message: string) {
@@ -678,7 +675,7 @@ export function AdminBlogPage() {
             id: "slug",
             header: adminMessages.blogColumnSlug,
             render: (post) => (
-              <span dir="ltr" className="font-mono text-[11px] font-bold">
+              <span dir="ltr" className="font-mono text-caption font-bold">
                 {post.slug}
               </span>
             ),
@@ -686,7 +683,12 @@ export function AdminBlogPage() {
           {
             id: "status",
             header: adminMessages.blogColumnStatus,
-            render: (post) => <BlogStatusBadge status={post.status} />,
+            render: (post) => (
+              <StatusBadge
+                status={post.status}
+                label={getBlogStatusLabel(post.status)}
+              />
+            ),
           },
           {
             id: "author",
@@ -717,8 +719,10 @@ export function AdminBlogPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => openEdit(post)}
-                  className="font-semibold text-mint-800 underline-offset-4 hover:text-ink hover:underline"
+                  onClick={() => void openEdit(post)}
+                  disabled={editLoadingId === post.id}
+                  aria-busy={editLoadingId === post.id}
+                  className="inline-flex min-h-11 items-center font-semibold text-mint-800 underline-offset-4 hover:text-ink hover:underline disabled:cursor-wait disabled:opacity-60"
                 >
                   {adminMessages.edit}
                 </button>
@@ -728,7 +732,7 @@ export function AdminBlogPage() {
                     setDeleteError(null);
                     setDeleteTarget(post);
                   }}
-                  className="font-semibold text-red-700 underline-offset-4 hover:text-red-900 hover:underline"
+                  className="inline-flex min-h-11 items-center font-semibold text-danger-700 underline-offset-4 hover:text-danger-900 hover:underline"
                 >
                   {adminMessages.blogDelete}
                 </button>

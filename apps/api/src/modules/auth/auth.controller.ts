@@ -62,6 +62,13 @@ interface AuthSessionResponse {
   accessToken: string;
 }
 
+interface RegisterVerificationResponse {
+  user: PublicUser;
+  requiresEmailVerification: true;
+}
+
+type RegisterResponse = AuthSessionResponse | RegisterVerificationResponse;
+
 interface RefreshResponse {
   accessToken: string;
 }
@@ -76,6 +83,11 @@ const AUTH_SESSION_EXAMPLE = {
     createdAt: '2026-11-17T10:00:00.000Z',
   },
   accessToken: '<access-token>',
+};
+
+const REGISTER_VERIFICATION_EXAMPLE = {
+  user: AUTH_SESSION_EXAMPLE.user,
+  requiresEmailVerification: true,
 };
 
 const ACCESS_TOKEN_EXAMPLE = { accessToken: '<access-token>' };
@@ -100,12 +112,22 @@ export class AuthController {
   @ApiOperation({
     summary: 'Register a user',
     description:
-      'Creates the account and its free subscription, returns a short-lived access token, sets the HttpOnly refresh cookie and sends a non-blocking verification email when mail is configured.',
+      'Creates the account and its free subscription and sends a non-blocking verification email when mail is configured. With REQUIRE_VERIFIED_EMAIL=true it returns the user with requiresEmailVerification: true and starts no session (no access token, no refresh cookie); the user verifies the email and then logs in. With the flag off it returns a short-lived access token and sets the HttpOnly refresh cookie.',
   })
   @ApiBody({ type: RegisterDto })
   @ApiCreatedResponse({
-    description: 'Account created and session started.',
-    schema: { example: AUTH_SESSION_EXAMPLE },
+    description:
+      'Account created. The body is a session when REQUIRE_VERIFIED_EMAIL=false, or a verification-required response when it is true.',
+    examples: {
+      session: {
+        summary: 'REQUIRE_VERIFIED_EMAIL=false: session started',
+        value: AUTH_SESSION_EXAMPLE,
+      },
+      verificationRequired: {
+        summary: 'REQUIRE_VERIFIED_EMAIL=true: verify the email, then log in',
+        value: REGISTER_VERIFICATION_EXAMPLE,
+      },
+    },
   })
   @ApiErrorResponse(
     400,
@@ -130,16 +152,24 @@ export class AuthController {
     @Body() dto: RegisterDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<AuthSessionResponse> {
-    const session = await this.authService.register(
+  ): Promise<RegisterResponse> {
+    const result = await this.authService.register(
       dto,
       this.getUserAgent(request),
     );
-    this.setRefreshCookie(response, session.refreshToken);
+
+    if ('accessToken' in result) {
+      this.setRefreshCookie(response, result.refreshToken);
+
+      return {
+        user: result.user,
+        accessToken: result.accessToken,
+      };
+    }
 
     return {
-      user: session.user,
-      accessToken: session.accessToken,
+      user: result.user,
+      requiresEmailVerification: true,
     };
   }
 
@@ -269,7 +299,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Change the current password',
     description:
-      'Requires the current password. Other sessions are revoked and the current refresh cookie is kept.',
+      'Requires the current password. Other sessions are revoked, pending reset/email-change links are invalidated, and the current refresh cookie is kept. API keys stay active.',
   })
   @ApiBody({ type: ChangePasswordDto })
   @ApiNoContentResponse({ description: 'Password changed.' })
@@ -334,7 +364,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Reset a password with an email token',
     description:
-      'Consumes a single-use reset token and revokes every refresh session.',
+      'Consumes a single-use reset token, revokes every refresh session and every active API key, and invalidates pending reset/email-change links.',
   })
   @ApiBody({ type: ResetPasswordDto })
   @ApiNoContentResponse({ description: 'Password reset.' })
@@ -445,7 +475,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Confirm an email change',
     description:
-      'Consumes a single-use token sent to the new address, changes the email and revokes all sessions.',
+      'Consumes a single-use token sent to the new address, changes the email, revokes all sessions, and invalidates pending reset/email-change links. API keys stay active.',
   })
   @ApiBody({ type: TokenDto })
   @ApiNoContentResponse({ description: 'Email changed.' })
@@ -507,7 +537,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Log out of all sessions',
     description:
-      'Revokes every refresh session for the current user and clears the refresh cookie.',
+      'Revokes every refresh session and pending reset/email-change link for the current user and clears the refresh cookie. API keys are not revoked.',
   })
   @ApiNoContentResponse({ description: 'All sessions revoked.' })
   @ApiStandardErrors()

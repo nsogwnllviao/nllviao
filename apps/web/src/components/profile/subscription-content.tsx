@@ -3,14 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { UsageMeter } from "@/components/dashboard/usage-meter";
-import { SubscriptionStatusBadge } from "@/components/profile/status-badges";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { apiFetch } from "@/lib/api-client";
 import type { UsageSummary } from "@/lib/contracts";
 import { formatDateTime } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { getCurrentUser, listSubscriptions } from "@/lib/profile-api";
-import { profileMessages } from "@/lib/profile-messages";
+import {
+  getSubscriptionStatusLabel,
+  profileMessages,
+} from "@/lib/profile-messages";
 import type { SubscriptionSummary } from "@/lib/contracts";
 
 export function SubscriptionContent() {
@@ -111,23 +116,22 @@ export function SubscriptionContent() {
   return (
     <div className="space-y-8">
       {error ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          action={
+            <Button
+              variant="danger"
+              onClick={() => {
+                void handleRetry();
+              }}
+              disabled={isRetrying}
+              aria-busy={isRetrying}
+            >
+              {messages.retry}
+            </Button>
+          }
         >
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={() => {
-              void handleRetry();
-            }}
-            disabled={isRetrying}
-            aria-busy={isRetrying}
-            className="self-start rounded-xl bg-red-700 px-4 py-2 font-semibold text-white disabled:opacity-60 sm:self-auto"
-          >
-            {messages.retry}
-          </button>
-        </div>
+          {error}
+        </Alert>
       ) : null}
 
       {!error ? (
@@ -151,7 +155,12 @@ export function SubscriptionContent() {
                   <p className="text-xl font-black tracking-tight text-ink">
                     {subscription.planName || subscription.plan.name}
                   </p>
-                  <SubscriptionStatusBadge status={subscription.status} />
+                  <StatusBadge
+                    status={subscription.status}
+                    label={getSubscriptionStatusLabel(
+                      subscription.status,
+                    )}
+                  />
                 </div>
                 <p className="flex flex-wrap items-center gap-1 text-sm text-muted">
                   <span>{profileMessages.subscriptionPeriod}:</span>
@@ -200,7 +209,12 @@ export function SubscriptionContent() {
                 {profileMessages.subscriptionHistoryEmpty}
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-line bg-paper shadow-card">
+              <div
+                className="overflow-x-auto rounded-2xl border border-line bg-paper shadow-card focus-visible:outline-2 focus-visible:outline-offset-2"
+                role="region"
+                aria-label={profileMessages.subscriptionHistoryTableLabel}
+                tabIndex={0}
+              >
                 <table className="w-full min-w-[36rem] border-collapse text-sm">
                   <caption className="sr-only">
                     {profileMessages.subscriptionHistoryTitle}
@@ -228,7 +242,10 @@ export function SubscriptionContent() {
                           {item.planName || item.plan.name}
                         </td>
                         <td className="px-4 py-3">
-                          <SubscriptionStatusBadge status={item.status} />
+                          <StatusBadge
+                            status={item.status}
+                            label={getSubscriptionStatusLabel(item.status)}
+                          />
                         </td>
                         <td className="px-4 py-3 text-muted">
                           <span className="flex flex-wrap items-center gap-1">

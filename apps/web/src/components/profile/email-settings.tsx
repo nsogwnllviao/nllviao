@@ -2,7 +2,10 @@
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { FormField } from "@/components/auth/form-field";
+import { Alert } from "@/components/ui/alert";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { ApiError } from "@/lib/api-client";
+import { revalidateField, setFieldError } from "@/lib/form-errors";
 import { messages } from "@/lib/messages";
 import { requestEmailChange, resendVerificationEmail } from "@/lib/profile-api";
 import { getRequestErrorMessage } from "@/lib/profile-errors";
@@ -53,9 +56,9 @@ export function EmailVerificationCard() {
       aria-labelledby="email-verification-title"
       className="rounded-3xl border border-line bg-paper p-6 shadow-card sm:p-7"
     >
-      <h2 id="email-verification-title" className="section-heading">
+      <h3 id="email-verification-title" className="section-heading">
         {profileMessages.emailVerificationTitle}
-      </h2>
+      </h3>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <span
@@ -65,10 +68,10 @@ export function EmailVerificationCard() {
           {user.email}
         </span>
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-caption font-bold ${
             isVerified
               ? "bg-mint-100 text-mint-900"
-              : "bg-amber-100 text-amber-900"
+              : "bg-warning-100 text-warning-900"
           }`}
         >
           <span
@@ -104,15 +107,13 @@ export function EmailVerificationCard() {
       ) : null}
 
       {status ? (
-        <p role="status" className="mt-3 text-sm font-medium text-mint-800">
+        <Alert tone="success" role="status" className="mt-3">
           {status}
-        </p>
+        </Alert>
       ) : null}
 
       {error ? (
-        <p role="alert" className="mt-3 text-sm font-medium text-red-700">
-          {error}
-        </p>
+        <Alert className="mt-3">{error}</Alert>
       ) : null}
     </section>
   );
@@ -130,6 +131,8 @@ export function EmailChangeForm() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusFirstError = useFocusFirstError(formRef);
 
   if (!user) {
     return null;
@@ -159,24 +162,50 @@ export function EmailChangeForm() {
     return undefined;
   }
 
-  function handleCurrentPasswordChange(event: ChangeEvent<HTMLInputElement>) {
-    setCurrentPassword(event.target.value);
-    setFieldErrors((current) =>
-      current.currentPassword
-        ? { ...current, currentPassword: undefined }
-        : current,
-    );
+  function revalidate(
+    field: keyof typeof fieldErrors,
+    validate: () => string | undefined,
+  ) {
+    setFieldErrors((current) => revalidateField(current, field, validate));
     setFormError(null);
     setSuccessMessage(null);
   }
 
-  function handleNewEmailChange(event: ChangeEvent<HTMLInputElement>) {
-    setNewEmail(event.target.value);
-    setFieldErrors((current) =>
-      current.newEmail ? { ...current, newEmail: undefined } : current,
-    );
+  function validate(
+    field: keyof typeof fieldErrors,
+    error: string | undefined,
+  ) {
+    setFieldErrors((current) => setFieldError(current, field, error));
     setFormError(null);
     setSuccessMessage(null);
+  }
+
+  function handleCurrentPasswordChange(event: ChangeEvent<HTMLInputElement>) {
+    const value = event.target.value;
+
+    setCurrentPassword(value);
+    revalidate(
+      "currentPassword",
+      () => (value ? undefined : messages.passwordRequired),
+    );
+  }
+
+  function handleCurrentPasswordBlur() {
+    validate(
+      "currentPassword",
+      currentPassword ? undefined : messages.passwordRequired,
+    );
+  }
+
+  function handleNewEmailChange(event: ChangeEvent<HTMLInputElement>) {
+    const value = event.target.value;
+
+    setNewEmail(value);
+    revalidate("newEmail", () => validateEmail(value));
+  }
+
+  function handleNewEmailBlur() {
+    validate("newEmail", validateEmail(newEmail));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -202,6 +231,7 @@ export function EmailChangeForm() {
 
     if (nextErrors.currentPassword || nextErrors.newEmail) {
       setFieldErrors(nextErrors);
+      focusFirstError();
       return;
     }
 
@@ -241,38 +271,27 @@ export function EmailChangeForm() {
       aria-labelledby="email-change-title"
       className="rounded-3xl border border-line bg-paper p-6 shadow-card sm:p-7"
     >
-      <h2 id="email-change-title" className="section-heading">
+      <h3 id="email-change-title" className="section-heading">
         {profileMessages.emailChangeTitle}
-      </h2>
+      </h3>
       <p className="mt-1.5 text-sm leading-7 text-muted">
         {profileMessages.emailChangeLead}
       </p>
 
-      <form noValidate onSubmit={handleSubmit} className="mt-5 space-y-4">
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={handleSubmit}
+        className="mt-5 space-y-4"
+      >
         {formError ? (
-          <p
-            role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm font-medium text-red-800"
-          >
-            <span
-              aria-hidden="true"
-              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-            />
-            {formError}
-          </p>
+          <Alert>{formError}</Alert>
         ) : null}
 
         {successMessage ? (
-          <p
-            role="status"
-            className="flex items-start gap-2.5 rounded-xl border border-mint-200 bg-mint-50 px-3.5 py-3 text-sm font-medium text-mint-900"
-          >
-            <span
-              aria-hidden="true"
-              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-500"
-            />
+          <Alert tone="success" role="status">
             {successMessage}
-          </p>
+          </Alert>
         ) : null}
 
         <FormField
@@ -284,6 +303,7 @@ export function EmailChangeForm() {
           required
           value={currentPassword}
           onChange={handleCurrentPasswordChange}
+          onBlur={handleCurrentPasswordBlur}
           error={fieldErrors.currentPassword}
         />
 
@@ -296,6 +316,7 @@ export function EmailChangeForm() {
           required
           value={newEmail}
           onChange={handleNewEmailChange}
+          onBlur={handleNewEmailBlur}
           error={fieldErrors.newEmail}
         />
 

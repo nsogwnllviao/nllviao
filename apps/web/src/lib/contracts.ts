@@ -14,6 +14,16 @@ export interface AuthSessionResponse {
   accessToken: string;
 }
 
+/** Register response when REQUIRE_VERIFIED_EMAIL=true: no session is issued. */
+export interface EmailVerificationRequiredResponse {
+  user: PublicUser;
+  requiresEmailVerification: true;
+}
+
+export type RegisterResponse =
+  | AuthSessionResponse
+  | EmailVerificationRequiredResponse;
+
 export interface MeResponse {
   user: PublicUser;
   subscription: SubscriptionSummary | null;
@@ -160,6 +170,7 @@ export interface CreateForecastRequest {
   analysis: ForecastAnalysis[];
   method: ForecastMethod[];
   candles: number;
+  session?: ForecastSession;
   strategy?: string;
   includeLlm?: boolean;
 }
@@ -360,17 +371,17 @@ export interface ForecastStrategyInfo {
   setupState: string;
   confidencePct?: number | null;
   riskReward?: number | null;
-  entryOrders: StrategyEntryOrder[];
-  reasons: string[];
-  warnings: string[];
+  entryOrders?: StrategyEntryOrder[];
+  reasons?: string[];
+  warnings?: string[];
 }
 
 export interface ChartPriceLine {
   price: number;
   title: string;
-  tone: ChartTone;
-  style: ChartStyle;
-  axisLabel: boolean;
+  tone?: ChartTone;
+  style?: ChartStyle;
+  axisLabel?: boolean;
 }
 
 export interface ChartLevel {
@@ -391,8 +402,8 @@ export interface ChartZone {
   low: number;
   high: number;
   label: string;
-  tone: ChartTone;
-  opacity: number;
+  tone?: ChartTone;
+  opacity?: number;
 }
 
 export interface ChartSegment {
@@ -400,31 +411,31 @@ export interface ChartSegment {
   startPrice: number;
   endTime: number;
   endPrice: number;
-  label: string;
-  tone: ChartTone;
-  style: ChartStyle;
+  label?: string;
+  tone?: ChartTone;
+  style?: ChartStyle;
 }
 
 export interface ChartMarker {
   time: number;
-  position: "aboveBar" | "belowBar" | "inBar";
-  shape: "circle" | "square" | "arrowUp" | "arrowDown";
-  tone: ChartTone;
-  text: string;
+  position?: "aboveBar" | "belowBar" | "inBar";
+  shape?: "circle" | "square" | "arrowUp" | "arrowDown";
+  tone?: ChartTone;
+  text?: string;
 }
 
 export interface ChartLine {
   id: string;
   label: string;
-  tone: ChartTone;
-  style: ChartStyle;
+  tone?: ChartTone;
+  style?: ChartStyle;
   points: ChartPoint[];
 }
 
 export interface ChartPatternKeyPoint {
   time: number;
   price: number;
-  label: string;
+  label?: string;
 }
 
 export interface ChartBoundaryLine {
@@ -432,23 +443,23 @@ export interface ChartBoundaryLine {
   startPrice: number;
   endTime: number;
   endPrice: number;
-  type: string;
+  type?: string;
 }
 
 export interface ChartPattern {
   id: string;
   name: string;
-  direction: string;
-  status: string;
+  direction?: string;
+  status?: string;
   confidence?: number | null;
   startTime: number;
   endTime: number;
-  keyPoints: ChartPatternKeyPoint[];
-  boundaryLines: ChartBoundaryLine[];
+  keyPoints?: ChartPatternKeyPoint[];
+  boundaryLines?: ChartBoundaryLine[];
 }
 
 export interface ChartFibonacci {
-  direction: string;
+  direction?: string;
   anchor: {
     startTime: number;
     endTime: number;
@@ -465,33 +476,33 @@ export interface ChartOrderBlock {
   low: number;
   high: number;
   label: string;
-  tone: ChartTone;
+  tone?: ChartTone;
 }
 
 export interface ChartPrediction {
   time: number;
   price: number;
-  direction: string;
+  direction?: string;
   label: string;
 }
 
 export interface ChartCandleHighlight {
   time: number;
-  tone: ChartTone;
-  label: string;
+  tone?: ChartTone;
+  label?: string;
 }
 
 export interface ChartOverlay {
-  priceLines: ChartPriceLine[];
-  levels: ChartLevel[];
-  zones: ChartZone[];
-  segments: ChartSegment[];
-  markers: ChartMarker[];
-  lines: ChartLine[];
-  patterns: ChartPattern[];
+  priceLines?: ChartPriceLine[];
+  levels?: ChartLevel[];
+  zones?: ChartZone[];
+  segments?: ChartSegment[];
+  markers?: ChartMarker[];
+  lines?: ChartLine[];
+  patterns?: ChartPattern[];
   fibonacci?: ChartFibonacci | null;
   orderBlock?: ChartOrderBlock | null;
-  channel: ChartLine[];
+  channel?: ChartLine[];
   candleHighlights?: ChartCandleHighlight[];
   prediction?: ChartPrediction | null;
 }
@@ -530,8 +541,8 @@ export interface ForecastResult {
   models: ForecastModels;
   qualityGate: ForecastQualityGate;
   warnings: ForecastWarning[];
-  strategy?: ForecastStrategyInfo;
-  chart?: ChartOverlay;
+  strategy?: ForecastStrategyInfo | null;
+  chart?: ChartOverlay | null;
   llm?: ForecastLlmAnalysis | null;
 }
 

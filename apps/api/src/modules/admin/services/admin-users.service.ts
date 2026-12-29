@@ -21,6 +21,7 @@ import type {
   AdminUpdateProfileDto,
   AdminUpdateRoleDto,
 } from '../dto/admin-users.dto';
+import type { AdminPageQueryDto } from '../dto/admin-page-query.dto';
 import type {
   AdminApiKeyView,
   AdminSubscriptionView,
@@ -381,14 +382,21 @@ export class AdminUsersService {
     return this.authService.listSessions(userId);
   }
 
-  async listApiKeys(userId: string): Promise<AdminApiKeyView[]> {
+  async listApiKeys(
+    userId: string,
+    query: AdminPageQueryDto,
+  ): Promise<AdminPage<AdminApiKeyView>> {
     await this.requireUser(userId);
 
-    return this.prisma.apiKey.findMany({
-      where: { userId },
+    const cursor = decodeAdminCursor(query.cursor);
+    const rows = await this.prisma.apiKey.findMany({
+      where: { userId, ...adminCursorWhere(cursor) },
       select: API_KEY_SELECT,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
     });
+
+    return toAdminPage(rows, query.limit);
   }
 
   async revokeApiKeys(
@@ -457,15 +465,20 @@ export class AdminUsersService {
       throw emailNotConfigured();
     }
 
-    await this.authService.requestEmailVerification(userId);
-
+    // Audit-first intent: if this insert fails the request fails before any
+    // mail is sent, so a retry sends exactly one email. If delivery fails
+    // afterwards the requested row is kept on purpose (the operator sees the
+    // attempt); mail delivery is at-least-once, see SAAS_ADMIN_FA.md.
     await this.audit.record({
       actor,
       action: 'USER_VERIFICATION_RESENT',
       targetType: 'USER',
       targetId: userId,
+      metadata: { mail: 'requested' },
       requestId,
     });
+
+    await this.authService.requestEmailVerification(userId);
   }
 
   async sendPasswordReset(
@@ -479,15 +492,20 @@ export class AdminUsersService {
       throw emailNotConfigured();
     }
 
-    await this.authService.requestPasswordReset(target.email);
-
+    // Same intent-first ordering as resendVerification. Note that
+    // requestPasswordReset swallows delivery errors by design (the public
+    // endpoint must not reveal whether an account exists), so this action
+    // cannot report a failed send; the requested row is the durable record.
     await this.audit.record({
       actor,
       action: 'USER_PASSWORD_RESET_SENT',
       targetType: 'USER',
       targetId: userId,
+      metadata: { mail: 'requested' },
       requestId,
     });
+
+    await this.authService.requestPasswordReset(target.email);
   }
 
   async cancelDeletion(

@@ -1,15 +1,25 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
-import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable } from "@/components/admin/data-table";
 import { AdminAccessDenied } from "@/components/admin/require-admin";
-import { AdminStatusBadge } from "@/components/admin/status-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useAdminCursorList } from "@/components/admin/use-admin-cursor";
 import { UsageMeter } from "@/components/dashboard/usage-meter";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
+import { useScrollActiveIntoView } from "@/hooks/use-scroll-active-into-view";
 import {
   adminApi,
   getAdminErrorMessage,
@@ -33,7 +43,11 @@ import {
   adminMessages,
   getAuditActionLabel,
   getAuditTargetLabel,
+  getJobStatusLabel,
+  getPaymentStatusLabel,
   getRoleLabel,
+  getSubscriptionStatusLabel,
+  getUserStatusLabel,
 } from "@/lib/admin-messages";
 import type { UsageSummary, UserRole } from "@/lib/contracts";
 import { formatNumber } from "@/lib/format";
@@ -92,6 +106,24 @@ function toIsoDate(value: string): string | null {
   return parsed.toISOString();
 }
 
+/**
+ * The app is RTL by default; for horizontal tab lists the arrow keys follow
+ * the visual direction (APG: Left goes to the next tab in RTL).
+ */
+function isRtlElement(element: HTMLElement): boolean {
+  const explicitDirection = element.closest<HTMLElement>("[dir]")?.dir;
+
+  if (explicitDirection === "rtl") {
+    return true;
+  }
+
+  if (explicitDirection === "ltr") {
+    return false;
+  }
+
+  return document.documentElement.dir === "rtl";
+}
+
 function DetailRow({
   label,
   children,
@@ -101,7 +133,7 @@ function DetailRow({
 }) {
   return (
     <div className="rounded-xl border border-line bg-canvas/50 px-3 py-2">
-      <dt className="text-[11px] font-semibold text-muted">{label}</dt>
+      <dt className="text-caption font-semibold text-muted">{label}</dt>
       <dd className="mt-1 break-words text-xs font-medium text-ink-soft">
         {children}
       </dd>
@@ -131,6 +163,11 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
   const [forbidden, setForbidden] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [tab, setTab] = useState<UserTab>("profile");
+  const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const activeTabRef = useRef<HTMLButtonElement>(null);
+
+  useScrollActiveIntoView(tabListRef, activeTabRef, tab);
 
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState("");
@@ -153,7 +190,6 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
   const [usageLoading, setUsageLoading] = useState(false);
   const [usageError, setUsageError] = useState(false);
   const [sessions, setSessions] = useState<AdminUserSession[]>([]);
-  const [apiKeys, setApiKeys] = useState<AdminApiKey[]>([]);
   const [securityLoading, setSecurityLoading] = useState(false);
   const [securityError, setSecurityError] = useState(false);
 
@@ -198,6 +234,20 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
         { cursor: cursor ?? undefined, limit: 20 },
         { signal },
       ),
+    refreshNonce,
+  );
+
+  const apiKeysList = useAdminCursorList<AdminApiKey>(
+    detail !== null && tab === "security",
+    async (cursor, signal) => {
+      const response = await adminApi.listUserApiKeys(
+        userId,
+        { cursor: cursor ?? undefined, limit: 20 },
+        { signal },
+      );
+
+      return { items: response.apiKeys, nextCursor: response.nextCursor };
+    },
     refreshNonce,
   );
 
@@ -362,17 +412,15 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
       setSecurityError(false);
 
       try {
-        const [sessionsResponse, apiKeysResponse] = await Promise.all([
-          adminApi.listUserSessions(userId, { signal: controller.signal }),
-          adminApi.listUserApiKeys(userId, { signal: controller.signal }),
-        ]);
+        const sessionsResponse = await adminApi.listUserSessions(userId, {
+          signal: controller.signal,
+        });
 
         if (!active) {
           return;
         }
 
         setSessions(sessionsResponse.sessions);
-        setApiKeys(apiKeysResponse.apiKeys);
       } catch (requestError: unknown) {
         if (!active) {
           return;
@@ -602,6 +650,36 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
     }
   }
 
+  function handleTabKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    let nextIndex: number;
+
+    switch (event.key) {
+      case "ArrowRight":
+        nextIndex = isRtlElement(event.currentTarget) ? index - 1 : index + 1;
+        break;
+      case "ArrowLeft":
+        nextIndex = isRtlElement(event.currentTarget) ? index + 1 : index - 1;
+        break;
+      case "Home":
+        nextIndex = 0;
+        break;
+      case "End":
+        nextIndex = tabs.length - 1;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+
+    const normalizedIndex = (nextIndex + tabs.length) % tabs.length;
+    setTab(tabs[normalizedIndex].id);
+    tabButtonRefs.current[normalizedIndex]?.focus();
+  }
+
   if (forbidden) {
     return <AdminAccessDenied />;
   }
@@ -688,19 +766,19 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
       {detailLoading && !detail ? <Loading /> : null}
 
       {detailError ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          action={
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setRefreshNonce((current) => current + 1)}
+            >
+              {adminMessages.retry}
+            </Button>
+          }
         >
-          <p>{detailError}</p>
-          <button
-            type="button"
-            onClick={() => setRefreshNonce((current) => current + 1)}
-            className="self-start rounded-xl bg-red-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-800 sm:self-auto"
-          >
-            {adminMessages.retry}
-          </button>
-        </div>
+          {detailError}
+        </Alert>
       ) : null}
 
       {detail ? (
@@ -711,7 +789,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-[11px] font-bold tracking-wide text-muted">
+                <p className="text-caption font-bold tracking-wide text-muted">
                   {adminMessages.userDetailEmail}
                 </p>
                 <h2
@@ -727,15 +805,15 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <AdminStatusBadge
+                <StatusBadge
                   status={getUserStatus(detail.user)}
-                  kind="user"
+                  label={getUserStatusLabel(getUserStatus(detail.user))}
                 />
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-caption font-semibold ${
                     detail.user.emailVerifiedAt
                       ? "border-mint-200 bg-mint-50 text-mint-900"
-                      : "border-amber-200 bg-amber-50 text-amber-900"
+                      : "border-warning-200 bg-warning-50 text-warning-900"
                   }`}
                 >
                   {detail.user.emailVerifiedAt
@@ -784,16 +862,16 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                   {adminMessages.userDetailEnable}
                 </button>
               ) : (
-                <button
-                  type="button"
+                <Button
+                  variant="danger"
+                  size="sm"
                   onClick={() => {
                     setDialogError(null);
                     setDialog({ kind: "disable" });
                   }}
-                  className="rounded-xl bg-red-700 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-800"
                 >
                   {adminMessages.userDetailDisable}
-                </button>
+                </Button>
               )}
 
               <button
@@ -858,38 +936,46 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
           </section>
 
           {notice ? (
-            <p
-              role="status"
-              className="rounded-2xl border border-mint-200 bg-mint-50 px-4 py-3 text-xs font-medium text-mint-900"
-            >
+            <Alert tone="success" role="status" size="xs">
               {notice}
-            </p>
+            </Alert>
           ) : null}
 
           {actionError ? (
-            <p
-              role="alert"
-              className="rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-xs font-medium text-red-800"
-            >
-              {actionError}
-            </p>
+            <Alert size="xs">{actionError}</Alert>
           ) : null}
 
           <div
+            ref={tabListRef}
             role="tablist"
             aria-label={adminMessages.userTabsLabel}
-            className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-line bg-paper p-1.5 shadow-card"
+            tabIndex={0}
+            className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-line bg-paper p-1.5 shadow-card focus-visible:outline-2 focus-visible:outline-offset-2"
           >
-            {tabs.map((item) => (
+            {tabs.map((item, index) => (
               <button
                 key={item.id}
+                ref={(element) => {
+                  tabButtonRefs.current[index] = element;
+
+                  // Only the selected tab becomes the scroll target. The
+                  // element guard keeps ref cleanups (called with null) from
+                  // clearing a target that was already set for the new tab.
+                  if (element && tab === item.id) {
+                    activeTabRef.current = element;
+                  }
+                }}
                 type="button"
                 role="tab"
                 id={`user-tab-button-${item.id}`}
                 aria-selected={tab === item.id}
-                aria-controls={`user-tab-${item.id}`}
+                aria-controls={
+                  tab === item.id ? `user-tab-${item.id}` : undefined
+                }
+                tabIndex={tab === item.id ? 0 : -1}
                 onClick={() => setTab(item.id)}
-                className={`inline-flex shrink-0 items-center rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                   tab === item.id
                     ? "bg-ink text-paper"
                     : "text-muted hover:bg-ink/5 hover:text-ink"
@@ -957,7 +1043,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       <option value="ADMIN">{adminMessages.roleAdmin}</option>
                     </select>
                   </Field>
-                  <p className="text-[11px] leading-6 text-muted">
+                  <p className="text-caption leading-6 text-muted">
                     {adminMessages.userDetailRoleHint}
                   </p>
                   <button
@@ -1001,9 +1087,11 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       id: "status",
                       header: adminMessages.subscriptionsColumnStatus,
                       render: (subscription) => (
-                        <AdminStatusBadge
+                        <StatusBadge
                           status={subscription.status}
-                          kind="subscription"
+                          label={getSubscriptionStatusLabel(
+                            subscription.status,
+                          )}
                         />
                       ),
                     },
@@ -1042,7 +1130,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                               setDialogError(null);
                               setDialog({ kind: "cancelSubscription" });
                             }}
-                            className="font-semibold text-red-700 underline-offset-4 hover:text-red-900 hover:underline"
+                            className="inline-flex min-h-11 items-center font-semibold text-danger-700 underline-offset-4 hover:text-danger-900 hover:underline"
                           >
                             {adminMessages.userSubscriptionCancel}
                           </button>
@@ -1061,7 +1149,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                     <h2 className="text-sm font-bold text-ink">
                       {adminMessages.userSubscriptionGrant}
                     </h2>
-                    <p className="text-[11px] leading-6 text-muted">
+                    <p className="text-caption leading-6 text-muted">
                       {adminMessages.userSubscriptionGrantHint}
                     </p>
                     <Field label={adminMessages.userSubscriptionPlan}>
@@ -1104,12 +1192,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       />
                     </Field>
                     {grantError ? (
-                      <p
-                        role="alert"
-                        className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
-                      >
-                        {grantError}
-                      </p>
+                      <Alert size="xs">{grantError}</Alert>
                     ) : null}
                     <button
                       type="submit"
@@ -1130,7 +1213,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                     <h2 className="text-sm font-bold text-ink">
                       {adminMessages.userSubscriptionExtend}
                     </h2>
-                    <p className="text-[11px] leading-6 text-muted">
+                    <p className="text-caption leading-6 text-muted">
                       {adminMessages.userSubscriptionExtendHint}
                     </p>
                     <Field label={adminMessages.userSubscriptionPeriodEnd}>
@@ -1155,12 +1238,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       />
                     </Field>
                     {extendError ? (
-                      <p
-                        role="alert"
-                        className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
-                      >
-                        {extendError}
-                      </p>
+                      <Alert size="xs">{extendError}</Alert>
                     ) : null}
                     <button
                       type="submit"
@@ -1199,7 +1277,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       render: (payment) => (
                         <span
                           dir="ltr"
-                          className="font-mono text-[11px]"
+                          className="font-mono text-caption"
                           title={payment.id}
                         >
                           {payment.id.slice(0, 8)}…
@@ -1219,9 +1297,9 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       id: "status",
                       header: adminMessages.paymentsColumnStatus,
                       render: (payment) => (
-                        <AdminStatusBadge
+                        <StatusBadge
                           status={payment.status}
-                          kind="payment"
+                          label={getPaymentStatusLabel(payment.status)}
                         />
                       ),
                     },
@@ -1229,7 +1307,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       id: "refId",
                       header: adminMessages.paymentsColumnRefId,
                       render: (payment) => (
-                        <span dir="ltr" className="font-mono text-[11px]">
+                        <span dir="ltr" className="font-mono text-caption">
                           {payment.refId ?? adminMessages.notAvailable}
                         </span>
                       ),
@@ -1274,21 +1352,20 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
               <div className="space-y-3">
                 {usageLoading ? <Loading /> : null}
                 {usageError ? (
-                  <div
-                    role="alert"
-                    className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-xs text-red-800 sm:flex-row sm:items-center sm:justify-between"
+                  <Alert
+                    size="xs"
+                    action={
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setRefreshNonce((current) => current + 1)}
+                      >
+                        {adminMessages.retry}
+                      </Button>
+                    }
                   >
-                    <p>{adminMessages.userUsageLoadError}</p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRefreshNonce((current) => current + 1)
-                      }
-                      className="btn-secondary px-3 py-1.5 text-xs"
-                    >
-                      {adminMessages.retry}
-                    </button>
-                  </div>
+                    {adminMessages.userUsageLoadError}
+                  </Alert>
                 ) : null}
                 {!usageLoading && !usageError && usage ? (
                   <UsageMeter usage={usage as UsageSummary} />
@@ -1321,7 +1398,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       render: (job) => (
                         <span
                           dir="ltr"
-                          className="font-mono text-[11px] font-bold"
+                          className="font-mono text-caption font-bold"
                         >
                           {job.symbol ?? adminMessages.notAvailable}
                         </span>
@@ -1340,14 +1417,17 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       id: "status",
                       header: adminMessages.jobsColumnStatus,
                       render: (job) => (
-                        <AdminStatusBadge status={job.status} kind="job" />
+                        <StatusBadge
+                          status={job.status}
+                          label={getJobStatusLabel(job.status)}
+                        />
                       ),
                     },
                     {
                       id: "error",
                       header: adminMessages.jobsColumnError,
                       render: (job) => (
-                        <span dir="ltr" className="text-[11px] text-red-700">
+                        <span dir="ltr" className="text-caption text-danger-700">
                           {job.errorCode ??
                             job.error?.code ??
                             adminMessages.notAvailable}
@@ -1380,27 +1460,29 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
 
             {tab === "security" ? (
               <div className="space-y-4">
-                {securityLoading ? <Loading /> : null}
+                {securityLoading || apiKeysList.loading ? <Loading /> : null}
 
-                {securityError ? (
-                  <div
-                    role="alert"
-                    className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-xs text-red-800 sm:flex-row sm:items-center sm:justify-between"
+                {securityError || apiKeysList.error ? (
+                  <Alert
+                    size="xs"
+                    action={
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setRefreshNonce((current) => current + 1)}
+                      >
+                        {adminMessages.retry}
+                      </Button>
+                    }
                   >
-                    <p>{adminMessages.userTabLoadError}</p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRefreshNonce((current) => current + 1)
-                      }
-                      className="btn-secondary px-3 py-1.5 text-xs"
-                    >
-                      {adminMessages.retry}
-                    </button>
-                  </div>
+                    {adminMessages.userTabLoadError}
+                  </Alert>
                 ) : null}
 
-                {!securityLoading && !securityError ? (
+                {!securityLoading &&
+                !securityError &&
+                !apiKeysList.loading &&
+                !apiKeysList.error ? (
                   <>
                     <DataTable
                       caption={adminMessages.userSessionsTitle}
@@ -1415,7 +1497,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                           render: (session) => (
                             <span
                               dir="ltr"
-                              className="block max-w-64 truncate text-[11px]"
+                              className="block max-w-64 truncate text-caption"
                               title={session.userAgent ?? undefined}
                             >
                               {session.userAgent ??
@@ -1461,7 +1543,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
 
                     <DataTable
                       caption={adminMessages.userApiKeysTitle}
-                      rows={apiKeys}
+                      rows={apiKeysList.items}
                       getRowKey={(apiKey) => apiKey.id}
                       emptyMessage={adminMessages.userApiKeysEmpty}
                       minWidthClassName="min-w-[48rem]"
@@ -1479,7 +1561,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                           id: "prefix",
                           header: adminMessages.userApiKeyPrefix,
                           render: (apiKey) => (
-                            <span dir="ltr" className="font-mono text-[11px]">
+                            <span dir="ltr" className="font-mono text-caption">
                               {apiKey.prefix}
                             </span>
                           ),
@@ -1501,7 +1583,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                           header: adminMessages.userApiKeyRevokedAt,
                           render: (apiKey) =>
                             apiKey.revokedAt ? (
-                              <span className="font-semibold text-red-700">
+                              <span className="font-semibold text-danger-700">
                                 {adminMessages.userApiKeyRevoked} —{" "}
                                 {formatDate(apiKey.revokedAt)}
                               </span>
@@ -1522,6 +1604,17 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                         },
                       ]}
                     />
+
+                    {apiKeysList.hasMore ? (
+                      <button
+                        type="button"
+                        onClick={apiKeysList.loadMore}
+                        disabled={apiKeysList.loadingMore}
+                        className="btn-secondary px-4 py-2 text-xs"
+                      >
+                        {adminMessages.userLoadMore}
+                      </button>
+                    ) : null}
                   </>
                 ) : null}
               </div>
@@ -1561,7 +1654,7 @@ export function AdminUserDetailPage({ userId }: { userId: string }) {
                       render: (entry) => (
                         <span
                           dir="ltr"
-                          className="font-mono text-[11px] text-muted"
+                          className="font-mono text-caption text-muted"
                         >
                           {getAuditTargetLabel(entry.targetType)}
                           {entry.targetId ? ` / ${entry.targetId}` : ""}

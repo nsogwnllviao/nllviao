@@ -2,17 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  PaymentStatusBadge,
-  getCurrencyLabel,
-} from "@/components/profile/status-badges";
 import { Loading } from "@/components/ui/loading";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import type { PaymentSummary } from "@/lib/contracts";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import {
+  formatDateTime,
+  formatNumber,
+  getCurrencyLabel,
+} from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { listPayments } from "@/lib/profile-api";
 import { getRequestErrorMessage } from "@/lib/profile-errors";
-import { profileMessages } from "@/lib/profile-messages";
+import {
+  getPaymentStatusLabel,
+  profileMessages,
+} from "@/lib/profile-messages";
 
 const PAGE_SIZE = 20;
 
@@ -134,23 +140,22 @@ export function PaymentsContent() {
       <h2 className="section-heading">{profileMessages.paymentsTitle}</h2>
 
       {loadError ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          action={
+            <Button
+              variant="danger"
+              onClick={() => {
+                void handleRetry();
+              }}
+              disabled={isRetrying}
+              aria-busy={isRetrying}
+            >
+              {messages.retry}
+            </Button>
+          }
         >
-          <p>{loadError}</p>
-          <button
-            type="button"
-            onClick={() => {
-              void handleRetry();
-            }}
-            disabled={isRetrying}
-            aria-busy={isRetrying}
-            className="self-start rounded-xl bg-red-700 px-4 py-2 font-semibold text-white disabled:opacity-60 sm:self-auto"
-          >
-            {messages.retry}
-          </button>
-        </div>
+          {loadError}
+        </Alert>
       ) : null}
 
       {!loadError && payments.length === 0 ? (
@@ -160,7 +165,12 @@ export function PaymentsContent() {
       ) : null}
 
       {!loadError && payments.length > 0 ? (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-paper shadow-card">
+        <div
+          className="overflow-x-auto rounded-2xl border border-line bg-paper shadow-card focus-visible:outline-2 focus-visible:outline-offset-2"
+          role="region"
+          aria-label={profileMessages.paymentsTableLabel}
+          tabIndex={0}
+        >
           <table className="w-full min-w-[46rem] border-collapse text-sm">
             <caption className="sr-only">
               {profileMessages.paymentsTableCaption}
@@ -203,7 +213,10 @@ export function PaymentsContent() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <PaymentStatusBadge status={payment.status} />
+                    <StatusBadge
+                      status={payment.status}
+                      label={getPaymentStatusLabel(payment.status)}
+                    />
                   </td>
                   <td className="px-4 py-3 text-muted">
                     <time dir="ltr" dateTime={payment.createdAt}>
@@ -222,7 +235,7 @@ export function PaymentsContent() {
                   <td className="px-4 py-3">
                     <Link
                       href={`/payments/${payment.id}`}
-                      className="link-quiet whitespace-nowrap text-xs"
+                      className="link-quiet inline-flex min-h-11 items-center whitespace-nowrap text-xs"
                     >
                       {profileMessages.viewReceipt}
                     </Link>
@@ -235,7 +248,7 @@ export function PaymentsContent() {
       ) : null}
 
       {loadMoreError ? (
-        <p role="alert" className="text-sm font-medium text-red-700">
+        <p role="alert" className="text-sm font-medium text-danger-700">
           {loadMoreError}
         </p>
       ) : null}

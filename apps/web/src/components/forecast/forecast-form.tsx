@@ -11,6 +11,8 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { FormField } from "@/components/auth/form-field";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import {
   ArrowLeftIcon,
@@ -18,13 +20,16 @@ import {
   LayersIcon,
   SparkIcon,
 } from "@/components/ui/icons";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { revalidateField, setFieldError } from "@/lib/form-errors";
 import type {
   CreateForecastRequest,
   CreateForecastResponse,
   ForecastAnalysis,
   ForecastMarket,
   ForecastMethod,
+  ForecastSession,
   ForecastTimeframe,
   StrategiesResponse,
   StrategySummary,
@@ -50,10 +55,32 @@ const TIMEFRAMES: ForecastTimeframe[] = [
   "1d",
 ];
 
+const SESSIONS: ForecastSession[] = [
+  "utc",
+  "new_york",
+  "japan",
+  "california",
+  "england",
+  "london",
+];
+
+// Matches the API default (CreateForecastDto) so an untouched form sends
+// the same effective session as before this field was exposed.
+const DEFAULT_SESSION: ForecastSession = "utc";
+
 const MARKET_LABELS: Record<ForecastMarket, string> = {
   crypto: messages.forecastMarketCrypto,
   forex: messages.forecastMarketForex,
   stock: messages.forecastMarketStock,
+};
+
+const SESSION_LABELS: Record<ForecastSession, string> = {
+  utc: messages.forecastSessionUtc,
+  new_york: messages.forecastSessionNewYork,
+  japan: messages.forecastSessionJapan,
+  california: messages.forecastSessionCalifornia,
+  england: messages.forecastSessionEngland,
+  london: messages.forecastSessionLondon,
 };
 
 const ANALYSIS_OPTIONS: Array<{
@@ -77,6 +104,7 @@ const METHOD_OPTIONS: Array<{
 interface FieldErrors {
   market?: string;
   timeframe?: string;
+  session?: string;
   symbol?: string;
   analysis?: string;
   method?: string;
@@ -90,12 +118,93 @@ function getDefaultCandles(maxCandles: number): number {
   return Math.min(DEFAULT_CANDLES, Math.max(MIN_CANDLES, maxCandles));
 }
 
+// Issue #155: every error slot stays mounted so inserting a message never
+// moves the submit button. Two lines are reserved while the slot's container
+// is narrow enough for a message to wrap; wide containers need only one.
+const ERROR_SLOT_CLASSES =
+  "min-h-[2.5rem] text-sm font-medium text-danger-700 @min-[32rem]:min-h-[1.25rem]";
+
 function getSelectClasses(hasError: boolean): string {
   const borderClasses = hasError
-    ? "border-red-400 hover:border-red-400 focus-visible:border-red-500 focus-visible:ring-red-500/15"
+    ? "border-danger-400 hover:border-danger-400 focus-visible:border-danger-500 focus-visible:ring-danger-500/15"
     : "border-line-strong hover:border-ink/25 focus-visible:border-mint-500 focus-visible:ring-mint-500/15";
 
   return `w-full cursor-pointer rounded-xl border bg-white/80 px-3.5 py-2.5 text-sm text-ink shadow-sm outline-none transition-colors duration-200 focus-visible:ring-4 ${borderClasses}`;
+}
+
+function validateSymbolValue(value: string): string | undefined {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return messages.forecastSymbolRequired;
+  }
+
+  if (trimmed.length > SYMBOL_MAX_LENGTH) {
+    return messages.forecastSymbolTooLong;
+  }
+
+  if (!SYMBOL_PATTERN.test(trimmed)) {
+    return messages.forecastSymbolInvalid;
+  }
+
+  return undefined;
+}
+
+function validateCandlesValue(
+  value: string,
+  maxCandles: number,
+): string | undefined {
+  const raw = value.trim();
+
+  if (!raw) {
+    return messages.forecastCandlesRequired;
+  }
+
+  const parsed = Number(raw);
+
+  if (!Number.isInteger(parsed)) {
+    return messages.forecastCandlesInteger;
+  }
+
+  if (parsed < MIN_CANDLES) {
+    return messages.forecastCandlesMin;
+  }
+
+  if (parsed > maxCandles) {
+    return messages.forecastCandlesMax(maxCandles);
+  }
+
+  return undefined;
+}
+
+function validateOptionValue<T>(
+  value: T,
+  options: readonly T[],
+): string | undefined {
+  return options.includes(value) ? undefined : messages.forecastOptionInvalid;
+}
+
+function validateTimeframeValue(
+  value: ForecastTimeframe,
+  available: readonly ForecastTimeframe[],
+  mode: ForecastMode,
+): string | undefined {
+  if (available.includes(value)) {
+    return undefined;
+  }
+
+  return mode === "strategy"
+    ? messages.forecastStrategyInvalidTimeframe
+    : messages.forecastOptionInvalid;
+}
+
+function validateStrategyValue(
+  mode: ForecastMode,
+  strategy: StrategySummary | undefined,
+): string | undefined {
+  return mode === "strategy" && !strategy
+    ? messages.forecastStrategyRequired
+    : undefined;
 }
 
 function getCreateForecastErrorMessage(error: unknown): string {
@@ -145,6 +254,7 @@ export function ForecastForm() {
   const [market, setMarket] = useState<ForecastMarket>("crypto");
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState<ForecastTimeframe>("4h");
+  const [session, setSession] = useState<ForecastSession>(DEFAULT_SESSION);
   const [analysis, setAnalysis] = useState<ForecastAnalysis[]>([
     "technical",
     "indicator",
@@ -156,11 +266,16 @@ export function ForecastForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusFirstError = useFocusFirstError(formRef);
   const usageController = useRef<AbortController | null>(null);
+  const strategiesController = useRef<AbortController | null>(null);
   const marketId = useId();
   const timeframeId = useId();
+  const sessionId = useId();
   const marketErrorId = useId();
   const timeframeErrorId = useId();
+  const sessionErrorId = useId();
   const analysisErrorId = useId();
   const methodErrorId = useId();
   const strategyIdValue = useId();
@@ -210,45 +325,62 @@ export function ForecastForm() {
     };
   }, [fetchUsage]);
 
-  useEffect(() => {
+  const fetchStrategies = useCallback(async () => {
+    strategiesController.current?.abort();
+
     const controller = new AbortController();
+    strategiesController.current = controller;
 
-    void (async () => {
-      try {
-        const response = await apiFetch<StrategiesResponse>("/strategies", {
-          signal: controller.signal,
-        });
-        const list = Array.isArray(response?.strategies)
-          ? response.strategies.filter(
-              (item) => typeof item?.id === "string" && item.id.length > 0,
-            )
-          : [];
+    try {
+      const response = await apiFetch<StrategiesResponse>("/strategies", {
+        signal: controller.signal,
+      });
+      const list = Array.isArray(response?.strategies)
+        ? response.strategies.filter(
+            (item) => typeof item?.id === "string" && item.id.length > 0,
+          )
+        : [];
 
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setStrategies(list);
-        setStrategyId((current) => current || list[0]?.id || "");
-      } catch {
-        if (!controller.signal.aborted) {
-          setStrategiesError(messages.forecastStrategyLoadError);
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setStrategiesLoading(false);
-        }
+      if (controller.signal.aborted) {
+        return;
       }
+
+      setStrategies(list);
+      setStrategiesError(null);
+      setStrategyId((current) => current || list[0]?.id || "");
+    } catch {
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      setStrategies([]);
+      setStrategiesError(messages.forecastStrategyLoadError);
+    } finally {
+      if (!controller.signal.aborted) {
+        setStrategiesLoading(false);
+      }
+
+      if (strategiesController.current === controller) {
+        strategiesController.current = null;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      await fetchStrategies();
     })();
 
     return () => {
-      controller.abort();
+      strategiesController.current?.abort();
     };
-  }, []);
+  }, [fetchStrategies]);
 
   const maxCandles = usage?.maxCandles ?? 0;
   const planLabel = usage ? getPlanLabel(usage.planId) : "";
   const selectedStrategy = strategies.find((item) => item.id === strategyId);
+  const hasStrategySelect =
+    !strategiesLoading && !strategiesError && strategies.length > 0;
   const strategyTimeframes = selectedStrategy?.timeframes ?? TIMEFRAMES;
   const availableTimeframes =
     mode === "strategy" ? strategyTimeframes : TIMEFRAMES;
@@ -264,17 +396,64 @@ export function ForecastForm() {
     setFormError(null);
   }
 
+  function revalidateWith(
+    field: keyof FieldErrors,
+    validateValue: () => string | undefined,
+  ) {
+    setErrors((current) => revalidateField(current, field, validateValue));
+    setFormError(null);
+  }
+
+  function validateWith(
+    field: keyof FieldErrors,
+    error: string | undefined,
+  ) {
+    setErrors((current) => setFieldError(current, field, error));
+  }
+
   function handleMarketChange(event: ChangeEvent<HTMLSelectElement>) {
-    setMarket(event.target.value as ForecastMarket);
-    clearError("market");
+    const value = event.target.value as ForecastMarket;
+
+    setMarket(value);
+    revalidateWith("market", () => validateOptionValue(value, MARKETS));
+  }
+
+  function handleMarketBlur() {
+    validateWith("market", validateOptionValue(market, MARKETS));
   }
 
   function handleTimeframeChange(event: ChangeEvent<HTMLSelectElement>) {
-    setTimeframe(event.target.value as ForecastTimeframe);
-    clearError("timeframe");
+    const value = event.target.value as ForecastTimeframe;
+
+    setTimeframe(value);
+    revalidateWith("timeframe", () =>
+      validateTimeframeValue(value, availableTimeframes, mode),
+    );
+  }
+
+  function handleTimeframeBlur() {
+    validateWith(
+      "timeframe",
+      validateTimeframeValue(timeframe, availableTimeframes, mode),
+    );
+  }
+
+  function handleSessionChange(event: ChangeEvent<HTMLSelectElement>) {
+    const value = event.target.value as ForecastSession;
+
+    setSession(value);
+    revalidateWith("session", () => validateOptionValue(value, SESSIONS));
+  }
+
+  function handleSessionBlur() {
+    validateWith("session", validateOptionValue(session, SESSIONS));
   }
 
   function handleModeChange(nextMode: ForecastMode) {
+    if (nextMode === "strategy" && strategiesLoading) {
+      return;
+    }
+
     setMode(nextMode);
     clearError("strategy");
     clearError("timeframe");
@@ -293,103 +472,137 @@ export function ForecastForm() {
     const next = strategies.find((item) => item.id === nextId);
 
     setStrategyId(nextId);
-    clearError("strategy");
+    revalidateWith("strategy", () =>
+      validateStrategyValue("strategy", next),
+    );
 
     if (next) {
       setTimeframe(next.defaultTimeframe);
-      clearError("timeframe");
+      revalidateWith("timeframe", () =>
+        validateTimeframeValue(
+          next.defaultTimeframe,
+          next.timeframes,
+          "strategy",
+        ),
+      );
     }
   }
 
+  function handleStrategyBlur() {
+    validateWith("strategy", validateStrategyValue(mode, selectedStrategy));
+  }
+
   function handleSymbolChange(event: ChangeEvent<HTMLInputElement>) {
-    setSymbol(event.target.value);
-    clearError("symbol");
+    const value = event.target.value;
+
+    setSymbol(value);
+    revalidateWith("symbol", () => validateSymbolValue(value));
   }
 
   function handleSymbolBlur() {
-    const nextErrors = validate();
-    setErrors((current) => ({ ...current, symbol: nextErrors.symbol }));
+    validateWith("symbol", validateSymbolValue(symbol));
   }
 
   function toggleAnalysis(value: ForecastAnalysis) {
-    setAnalysis((current) =>
-      current.includes(value)
-        ? current.filter((item) => item !== value)
-        : [...current, value],
+    const next = analysis.includes(value)
+      ? analysis.filter((item) => item !== value)
+      : [...analysis, value];
+
+    setAnalysis(next);
+    revalidateWith("analysis", () =>
+      next.length === 0 ? messages.forecastAnalysisRequired : undefined,
     );
-    clearError("analysis");
+  }
+
+  function handleAnalysisBlur() {
+    validateWith(
+      "analysis",
+      analysis.length === 0 ? messages.forecastAnalysisRequired : undefined,
+    );
   }
 
   function toggleMethod(value: ForecastMethod) {
-    setMethod((current) =>
-      current.includes(value)
-        ? current.filter((item) => item !== value)
-        : [...current, value],
+    const next = method.includes(value)
+      ? method.filter((item) => item !== value)
+      : [...method, value];
+
+    setMethod(next);
+    revalidateWith("method", () =>
+      next.length === 0 ? messages.forecastMethodRequired : undefined,
     );
-    clearError("method");
+  }
+
+  function handleMethodBlur() {
+    validateWith(
+      "method",
+      method.length === 0 ? messages.forecastMethodRequired : undefined,
+    );
   }
 
   function handleCandlesChange(event: ChangeEvent<HTMLInputElement>) {
-    setCandles(event.target.value);
-    clearError("candles");
+    const value = event.target.value;
+
+    setCandles(value);
+    revalidateWith("candles", () =>
+      validateCandlesValue(value, maxCandles),
+    );
   }
 
   function handleCandlesBlur() {
-    const nextErrors = validate();
-    setErrors((current) => ({ ...current, candles: nextErrors.candles }));
+    validateWith("candles", validateCandlesValue(candles, maxCandles));
   }
 
   function validate(): FieldErrors {
     const nextErrors: FieldErrors = {};
-    const trimmedSymbol = symbol.trim();
+    const symbolError = validateSymbolValue(symbol);
+    const marketError = validateOptionValue(market, MARKETS);
+    const sessionError = validateOptionValue(session, SESSIONS);
+    const timeframeError = validateTimeframeValue(
+      timeframe,
+      availableTimeframes,
+      mode,
+    );
+    const strategyError = validateStrategyValue(mode, selectedStrategy);
+    const analysisError =
+      mode === "forecast" && analysis.length === 0
+        ? messages.forecastAnalysisRequired
+        : undefined;
+    const methodError =
+      mode === "forecast" && method.length === 0
+        ? messages.forecastMethodRequired
+        : undefined;
+    const candlesError = validateCandlesValue(candles, maxCandles);
 
-    if (!trimmedSymbol) {
-      nextErrors.symbol = messages.forecastSymbolRequired;
-    } else if (trimmedSymbol.length > SYMBOL_MAX_LENGTH) {
-      nextErrors.symbol = messages.forecastSymbolTooLong;
-    } else if (!SYMBOL_PATTERN.test(trimmedSymbol)) {
-      nextErrors.symbol = messages.forecastSymbolInvalid;
+    if (symbolError) {
+      nextErrors.symbol = symbolError;
     }
 
-    if (!MARKETS.includes(market)) {
-      nextErrors.market = messages.forecastOptionInvalid;
+    if (marketError) {
+      nextErrors.market = marketError;
     }
 
-    if (!availableTimeframes.includes(timeframe)) {
-      nextErrors.timeframe =
-        mode === "strategy"
-          ? messages.forecastStrategyInvalidTimeframe
-          : messages.forecastOptionInvalid;
+    if (sessionError) {
+      nextErrors.session = sessionError;
     }
 
-    if (mode === "strategy") {
-      if (!selectedStrategy) {
-        nextErrors.strategy = messages.forecastStrategyRequired;
-      }
-    } else {
-      if (analysis.length === 0) {
-        nextErrors.analysis = messages.forecastAnalysisRequired;
-      }
-
-      if (method.length === 0) {
-        nextErrors.method = messages.forecastMethodRequired;
-      }
+    if (timeframeError) {
+      nextErrors.timeframe = timeframeError;
     }
 
-    const rawCandles = candles.trim();
+    if (strategyError) {
+      nextErrors.strategy = strategyError;
+    }
 
-    if (!rawCandles) {
-      nextErrors.candles = messages.forecastCandlesRequired;
-    } else {
-      const parsedCandles = Number(rawCandles);
+    if (analysisError) {
+      nextErrors.analysis = analysisError;
+    }
 
-      if (!Number.isInteger(parsedCandles)) {
-        nextErrors.candles = messages.forecastCandlesInteger;
-      } else if (parsedCandles < MIN_CANDLES) {
-        nextErrors.candles = messages.forecastCandlesMin;
-      } else if (parsedCandles > maxCandles) {
-        nextErrors.candles = messages.forecastCandlesMax(maxCandles);
-      }
+    if (methodError) {
+      nextErrors.method = methodError;
+    }
+
+    if (candlesError) {
+      nextErrors.candles = candlesError;
     }
 
     return nextErrors;
@@ -398,7 +611,7 @@ export function ForecastForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (submitting.current || !usage) {
+    if (submitting.current || !usage || strategiesLoading) {
       return;
     }
 
@@ -408,6 +621,7 @@ export function ForecastForm() {
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
+      focusFirstError();
       return;
     }
 
@@ -419,6 +633,7 @@ export function ForecastForm() {
       market,
       symbol: symbol.trim(),
       timeframe,
+      session,
       analysis: analysis.length > 0 ? analysis : ["technical"],
       method: method.length > 0 ? method : ["ml"],
       candles: Number(candles),
@@ -456,29 +671,22 @@ export function ForecastForm() {
 
   if (usageError) {
     return (
-      <div
-        role="alert"
-        className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+      <Alert
+        action={
+          <Button
+            variant="danger"
+            onClick={() => {
+              setUsageLoading(true);
+              setUsageError(null);
+              void fetchUsage();
+            }}
+          >
+            {messages.forecastUsageRetry}
+          </Button>
+        }
       >
-        <p className="flex items-start gap-2.5 font-medium">
-          <span
-            aria-hidden="true"
-            className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-          />
-          {usageError}
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            setUsageLoading(true);
-            setUsageError(null);
-            void fetchUsage();
-          }}
-          className="self-start rounded-xl bg-red-700 px-4 py-2 font-semibold text-white transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 sm:self-auto"
-        >
-          {messages.forecastUsageRetry}
-        </button>
-      </div>
+        <p className="font-medium">{usageError}</p>
+      </Alert>
     );
   }
 
@@ -488,21 +696,13 @@ export function ForecastForm() {
 
   return (
     <form
+      ref={formRef}
       noValidate
       onSubmit={handleSubmit}
-      className="space-y-8 rounded-[2rem] border border-line bg-paper p-6 shadow-card sm:p-8"
+      className="space-y-8 rounded-panel border border-line bg-paper p-6 shadow-card sm:p-8"
     >
       {formError ? (
-        <p
-          role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm font-medium text-red-800"
-        >
-          <span
-            aria-hidden="true"
-            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-          />
-          {formError}
-        </p>
+        <Alert>{formError}</Alert>
       ) : null}
 
       <div className="grid gap-2.5 sm:grid-cols-2">
@@ -519,10 +719,11 @@ export function ForecastForm() {
               key={option.value}
               type="button"
               aria-pressed={selected}
+              disabled={option.value === "strategy" && strategiesLoading}
               onClick={() => {
                 handleModeChange(option.value);
               }}
-              className={`rounded-xl border px-4 py-3 text-sm font-bold transition-colors ${
+              className={`rounded-xl border px-4 py-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                 selected
                   ? "border-ink bg-ink text-mint-200"
                   : "border-line bg-white/60 text-ink-soft hover:border-line-strong"
@@ -535,24 +736,51 @@ export function ForecastForm() {
       </div>
 
       {mode === "strategy" ? (
-        <div className="space-y-2 rounded-2xl border border-line bg-canvas/40 p-4">
-          <label htmlFor={strategyIdValue} className="field-label">
+        <div
+          aria-busy={strategiesLoading}
+          className="@container space-y-2 rounded-2xl border border-line bg-canvas/40 p-4"
+        >
+          <label
+            htmlFor={hasStrategySelect ? strategyIdValue : undefined}
+            className="field-label"
+          >
             {messages.forecastStrategySelect}
           </label>
           {strategiesLoading ? (
             <p className="text-sm text-muted">{messages.forecastStrategyLoading}</p>
           ) : strategiesError ? (
-            <p role="alert" className="text-sm font-medium text-red-700">
-              {strategiesError}
-            </p>
+            <Alert
+              action={
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    setStrategiesLoading(true);
+                    setStrategiesError(null);
+                    clearError("strategy");
+                    void fetchStrategies();
+                  }}
+                >
+                  {messages.forecastStrategyRetry}
+                </Button>
+              }
+            >
+              <p className="font-medium">{strategiesError}</p>
+            </Alert>
+          ) : strategies.length === 0 ? (
+            <p className="text-sm text-muted">{messages.forecastStrategyEmpty}</p>
           ) : (
             <select
               id={strategyIdValue}
               name="strategy"
               value={strategyId}
               onChange={handleStrategyChange}
+              onBlur={handleStrategyBlur}
               aria-invalid={errors.strategy ? true : undefined}
-              aria-describedby={errors.strategy ? strategyErrorId : undefined}
+              aria-describedby={
+                hasStrategySelect && errors.strategy
+                  ? strategyErrorId
+                  : undefined
+              }
               className={getSelectClasses(Boolean(errors.strategy))}
             >
               {strategies.map((item) => (
@@ -566,16 +794,18 @@ export function ForecastForm() {
             <div className="space-y-1 text-xs leading-6 text-muted">
               <p>{selectedStrategy.description}</p>
               <p>{messages.forecastStrategyTimeframeHint(strategyTimeframes.join(" · "))}</p>
-              <p className="text-[11px] text-muted">
+              <p className="text-caption text-muted">
                 {messages.forecastStrategyTimeframeLocked}
               </p>
             </div>
           ) : null}
-          {errors.strategy ? (
-            <p id={strategyErrorId} className="text-sm font-medium text-red-700">
-              {errors.strategy}
-            </p>
-          ) : null}
+          <p
+            id={strategyErrorId}
+            role="alert"
+            className={ERROR_SLOT_CLASSES}
+          >
+            {errors.strategy ?? ""}
+          </p>
         </div>
       ) : null}
 
@@ -587,7 +817,7 @@ export function ForecastForm() {
           <p className="text-sm font-bold text-ink">
             {messages.forecastConfigTitle}
           </p>
-          <span className="ms-auto inline-flex items-center gap-1.5 rounded-full border border-mint-200 bg-mint-50 px-3 py-1 text-[10px] font-bold text-mint-800">
+          <span className="ms-auto inline-flex items-center gap-1.5 rounded-full border border-mint-200 bg-mint-50 px-3 py-1 text-2xs font-bold text-mint-800">
             <span
               aria-hidden="true"
               className="h-1.5 w-1.5 rounded-full bg-mint-500"
@@ -597,7 +827,7 @@ export function ForecastForm() {
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <div className="space-y-2">
+          <div className="@container space-y-2">
             <label htmlFor={marketId} className="field-label">
               {messages.forecastMarket}
             </label>
@@ -606,6 +836,7 @@ export function ForecastForm() {
               name="market"
               value={market}
               onChange={handleMarketChange}
+              onBlur={handleMarketBlur}
               aria-invalid={errors.market ? true : undefined}
               aria-describedby={errors.market ? marketErrorId : undefined}
               className={getSelectClasses(Boolean(errors.market))}
@@ -616,17 +847,16 @@ export function ForecastForm() {
                 </option>
               ))}
             </select>
-            {errors.market ? (
-              <p
-                id={marketErrorId}
-                className="text-sm font-medium text-red-700"
-              >
-                {errors.market}
-              </p>
-            ) : null}
+            <p
+              id={marketErrorId}
+              role="alert"
+              className={ERROR_SLOT_CLASSES}
+            >
+              {errors.market ?? ""}
+            </p>
           </div>
 
-          <div className="space-y-2">
+          <div className="@container space-y-2">
             <label htmlFor={timeframeId} className="field-label">
               {messages.forecastTimeframe}
             </label>
@@ -635,6 +865,7 @@ export function ForecastForm() {
               name="timeframe"
               value={timeframe}
               onChange={handleTimeframeChange}
+              onBlur={handleTimeframeBlur}
               aria-invalid={errors.timeframe ? true : undefined}
               aria-describedby={errors.timeframe ? timeframeErrorId : undefined}
               className={getSelectClasses(Boolean(errors.timeframe))}
@@ -645,14 +876,42 @@ export function ForecastForm() {
                 </option>
               ))}
             </select>
-            {errors.timeframe ? (
-              <p
-                id={timeframeErrorId}
-                className="text-sm font-medium text-red-700"
-              >
-                {errors.timeframe}
-              </p>
-            ) : null}
+            <p
+              id={timeframeErrorId}
+              role="alert"
+              className={ERROR_SLOT_CLASSES}
+            >
+              {errors.timeframe ?? ""}
+            </p>
+          </div>
+
+          <div className="@container space-y-2">
+            <label htmlFor={sessionId} className="field-label">
+              {messages.forecastSession}
+            </label>
+            <select
+              id={sessionId}
+              name="session"
+              value={session}
+              onChange={handleSessionChange}
+              onBlur={handleSessionBlur}
+              aria-invalid={errors.session ? true : undefined}
+              aria-describedby={errors.session ? sessionErrorId : undefined}
+              className={getSelectClasses(Boolean(errors.session))}
+            >
+              {SESSIONS.map((value) => (
+                <option key={value} value={value}>
+                  {SESSION_LABELS[value]}
+                </option>
+              ))}
+            </select>
+            <p
+              id={sessionErrorId}
+              role="alert"
+              className={ERROR_SLOT_CLASSES}
+            >
+              {errors.session ?? ""}
+            </p>
           </div>
         </div>
 
@@ -681,7 +940,7 @@ export function ForecastForm() {
         <fieldset
           aria-describedby={errors.analysis ? analysisErrorId : undefined}
           aria-invalid={errors.analysis ? true : undefined}
-          className="space-y-3"
+          className="@container space-y-3"
         >
           <legend className="field-label">{messages.forecastAnalysis}</legend>
           <div className="flex flex-wrap gap-2">
@@ -705,6 +964,7 @@ export function ForecastForm() {
                     onChange={() => {
                       toggleAnalysis(option.value);
                     }}
+                    onBlur={handleAnalysisBlur}
                     className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   />
                   <span
@@ -722,17 +982,19 @@ export function ForecastForm() {
               );
             })}
           </div>
-          {errors.analysis ? (
-            <p id={analysisErrorId} className="text-sm font-medium text-red-700">
-              {errors.analysis}
-            </p>
-          ) : null}
+          <p
+            id={analysisErrorId}
+            role="alert"
+            className={ERROR_SLOT_CLASSES}
+          >
+            {errors.analysis ?? ""}
+          </p>
         </fieldset>
 
         <fieldset
           aria-describedby={errors.method ? methodErrorId : undefined}
           aria-invalid={errors.method ? true : undefined}
-          className="space-y-3"
+          className="@container space-y-3"
         >
           <legend className="field-label">{messages.forecastMethod}</legend>
           <div className="flex flex-wrap gap-2">
@@ -756,6 +1018,7 @@ export function ForecastForm() {
                     onChange={() => {
                       toggleMethod(option.value);
                     }}
+                    onBlur={handleMethodBlur}
                     className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   />
                   <span
@@ -773,11 +1036,13 @@ export function ForecastForm() {
               );
             })}
           </div>
-          {errors.method ? (
-            <p id={methodErrorId} className="text-sm font-medium text-red-700">
-              {errors.method}
-            </p>
-          ) : null}
+          <p
+            id={methodErrorId}
+            role="alert"
+            className={ERROR_SLOT_CLASSES}
+          >
+            {errors.method ?? ""}
+          </p>
         </fieldset>
       </div>
       )}
@@ -834,8 +1099,8 @@ export function ForecastForm() {
 
         <button
           type="submit"
-          disabled={isSubmitting}
-          aria-busy={isSubmitting}
+          disabled={isSubmitting || strategiesLoading}
+          aria-busy={isSubmitting || strategiesLoading}
           className="btn-primary w-full py-3 sm:w-auto sm:px-8"
         >
           {isSubmitting ? messages.forecastSubmitting : messages.forecastSubmit}

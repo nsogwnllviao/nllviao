@@ -1,7 +1,9 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useScrollActiveIntoView } from "@/hooks/use-scroll-active-into-view";
 import { profileMessages } from "@/lib/profile-messages";
 
 const tabs = [
@@ -35,9 +37,18 @@ const tabs = [
 
 export function ProfileTabs() {
   const pathname = usePathname();
+  const scrollContainerRef = useRef<HTMLElement>(null);
+  const activeTabRef = useRef<HTMLAnchorElement>(null);
+
+  useScrollActiveIntoView(scrollContainerRef, activeTabRef, pathname);
 
   return (
-    <nav aria-label={profileMessages.profileTitle} className="-mx-1 overflow-x-auto pb-1">
+    <nav
+      ref={scrollContainerRef}
+      aria-label={profileMessages.profileTitle}
+      tabIndex={0}
+      className="-mx-1 overflow-x-auto rounded-xl pb-1 focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
       <ul className="flex min-w-max items-center gap-1">
         {tabs.map((tab) => {
           const isActive = tab.isActive(pathname);
@@ -45,11 +56,12 @@ export function ProfileTabs() {
           return (
             <li key={tab.href}>
               <Link
+                ref={isActive ? activeTabRef : undefined}
                 href={tab.href}
                 aria-current={isActive ? "page" : undefined}
-                className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold transition-colors duration-200 ${
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold transition-colors duration-200 ${
                   isActive
-                    ? "bg-ink text-paper shadow-[0_10px_24px_-14px_rgba(20,24,21,0.9)]"
+                    ? "bg-ink text-paper shadow-raise"
                     : "text-muted hover:bg-ink/5 hover:text-ink"
                 }`}
               >

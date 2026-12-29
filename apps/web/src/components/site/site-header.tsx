@@ -13,6 +13,7 @@ export function SiteHeader() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const menuRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -48,10 +49,12 @@ export function SiteHeader() {
   }, [open]);
 
   async function handleLogout() {
+    setIsLoggingOut(true);
+
     try {
       await logout();
     } catch {
-      // provider clears local session
+      // The provider clears the local session even when the request fails.
     } finally {
       router.replace("/login");
     }
@@ -80,7 +83,7 @@ export function SiteHeader() {
                 key={item.href}
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
-                className={`inline-flex items-center rounded-full px-3.5 py-2 text-sm font-semibold transition-colors duration-200 ${
+                className={`inline-flex min-h-11 items-center rounded-full px-3.5 py-2 text-sm font-semibold transition-colors duration-200 ${
                   isActive
                     ? "bg-ink text-paper"
                     : "text-muted hover:bg-ink/5 hover:text-ink"
@@ -97,25 +100,26 @@ export function SiteHeader() {
             <>
               <Link
                 href="/dashboard"
-                className="hidden rounded-full px-3.5 py-2 text-sm font-semibold text-muted transition-colors hover:text-ink sm:inline-flex"
+                className="hidden min-h-11 items-center rounded-full px-3.5 py-2 text-sm font-semibold text-muted transition-colors hover:text-ink sm:inline-flex"
               >
-                داشبورد
+                {messages.dashboard}
               </Link>
               <button
                 type="button"
                 onClick={() => {
                   void handleLogout();
                 }}
+                disabled={isLoggingOut}
                 className="btn-secondary gap-1.5 px-3 py-2 text-xs"
               >
-                {messages.logout}
+                {isLoggingOut ? messages.loggingOut : messages.logout}
               </button>
             </>
           ) : (
             <>
               <Link
                 href="/login"
-                className="hidden rounded-full px-3.5 py-2 text-sm font-semibold text-muted transition-colors hover:text-ink sm:inline-flex"
+                className="hidden min-h-11 items-center rounded-full px-3.5 py-2 text-sm font-semibold text-muted transition-colors hover:text-ink sm:inline-flex"
               >
                 {messages.login}
               </Link>
@@ -131,7 +135,7 @@ export function SiteHeader() {
             aria-expanded={open}
             aria-controls="site-mobile-nav"
             aria-label={messages.siteMenu}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper text-ink md:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-paper text-ink md:hidden"
           >
             <span aria-hidden="true" className="text-lg leading-none">
               {open ? "×" : "☰"}
@@ -157,7 +161,7 @@ export function SiteHeader() {
                   href={item.href}
                   onClick={() => setOpen(false)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`rounded-xl px-3 py-2 text-sm font-semibold hover:bg-canvas hover:text-ink ${
+                  className={`flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-semibold hover:bg-canvas hover:text-ink ${
                     isActive ? "bg-ink/5 text-ink" : "text-ink-soft"
                   }`}
                 >
@@ -170,7 +174,7 @@ export function SiteHeader() {
                 <Link
                   href="/dashboard"
                   onClick={() => setOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-canvas hover:text-ink"
+                  className="flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-canvas hover:text-ink"
                 >
                   {messages.dashboard}
                 </Link>
@@ -180,9 +184,10 @@ export function SiteHeader() {
                     setOpen(false);
                     void handleLogout();
                   }}
-                  className="rounded-xl px-3 py-2 text-start text-sm font-semibold text-ink-soft hover:bg-canvas hover:text-ink"
+                  disabled={isLoggingOut}
+                  className="flex min-h-11 items-center rounded-xl px-3 py-2 text-start text-sm font-semibold text-ink-soft hover:bg-canvas hover:text-ink"
                 >
-                  {messages.logout}
+                  {isLoggingOut ? messages.loggingOut : messages.logout}
                 </button>
               </>
             ) : (
@@ -190,14 +195,14 @@ export function SiteHeader() {
                 <Link
                   href="/login"
                   onClick={() => setOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-canvas hover:text-ink"
+                  className="flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-canvas hover:text-ink"
                 >
                   {messages.login}
                 </Link>
                 <Link
                   href="/register"
                   onClick={() => setOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-canvas hover:text-ink"
+                  className="flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft hover:bg-canvas hover:text-ink"
                 >
                   {messages.register}
                 </Link>

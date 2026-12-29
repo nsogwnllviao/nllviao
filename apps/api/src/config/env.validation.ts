@@ -13,6 +13,9 @@ const DEFAULT_PORT = 3001;
 const DEFAULT_LOG_LEVEL: LogLevel = 'log';
 const DEFAULT_JWT_ACCESS_TTL_SECONDS = 900;
 const DEFAULT_REFRESH_TOKEN_TTL_DAYS = 30;
+// Concurrent refresh requests may present the same rotated cookie; a replay
+// of a revoked token inside this window is not treated as theft.
+const DEFAULT_REFRESH_TOKEN_REUSE_GRACE_SECONDS = 10;
 const DEFAULT_BILLING_MODE: BillingMode = 'disabled';
 const DEFAULT_ZARINPAL_SANDBOX = true;
 const DEFAULT_ZARINPAL_CALLBACK_URL =
@@ -36,10 +39,30 @@ const DEFAULT_FORECAST_RETRY_BASE_SECONDS = 5;
 const DEFAULT_FORECAST_RETRY_MAX_SECONDS = 300;
 const DEFAULT_FORECAST_RESULTS_TRIM_ENABLED = true;
 const DEFAULT_FORECAST_RESULTS_TRIM_EVERY = 100;
+const DEFAULT_FORECAST_DLQ_MAXLEN = 10000;
+const FORECAST_DLQ_MAXLEN_LIMIT = 10_000_000;
 const DEFAULT_FORECAST_RETENTION_ENABLED = true;
 const DEFAULT_FORECAST_RETENTION_DAYS = 30;
 const DEFAULT_FORECAST_RETENTION_BATCH_SIZE = 500;
 const DEFAULT_FORECAST_RETENTION_MAX_BATCHES = 20;
+const DEFAULT_AUTH_RETENTION_ENABLED = true;
+const DEFAULT_AUTH_RETENTION_BATCH_SIZE = 500;
+const DEFAULT_AUTH_RETENTION_MAX_BATCHES = 20;
+const DEFAULT_PAYMENTS_RECONCILE_ENABLED = true;
+const DEFAULT_PAYMENTS_RECONCILE_INTERVAL_SECONDS = 300;
+const DEFAULT_PAYMENTS_RECONCILE_BATCH_SIZE = 50;
+const DEFAULT_PAYMENTS_RECONCILE_MAX_BATCHES = 4;
+const DEFAULT_PAYMENTS_RECONCILE_MIN_AGE_SECONDS = 60;
+const DEFAULT_PAYMENTS_RECONCILE_RETRY_BASE_SECONDS = 30;
+const DEFAULT_PAYMENTS_RECONCILE_RETRY_MAX_SECONDS = 3600;
+const DEFAULT_PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS = 5;
+// 30d equals the default REFRESH_TOKEN_TTL_DAYS: a revoked refresh token is
+// retained for at least its full would-be validity window after revocation,
+// so future reuse detection (#34) can spot replay of a rotated token.
+const DEFAULT_REFRESH_TOKEN_RETENTION_DAYS = 30;
+// Readiness probe cache (#68): Compose probes every 10s, so a 5s TTL still
+// gives a fresh check on each probe while collapsing request bursts.
+const DEFAULT_HEALTH_READY_CACHE_TTL_MS = 5000;
 const DEFAULT_THROTTLE_ENABLED = true;
 const DEFAULT_ENABLE_SWAGGER = false;
 const DEFAULT_MAIL_MODE: MailMode = 'disabled';
@@ -64,6 +87,7 @@ export interface EnvConfig {
   JWT_ACCESS_SECRET: string;
   JWT_ACCESS_TTL_SECONDS: number;
   REFRESH_TOKEN_TTL_DAYS: number;
+  REFRESH_TOKEN_REUSE_GRACE_SECONDS: number;
   BILLING_MODE: BillingMode;
   ZARINPAL_MERCHANT_ID: string;
   ZARINPAL_SANDBOX: boolean;
@@ -88,10 +112,25 @@ export interface EnvConfig {
   FORECAST_RETRY_MAX_SECONDS: number;
   FORECAST_RESULTS_TRIM_ENABLED: boolean;
   FORECAST_RESULTS_TRIM_EVERY: number;
+  FORECAST_DLQ_MAXLEN: number;
+  FORECAST_DLQ_ALERT_AT: number;
   FORECAST_RETENTION_ENABLED: boolean;
   FORECAST_RETENTION_DAYS: number;
   FORECAST_RETENTION_BATCH_SIZE: number;
   FORECAST_RETENTION_MAX_BATCHES: number;
+  AUTH_RETENTION_ENABLED: boolean;
+  AUTH_RETENTION_BATCH_SIZE: number;
+  AUTH_RETENTION_MAX_BATCHES: number;
+  PAYMENTS_RECONCILE_ENABLED: boolean;
+  PAYMENTS_RECONCILE_INTERVAL_SECONDS: number;
+  PAYMENTS_RECONCILE_BATCH_SIZE: number;
+  PAYMENTS_RECONCILE_MAX_BATCHES: number;
+  PAYMENTS_RECONCILE_MIN_AGE_SECONDS: number;
+  PAYMENTS_RECONCILE_RETRY_BASE_SECONDS: number;
+  PAYMENTS_RECONCILE_RETRY_MAX_SECONDS: number;
+  PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS: number;
+  REFRESH_TOKEN_RETENTION_DAYS: number;
+  HEALTH_READY_CACHE_TTL_MS: number;
   THROTTLE_ENABLED: boolean;
   ENABLE_SWAGGER: boolean;
   MAIL_MODE: MailMode;
@@ -387,6 +426,15 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const refreshTokenReuseGraceSeconds = readBoundedInteger(
+    config,
+    'REFRESH_TOKEN_REUSE_GRACE_SECONDS',
+    DEFAULT_REFRESH_TOKEN_REUSE_GRACE_SECONDS,
+    0,
+    300,
+    errors,
+  );
+
   const billingModeRaw =
     readOptionalString(config, 'BILLING_MODE') ?? DEFAULT_BILLING_MODE;
   const billingMode = isOneOf(billingModeRaw, BILLING_MODE_VALUES)
@@ -541,12 +589,25 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const healthReadyCacheTtlMs = readBoundedInteger(
+    config,
+    'HEALTH_READY_CACHE_TTL_MS',
+    DEFAULT_HEALTH_READY_CACHE_TTL_MS,
+    0,
+    60000,
+    errors,
+  );
+
   const throttleEnabled = readStrictBoolean(
     config,
     'THROTTLE_ENABLED',
     DEFAULT_THROTTLE_ENABLED,
     errors,
   );
+
+  if (nodeEnv === 'production' && !throttleEnabled) {
+    errors.push('THROTTLE_ENABLED must not be false when NODE_ENV=production');
+  }
 
   const enableSwagger = readStrictBoolean(
     config,
@@ -683,6 +744,18 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     );
   }
 
+  // A job timeout at or below the longest retry backoff can expire a job while
+  // its retry is still waiting, so the retry would silently never run.
+  if (
+    forecastRetryEnabled &&
+    forecastMaxAttempts > 1 &&
+    forecastJobTimeoutSeconds <= forecastRetryMaxSeconds
+  ) {
+    errors.push(
+      'FORECAST_JOB_TIMEOUT_SECONDS must be greater than FORECAST_RETRY_MAX_SECONDS when FORECAST_RETRY_ENABLED=true',
+    );
+  }
+
   const forecastResultsTrimEnabled = readStrictBoolean(
     config,
     'FORECAST_RESULTS_TRIM_ENABLED',
@@ -696,6 +769,26 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     DEFAULT_FORECAST_RESULTS_TRIM_EVERY,
     1,
     10000,
+    errors,
+  );
+
+  const forecastDlqMaxlen = readBoundedInteger(
+    config,
+    'FORECAST_DLQ_MAXLEN',
+    DEFAULT_FORECAST_DLQ_MAXLEN,
+    1,
+    FORECAST_DLQ_MAXLEN_LIMIT,
+    errors,
+  );
+
+  // Empty/unset tracks 80% of the configured cap, so raising only MAXLEN can
+  // never leave the alert threshold above the cap.
+  const forecastDlqAlertAt = readBoundedInteger(
+    config,
+    'FORECAST_DLQ_ALERT_AT',
+    Math.max(1, Math.floor(forecastDlqMaxlen * 0.8)),
+    1,
+    forecastDlqMaxlen,
     errors,
   );
 
@@ -733,6 +826,116 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors,
   );
 
+  const authRetentionEnabled = readStrictBoolean(
+    config,
+    'AUTH_RETENTION_ENABLED',
+    DEFAULT_AUTH_RETENTION_ENABLED,
+    errors,
+  );
+
+  const authRetentionBatchSize = readBoundedInteger(
+    config,
+    'AUTH_RETENTION_BATCH_SIZE',
+    DEFAULT_AUTH_RETENTION_BATCH_SIZE,
+    1,
+    5000,
+    errors,
+  );
+
+  const authRetentionMaxBatches = readBoundedInteger(
+    config,
+    'AUTH_RETENTION_MAX_BATCHES',
+    DEFAULT_AUTH_RETENTION_MAX_BATCHES,
+    1,
+    1000,
+    errors,
+  );
+
+  const paymentsReconcileEnabled = readStrictBoolean(
+    config,
+    'PAYMENTS_RECONCILE_ENABLED',
+    DEFAULT_PAYMENTS_RECONCILE_ENABLED,
+    errors,
+  );
+
+  const paymentsReconcileIntervalSeconds = readBoundedInteger(
+    config,
+    'PAYMENTS_RECONCILE_INTERVAL_SECONDS',
+    DEFAULT_PAYMENTS_RECONCILE_INTERVAL_SECONDS,
+    10,
+    86400,
+    errors,
+  );
+
+  const paymentsReconcileBatchSize = readBoundedInteger(
+    config,
+    'PAYMENTS_RECONCILE_BATCH_SIZE',
+    DEFAULT_PAYMENTS_RECONCILE_BATCH_SIZE,
+    1,
+    500,
+    errors,
+  );
+
+  const paymentsReconcileMaxBatches = readBoundedInteger(
+    config,
+    'PAYMENTS_RECONCILE_MAX_BATCHES',
+    DEFAULT_PAYMENTS_RECONCILE_MAX_BATCHES,
+    1,
+    100,
+    errors,
+  );
+
+  const paymentsReconcileMinAgeSeconds = readBoundedInteger(
+    config,
+    'PAYMENTS_RECONCILE_MIN_AGE_SECONDS',
+    DEFAULT_PAYMENTS_RECONCILE_MIN_AGE_SECONDS,
+    0,
+    86400,
+    errors,
+  );
+
+  const paymentsReconcileRetryBaseSeconds = readBoundedInteger(
+    config,
+    'PAYMENTS_RECONCILE_RETRY_BASE_SECONDS',
+    DEFAULT_PAYMENTS_RECONCILE_RETRY_BASE_SECONDS,
+    1,
+    86400,
+    errors,
+  );
+
+  const paymentsReconcileRetryMaxSeconds = readBoundedInteger(
+    config,
+    'PAYMENTS_RECONCILE_RETRY_MAX_SECONDS',
+    DEFAULT_PAYMENTS_RECONCILE_RETRY_MAX_SECONDS,
+    1,
+    86400,
+    errors,
+  );
+
+  if (paymentsReconcileRetryMaxSeconds < paymentsReconcileRetryBaseSeconds) {
+    errors.push(
+      'PAYMENTS_RECONCILE_RETRY_MAX_SECONDS must be greater than or equal to PAYMENTS_RECONCILE_RETRY_BASE_SECONDS',
+    );
+  }
+
+  const paymentsReconcileAlertAfterAttempts = readBoundedInteger(
+    config,
+    'PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS',
+    DEFAULT_PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS,
+    1,
+    1000,
+    errors,
+  );
+
+  const refreshTokenRetentionDays = readBoundedInteger(
+    config,
+    'REFRESH_TOKEN_RETENTION_DAYS',
+    DEFAULT_REFRESH_TOKEN_RETENTION_DAYS,
+    1,
+    3650,
+    errors,
+  );
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration: ${errors.join('; ')}`);
   }
@@ -746,6 +949,7 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     JWT_ACCESS_SECRET: jwtAccessSecret,
     JWT_ACCESS_TTL_SECONDS: jwtAccessTtlSeconds,
     REFRESH_TOKEN_TTL_DAYS: refreshTokenTtlDays,
+    REFRESH_TOKEN_REUSE_GRACE_SECONDS: refreshTokenReuseGraceSeconds,
     BILLING_MODE: billingMode,
     ZARINPAL_MERCHANT_ID: zarinpalMerchantId,
     ZARINPAL_SANDBOX: zarinpalSandbox,
@@ -770,10 +974,26 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     FORECAST_RETRY_MAX_SECONDS: forecastRetryMaxSeconds,
     FORECAST_RESULTS_TRIM_ENABLED: forecastResultsTrimEnabled,
     FORECAST_RESULTS_TRIM_EVERY: forecastResultsTrimEvery,
+    FORECAST_DLQ_MAXLEN: forecastDlqMaxlen,
+    FORECAST_DLQ_ALERT_AT: forecastDlqAlertAt,
     FORECAST_RETENTION_ENABLED: forecastRetentionEnabled,
     FORECAST_RETENTION_DAYS: forecastRetentionDays,
     FORECAST_RETENTION_BATCH_SIZE: forecastRetentionBatchSize,
     FORECAST_RETENTION_MAX_BATCHES: forecastRetentionMaxBatches,
+    AUTH_RETENTION_ENABLED: authRetentionEnabled,
+    AUTH_RETENTION_BATCH_SIZE: authRetentionBatchSize,
+    AUTH_RETENTION_MAX_BATCHES: authRetentionMaxBatches,
+    PAYMENTS_RECONCILE_ENABLED: paymentsReconcileEnabled,
+    PAYMENTS_RECONCILE_INTERVAL_SECONDS: paymentsReconcileIntervalSeconds,
+    PAYMENTS_RECONCILE_BATCH_SIZE: paymentsReconcileBatchSize,
+    PAYMENTS_RECONCILE_MAX_BATCHES: paymentsReconcileMaxBatches,
+    PAYMENTS_RECONCILE_MIN_AGE_SECONDS: paymentsReconcileMinAgeSeconds,
+    PAYMENTS_RECONCILE_RETRY_BASE_SECONDS: paymentsReconcileRetryBaseSeconds,
+    PAYMENTS_RECONCILE_RETRY_MAX_SECONDS: paymentsReconcileRetryMaxSeconds,
+    PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS:
+      paymentsReconcileAlertAfterAttempts,
+    REFRESH_TOKEN_RETENTION_DAYS: refreshTokenRetentionDays,
+    HEALTH_READY_CACHE_TTL_MS: healthReadyCacheTtlMs,
     THROTTLE_ENABLED: throttleEnabled,
     ENABLE_SWAGGER: enableSwagger,
     MAIL_MODE: mailMode,

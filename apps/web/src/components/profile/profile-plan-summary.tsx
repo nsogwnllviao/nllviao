@@ -3,12 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Loading } from "@/components/ui/loading";
-import { SubscriptionStatusBadge } from "@/components/profile/status-badges";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDateTime } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { getCurrentUser } from "@/lib/profile-api";
 import type { SubscriptionSummary } from "@/lib/contracts";
-import { profileMessages } from "@/lib/profile-messages";
+import {
+  getSubscriptionStatusLabel,
+  profileMessages,
+} from "@/lib/profile-messages";
 
 export function ProfilePlanSummary() {
   const [subscription, setSubscription] =
@@ -107,23 +112,24 @@ export function ProfilePlanSummary() {
       ) : null}
 
       {!isLoading && error ? (
-        <div
-          role="alert"
-          className="mt-4 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          className="mt-4"
+          action={
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                void handleRetry();
+              }}
+              disabled={isRetrying}
+              aria-busy={isRetrying}
+            >
+              {messages.retry}
+            </Button>
+          }
         >
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={() => {
-              void handleRetry();
-            }}
-            disabled={isRetrying}
-            aria-busy={isRetrying}
-            className="self-start rounded-xl bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60 sm:self-auto"
-          >
-            {messages.retry}
-          </button>
-        </div>
+          {error}
+        </Alert>
       ) : null}
 
       {!isLoading && !error && !subscription ? (
@@ -138,7 +144,10 @@ export function ProfilePlanSummary() {
             <p className="text-xl font-black tracking-tight text-ink">
               {subscription.planName || subscription.plan.name}
             </p>
-            <SubscriptionStatusBadge status={subscription.status} />
+            <StatusBadge
+              status={subscription.status}
+              label={getSubscriptionStatusLabel(subscription.status)}
+            />
           </div>
           <dl className="flex flex-wrap items-center gap-x-8 gap-y-3 text-sm">
             <div>

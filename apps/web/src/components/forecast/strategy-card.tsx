@@ -1,12 +1,65 @@
+import { formatPrice } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import type { ForecastResult } from "@/lib/contracts";
+
+const directionLabels: Record<string, string> = {
+  LONG: messages.forecastStrategyDirectionLong,
+  SHORT: messages.forecastStrategyDirectionShort,
+  "NO TRADE": messages.forecastStrategyDirectionNoTrade,
+};
+
+const actionabilityLabels: Record<string, string> = {
+  ACTIONABLE: messages.forecastStrategyActionabilityActionable,
+  OBSERVATION: messages.forecastStrategyActionabilityObservation,
+};
+
+const statusLabels: Record<string, string> = {
+  READY: messages.forecastStrategyStatusReady,
+  "NO TRADE": messages.forecastStrategyStatusNoTrade,
+};
+
+const setupStateLabels: Record<string, string> = {
+  VALIDATED: messages.forecastStrategySetupValidated,
+  CONFIRMED: messages.forecastStrategySetupConfirmed,
+  NO_SIGNAL: messages.forecastStrategySetupNoSignal,
+  INVALID: messages.forecastStrategySetupInvalid,
+  INVALIDATED: messages.forecastStrategySetupInvalidated,
+};
+
+const orderTypeLabels: Record<string, string> = {
+  "BUY LIMIT": messages.forecastStrategyOrderTypeBuyLimit,
+  "SELL LIMIT": messages.forecastStrategyOrderTypeSellLimit,
+  LIMIT: messages.forecastStrategyOrderTypeLimit,
+  MARKET: messages.forecastStrategyOrderTypeMarket,
+  STOP: messages.forecastStrategyOrderTypeStop,
+};
+
+const orderStatusLabels: Record<string, string> = {
+  PENDING: messages.forecastStrategyOrderStatusPending,
+  FILLED: messages.forecastStrategyOrderStatusFilled,
+  PARTIALLY_FILLED: messages.forecastStrategyOrderStatusPartiallyFilled,
+  CANCELLED: messages.forecastStrategyOrderStatusCancelled,
+  EXPIRED: messages.forecastStrategyOrderStatusExpired,
+  REJECTED: messages.forecastStrategyOrderStatusRejected,
+};
+
+function getEnumLabel(
+  value: string | null | undefined,
+  labels: Record<string, string>,
+): string {
+  if (!value) {
+    return messages.notAvailable;
+  }
+
+  return labels[value.trim().toUpperCase()] ?? value;
+}
 
 function toneClasses(actionability: string): string {
   if (actionability === "ACTIONABLE") {
     return "border-mint-200 bg-mint-50 text-mint-800";
   }
 
-  return "border-amber-200 bg-amber-50 text-amber-800";
+  return "border-warning-200 bg-warning-50 text-warning-800";
 }
 
 export function StrategyCard({ result }: { result: ForecastResult }) {
@@ -15,6 +68,10 @@ export function StrategyCard({ result }: { result: ForecastResult }) {
   if (!strategy) {
     return null;
   }
+
+  const entryOrders = strategy.entryOrders ?? [];
+  const reasons = strategy.reasons ?? [];
+  const strategyWarnings = strategy.warnings ?? [];
 
   return (
     <section
@@ -39,22 +96,29 @@ export function StrategyCard({ result }: { result: ForecastResult }) {
             strategy.actionability,
           )}`}
         >
-          {strategy.actionability} · {strategy.status}
+          {getEnumLabel(strategy.actionability, actionabilityLabels)} ·{" "}
+          {getEnumLabel(strategy.status, statusLabels)}
         </span>
       </div>
 
       <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-3">
         <div>
           <dt className="text-xs text-muted">{messages.forecastStrategyDirection}</dt>
-          <dd className="font-bold text-ink">{strategy.direction}</dd>
+          <dd className="font-bold text-ink">
+            {getEnumLabel(strategy.direction, directionLabels)}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-muted">{messages.forecastStrategySetupState}</dt>
-          <dd className="font-bold text-ink">{strategy.setupState}</dd>
+          <dd className="font-bold text-ink">
+            {getEnumLabel(strategy.setupState, setupStateLabels)}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-muted">{messages.forecastStrategyActionability}</dt>
-          <dd className="font-bold text-ink">{strategy.actionability}</dd>
+          <dd className="font-bold text-ink">
+            {getEnumLabel(strategy.actionability, actionabilityLabels)}
+          </dd>
         </div>
       </dl>
 
@@ -63,41 +127,54 @@ export function StrategyCard({ result }: { result: ForecastResult }) {
           <h3 className="text-sm font-bold text-ink">
             {messages.forecastStrategyEntryOrders}
           </h3>
-          {strategy.entryOrders.length === 0 ? (
+          {entryOrders.length === 0 ? (
             <p className="mt-2 text-sm text-muted">
               {messages.forecastStrategyNoOrders}
             </p>
           ) : (
-            <div className="mt-2 overflow-x-auto rounded-xl border border-line">
+            <div
+              className="mt-2 overflow-x-auto rounded-xl border border-line focus-visible:outline-2 focus-visible:outline-offset-2"
+              role="region"
+              aria-label={messages.forecastStrategyOrdersTableLabel}
+              tabIndex={0}
+            >
               <table className="min-w-full text-sm">
                 <thead className="bg-canvas/70 text-xs text-muted">
                   <tr>
-                    <th className="px-3 py-2 text-right">
+                    <th scope="col" className="px-3 py-2 text-start">
                       {messages.forecastStrategyOrderPrice}
                     </th>
-                    <th className="px-3 py-2 text-right">
+                    <th scope="col" className="px-3 py-2 text-start">
                       {messages.forecastStrategyOrderType}
                     </th>
-                    <th className="px-3 py-2 text-right">
+                    <th scope="col" className="px-3 py-2 text-start">
                       {messages.forecastStrategyOrderStatus}
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/70">
-                  {strategy.entryOrders.map((order, index) => (
+                  {entryOrders.map((order, index) => (
                     <tr key={`${order.price}-${index}`}>
-                      <td dir="ltr" className="px-3 py-2 text-left font-mono text-xs">
-                        {order.price}
+                      <td
+                        dir="ltr"
+                        className="px-3 py-2 text-start font-mono text-xs tabular-nums"
+                      >
+                        {formatPrice(order.price)}
                       </td>
-                      <td className="px-3 py-2">{order.orderType ?? messages.notAvailable}</td>
-                      <td className="px-3 py-2">{order.status ?? messages.notAvailable}</td>
+                      <td className="px-3 py-2">
+                        {getEnumLabel(order.orderType, orderTypeLabels)}
+                      </td>
+                      <td className="px-3 py-2">
+                        {getEnumLabel(order.status, orderStatusLabels)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          {strategy.direction !== "NO TRADE" && result.signal.takeProfits.length === 0 ? (
+          {strategy.direction !== "NO TRADE" &&
+          (result.signal.takeProfits ?? []).length === 0 ? (
             <p className="mt-2 text-xs text-muted">
               {messages.forecastStrategyDeferredTarget}
             </p>
@@ -108,11 +185,11 @@ export function StrategyCard({ result }: { result: ForecastResult }) {
           <h3 className="text-sm font-bold text-ink">
             {messages.forecastStrategyReasons}
           </h3>
-          {strategy.reasons.length === 0 ? (
+          {reasons.length === 0 ? (
             <p className="mt-2 text-sm text-muted">{messages.notAvailable}</p>
           ) : (
             <ul className="mt-2 space-y-1.5 text-sm text-ink-soft">
-              {strategy.reasons.map((reason, index) => (
+              {reasons.map((reason, index) => (
                 <li key={`${reason}-${index}`} className="flex gap-2">
                   <span
                     aria-hidden="true"
@@ -126,13 +203,13 @@ export function StrategyCard({ result }: { result: ForecastResult }) {
           <h3 className="mt-4 text-sm font-bold text-ink">
             {messages.forecastStrategyWarnings}
           </h3>
-          {strategy.warnings.length === 0 ? (
+          {strategyWarnings.length === 0 ? (
             <p className="mt-2 text-sm text-muted">
               {messages.forecastStrategyNoWarnings}
             </p>
           ) : (
-            <ul className="mt-2 space-y-1.5 text-sm text-amber-800">
-              {strategy.warnings.map((warning, index) => (
+            <ul className="mt-2 space-y-1.5 text-sm text-warning-800">
+              {strategyWarnings.map((warning, index) => (
                 <li key={`${warning}-${index}`}>{warning}</li>
               ))}
             </ul>

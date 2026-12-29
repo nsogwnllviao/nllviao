@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import { formatDateTime } from "@/lib/format";
 import { messages } from "@/lib/messages";
@@ -18,15 +21,19 @@ export function SessionsCard() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
-  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<SessionSummary | null>(
+    null,
+  );
   const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
+  const [logoutAllOpen, setLogoutAllOpen] = useState(false);
+  const [logoutAllError, setLogoutAllError] = useState<string | null>(null);
   const [isLoggingOutAll, setIsLoggingOutAll] = useState(false);
   const retrying = useRef(false);
   const revoking = useRef(false);
   const loadingController = useRef<AbortController | null>(null);
+  const statusRef = useRef<HTMLParagraphElement | null>(null);
 
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -95,6 +102,14 @@ export function SessionsCard() {
     }
   }
 
+  useEffect(() => {
+    // After a revocation the trigger button is gone with the row, so move
+    // focus to the status message instead of leaving it on <body>.
+    if (statusMessage) {
+      statusRef.current?.focus();
+    }
+  }, [statusMessage]);
+
   async function handleRevoke(session: SessionSummary) {
     if (revoking.current) {
       return;
@@ -102,7 +117,7 @@ export function SessionsCard() {
 
     revoking.current = true;
     setRevokingId(session.id);
-    setActionError(null);
+    setRevokeError(null);
     setStatusMessage(null);
 
     try {
@@ -117,10 +132,10 @@ export function SessionsCard() {
       setSessions((current) =>
         current.filter((item) => item.id !== session.id),
       );
-      setConfirmRevokeId(null);
+      setRevokeTarget(null);
       setStatusMessage(profileMessages.sessionRevoked);
     } catch (error) {
-      setActionError(
+      setRevokeError(
         getRequestErrorMessage(error, profileMessages.sessionRevokeError),
       );
     } finally {
@@ -135,7 +150,7 @@ export function SessionsCard() {
     }
 
     setIsLoggingOutAll(true);
-    setActionError(null);
+    setLogoutAllError(null);
     setStatusMessage(null);
 
     try {
@@ -143,10 +158,9 @@ export function SessionsCard() {
       clearSession();
       router.replace("/login");
     } catch (error) {
-      setActionError(
+      setLogoutAllError(
         getRequestErrorMessage(error, profileMessages.logoutAllError),
       );
-      setConfirmLogoutAll(false);
     } finally {
       setIsLoggingOutAll(false);
     }
@@ -157,9 +171,9 @@ export function SessionsCard() {
       aria-labelledby="sessions-title"
       className="rounded-3xl border border-line bg-paper p-6 shadow-card sm:p-7"
     >
-      <h2 id="sessions-title" className="section-heading">
+      <h3 id="sessions-title" className="section-heading">
         {profileMessages.sessionsTitle}
-      </h2>
+      </h3>
       <p className="mt-1.5 text-sm leading-7 text-muted">
         {profileMessages.sessionsLead}
       </p>
@@ -171,23 +185,24 @@ export function SessionsCard() {
       ) : null}
 
       {!isLoading && loadError ? (
-        <div
-          role="alert"
-          className="mt-4 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          className="mt-4"
+          action={
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                void handleRetry();
+              }}
+              disabled={isRetrying}
+              aria-busy={isRetrying}
+            >
+              {messages.retry}
+            </Button>
+          }
         >
-          <p>{loadError}</p>
-          <button
-            type="button"
-            onClick={() => {
-              void handleRetry();
-            }}
-            disabled={isRetrying}
-            aria-busy={isRetrying}
-            className="self-start rounded-xl bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60 sm:self-auto"
-          >
-            {messages.retry}
-          </button>
-        </div>
+          {loadError}
+        </Alert>
       ) : null}
 
       {!isLoading && !loadError && sessions.length === 0 ? (
@@ -199,9 +214,6 @@ export function SessionsCard() {
       {!isLoading && !loadError && sessions.length > 0 ? (
         <ul className="mt-4 space-y-3">
           {sessions.map((session) => {
-            const isConfirming = confirmRevokeId === session.id;
-            const isRevoking = revokingId === session.id;
-
             return (
               <li
                 key={session.id}
@@ -238,7 +250,7 @@ export function SessionsCard() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     {session.current ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-mint-100 px-2.5 py-1 text-[11px] font-bold text-mint-900">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-mint-100 px-2.5 py-1 text-caption font-bold text-mint-900">
                         <span
                           aria-hidden="true"
                           className="h-1.5 w-1.5 rounded-full bg-mint-500"
@@ -247,37 +259,17 @@ export function SessionsCard() {
                       </span>
                     ) : null}
 
-                    {isConfirming ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void handleRevoke(session);
-                          }}
-                          disabled={isRevoking}
-                          aria-busy={isRevoking}
-                          className="rounded-xl bg-red-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-800 disabled:opacity-60"
-                        >
-                          {profileMessages.revokeSessionConfirm}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRevokeId(null)}
-                          disabled={isRevoking}
-                          className="btn-secondary px-3 py-1.5 text-xs"
-                        >
-                          {profileMessages.cancel}
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRevokeId(session.id)}
-                        className="btn-secondary px-3 py-1.5 text-xs"
-                      >
-                        {profileMessages.revokeSession}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRevokeError(null);
+                        setRevokeTarget(session);
+                      }}
+                      aria-haspopup="dialog"
+                      className="btn-secondary px-3 py-1.5 text-xs"
+                    >
+                      {profileMessages.revokeSession}
+                    </button>
                   </div>
                 </div>
               </li>
@@ -287,14 +279,13 @@ export function SessionsCard() {
       ) : null}
 
       {statusMessage ? (
-        <p role="status" className="mt-4 text-sm font-medium text-mint-800">
+        <p
+          ref={statusRef}
+          tabIndex={-1}
+          role="status"
+          className="mt-4 text-sm font-medium text-mint-800"
+        >
           {statusMessage}
-        </p>
-      ) : null}
-
-      {actionError ? (
-        <p role="alert" className="mt-4 text-sm font-medium text-red-700">
-          {actionError}
         </p>
       ) : null}
 
@@ -308,40 +299,56 @@ export function SessionsCard() {
           </p>
         </div>
 
-        {confirmLogoutAll ? (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                void handleLogoutAll();
-              }}
-              disabled={isLoggingOutAll}
-              aria-busy={isLoggingOutAll}
-              className="rounded-xl bg-red-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-800 disabled:opacity-60"
-            >
-              {isLoggingOutAll
-                ? profileMessages.logoutAllPending
-                : profileMessages.logoutAllConfirm}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmLogoutAll(false)}
-              disabled={isLoggingOutAll}
-              className="btn-secondary px-3.5 py-2 text-xs"
-            >
-              {profileMessages.cancel}
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmLogoutAll(true)}
-            className="btn-secondary px-3.5 py-2 text-xs"
-          >
-            {profileMessages.logoutAll}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => {
+            setLogoutAllError(null);
+            setLogoutAllOpen(true);
+          }}
+          aria-haspopup="dialog"
+          className="btn-secondary px-3.5 py-2 text-xs"
+        >
+          {profileMessages.logoutAll}
+        </button>
       </div>
+
+      <ConfirmDialog
+        open={revokeTarget !== null}
+        title={profileMessages.sessionRevokeTitle}
+        description={profileMessages.sessionRevokeDescription}
+        confirmLabel={profileMessages.revokeSessionConfirm}
+        cancelLabel={profileMessages.cancel}
+        error={revokeError}
+        busy={revokingId !== null}
+        onClose={() => {
+          if (revokingId === null) {
+            setRevokeTarget(null);
+            setRevokeError(null);
+          }
+        }}
+        onConfirm={() => {
+          if (revokeTarget) {
+            return handleRevoke(revokeTarget);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={logoutAllOpen}
+        title={profileMessages.logoutAllTitle}
+        description={profileMessages.logoutAllConfirmDescription}
+        confirmLabel={profileMessages.logoutAllConfirm}
+        cancelLabel={profileMessages.cancel}
+        error={logoutAllError}
+        busy={isLoggingOutAll}
+        onClose={() => {
+          if (!isLoggingOutAll) {
+            setLogoutAllOpen(false);
+            setLogoutAllError(null);
+          }
+        }}
+        onConfirm={() => handleLogoutAll()}
+      />
     </section>
   );
 }

@@ -6,9 +6,16 @@
 #
 # The project name scopes Postgres/Redis volumes, so the `signalo` development
 # volumes are never mounted or removed. Only nginx-e2e publishes a host port
-# (E2E_HTTP_PORT, default 8080); the base TLS nginx is not started by the E2E
-# Make target. Runtime data comes from the checked-in fixture CSV with news
-# disabled, so a job needs no external network access.
+# (127.0.0.1:E2E_HTTP_PORT, default 8080 — loopback only, issue #29); the base
+# TLS nginx gets an opt-in-only profile below so even a bare `up` with this
+# overlay never exposes it. Runtime data comes from the checked-in fixture CSV
+# with news disabled, so a job needs no external network access.
+#
+# Seeded E2E passwords have NO tracked defaults: E2E_ADMIN_PASSWORD and
+# E2E_CUSTOMER_PASSWORD are required (compose interpolation fails fast when
+# unset). `make test-e2e` generates them per run with `openssl rand`, passes
+# them via a gitignored temp env file plus the shell environment, and deletes
+# the temp file on exit; they are never printed.
 
 x-logging: &default-logging
   driver: json-file
@@ -17,6 +24,13 @@ x-logging: &default-logging
     max-file: "3"
 
 services:
+  # Issue #29: the base TLS nginx publishes 80/443 on all interfaces in
+  # compose.yml. Give it an opt-in-only profile here (mirrors the staging
+  # overlay) so no E2E invocation can start it accidentally; nginx-e2e
+  # below is the only entry point and it binds loopback only.
+  nginx:
+    profiles: ["e2e-off"]
+
   postgres:
     environment:
       # The project-scoped pgdata volume is initialized with this database.
@@ -33,7 +47,11 @@ services:
 
   api:
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_E2E_DB:-signalo_e2e}?schema=public
+      # Runtime role only (issue #21): the E2E API proves the same
+      # least-privilege connection as production. The role exists because
+      # the migrate service below bootstraps it (as owner, via DIRECT_URL)
+      # before applying migrations to this disposable database.
+      DATABASE_URL: postgresql://${RUNTIME_DB_USER:-signalo_runtime}:${RUNTIME_DB_PASSWORD:?RUNTIME_DB_PASSWORD is required}@postgres:5432/${POSTGRES_E2E_DB:-signalo_e2e}?schema=public
       NODE_ENV: test
       BILLING_MODE: disabled
       ZARINPAL_CALLBACK_URL: http://127.0.0.1:8080/api/payments/callback
@@ -48,16 +66,25 @@ services:
 
   migrate:
     environment:
+      # Owner for the one-shot tools (seed-e2e-admin uses PrismaClient via
+      # DATABASE_URL; migrate deploy/db execute use DIRECT_URL). The
+      # chained bootstrap creates the runtime role the api service above
+      # connects with.
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_E2E_DB:-signalo_e2e}?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_E2E_DB:-signalo_e2e}?schema=public
+      RUNTIME_DB_USER: ${RUNTIME_DB_USER:-signalo_runtime}
+      RUNTIME_DB_PASSWORD: ${RUNTIME_DB_PASSWORD:?RUNTIME_DB_PASSWORD is required}
       NODE_ENV: test
       BILLING_MODE: disabled
       ZARINPAL_CALLBACK_URL: http://127.0.0.1:8080/api/payments/callback
       WEB_PUBLIC_URL: http://127.0.0.1:8080
       SEED_E2E_DATA: "true"
       E2E_ADMIN_EMAIL: ${E2E_ADMIN_EMAIL:-e2e-admin@example.com}
-      E2E_ADMIN_PASSWORD: ${E2E_ADMIN_PASSWORD:-E2eAdminPassword123!}
+      # Required, no literal default (issue #29): `make test-e2e` generates
+      # per-run values; direct overlay use without them fails fast here.
+      E2E_ADMIN_PASSWORD: ${E2E_ADMIN_PASSWORD:?E2E_ADMIN_PASSWORD is required (make test-e2e generates it per run)}
       E2E_CUSTOMER_EMAIL: ${E2E_CUSTOMER_EMAIL:-e2e-customer@example.com}
-      E2E_CUSTOMER_PASSWORD: ${E2E_CUSTOMER_PASSWORD:-E2eCustomerPassword123!}
+      E2E_CUSTOMER_PASSWORD: ${E2E_CUSTOMER_PASSWORD:?E2E_CUSTOMER_PASSWORD is required (make test-e2e generates it per run)}
     command:
       - sh
       - -c
@@ -76,9 +103,36 @@ services:
     # are inherited from the base service.
 
   nginx-e2e:
-    image: nginx:1.27-alpine
+    # nginx:1.27-alpine, pinned by manifest-list digest (issue #30).
+    image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+    # #28: same ceilings as the base nginx service. Exceptions are the
+    # subset this HTTP-only variant provably needs (boot-verified): it
+    # listens on 80 and drops workers to the nginx user, but mounts no TLS
+    # key, so DAC_OVERRIDE is not added here.
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "1.0"
+          pids: 128
+    cap_drop: ["ALL"]
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
+    # #30: same read-only rootfs + tmpfs set as the base nginx (no TLS key
+    # here). Boot-verified by the E2E stack run.
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /run
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "${E2E_HTTP_PORT:-8080}:80"
+      # Loopback only (issue #29), like compose.test.yml/compose.staging.yml.
+      - "127.0.0.1:${E2E_HTTP_PORT:-8080}:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/conf.d/e2e.conf:/etc/nginx/conf.d/default.conf:ro

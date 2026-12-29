@@ -19,16 +19,19 @@
 سپس یکی از این روش‌ها را اجرا کنید:
 
 ```bash
-# داخل کانتینر API (پیشنهادی)
+# روی استک در حال اجرا (پیشنهادی): سرویس یک‌بارمصرف ops از stage ابزارها
 make admin-grant EMAIL=admin@example.com
 make admin-list
+make admin-revoke EMAIL=admin@example.com
 
-# یا مستقیم
-npm --prefix apps/api run admin:grant -- admin@example.com
-npm --prefix apps/api run admin:list
-npm --prefix apps/api run admin:revoke -- admin@example.com
+# یا مستقیم با Compose
+docker compose --env-file infra/.env -f infra/compose.yml --profile tools \
+  run --rm ops npm run admin:grant -- admin@example.com
 ```
 
+- این دستورها در سرویس یک‌بارمصرف `ops` (پروفایل `tools`، image ابزارهای API)
+  اجرا می‌شوند، نه در کانتینر runtime باریک `api` که `ts-node` و `scripts/` ندارد.
+  `make up` یا `make migrate` image ابزارها را می‌سازد و استک باید بالا باشد.
 - کاربر باید از قبل ثبت‌نام کرده باشد؛ در غیر این صورت `USER_NOT_FOUND` برمی‌گردد.
 - revoke اگر تعداد ادمین‌های فعال را صفر کند با `LAST_ADMIN` رد می‌شود.
 - CLI هیچ hash/token/secret چاپ نمی‌کند.
@@ -78,6 +81,10 @@ GET    /api/admin/users/:userId/usage
 `GET /api/admin/users/:id` شامل `user`، `subscription`، `counts` و
 `recentPayments`/`recentJobs` است. `passwordHash` هرگز انتخاب نمی‌شود.
 
+`GET /api/admin/users/:userId/api-keys` برخلاف لیست‌های بالا پاسخ
+`{ apiKeys, nextCursor }` دارد (کلیدهای فعال و revoked، مرتب `createdAt desc, id desc`)
+و همان `limit=1..100` (پیش‌فرض ۲۵) و cursor مبهم را می‌پذیرد.
+
 قواعد:
 
 - ادمین نمی‌تواند نقش یا وضعیت خودش را تغییر دهد (`CANNOT_MODIFY_SELF`).
@@ -89,6 +96,14 @@ GET    /api/admin/users/:userId/usage
   قبلی باطل می‌مانند و کاربر باید دوباره login کند.
 - ارسال دوباره verification یا trigger reset رمز، هیچ رمزی را برای ادمین نمایش
   نمی‌دهد.
+- در این دو اقدام ابتدا ردیف audit با metadata ‏`{ mail: 'requested' }` ثبت می‌شود
+  و بعد ایمیل ارسال می‌شود. اگر ثبت audit شکست بخورد هیچ ایمیلی ارسال نمی‌شود و
+  retry فقط یک ایمیل می‌فرستد. اگر ارسال ایمیل بعد از ثبت audit شکست بخورد، ردیف
+  requested عمداً باقی می‌ماند تا اپراتور تلاش را ببیند؛ تحویل at-least-once است و
+  در حالت SMTP اگر سرور پیام را پذیرفته باشد ولی پاسخ خطا بدهد، retry می‌تواند
+  دوباره ارسال کند. `requestPasswordReset` خطای تحویل را عمداً می‌بلعد (ضد
+  enumeration)، پس برای reset رمز نتیجه‌ی واقعی ارسال از پاسخ API قابل تشخیص
+  نیست و ردیف requested تنها سند موجود است.
 
 ### اشتراک‌ها
 
@@ -104,6 +119,9 @@ POST /api/admin/users/:userId/subscription/cancel  { reason }
 - در هر لحظه حداکثر یک اشتراک `ACTIVE` وجود دارد (partial unique index).
 - grant برای همان پلن، دوره را تمدید می‌کند؛ برای پلن متفاوت، رکورد قبلی را
   `CANCELED` و رکورد جدید را `ACTIVE` می‌کند.
+- `extend` (و grant همان پلن) مثل تمدید پرداخت‌شده دوره را زنجیره می‌کند:
+  `currentPeriodStart` برابر پایان دوره قبلی می‌شود و سهمیه ماهانه دوره قبل
+  دیگر شمرده نمی‌شود؛ رزروهای بعدی با شروع دوره جدید مهر می‌شوند.
 - cancel، اشتراک فعال را `CANCELED` و یک دوره free جدید ایجاد می‌کند.
 - هر سه عمل audit دارند و دوره/دلیل در metadata ثبت می‌شود.
 
@@ -150,9 +168,20 @@ POST /api/admin/jobs/:jobId/retry   { reason }
 
 - retry فقط برای `FAILED` و `EXPIRED` و فقط داخل پنجره‌ی
   `FORECAST_RETENTION_DAYS` مجاز است؛ در غیر این صورت `409 JOB_NOT_RETRYABLE`.
+- retry برای کاربر `disabled` یا دارای درخواست حذف، زیر قفل ردیف کاربر، با
+  `409 USER_DISABLED` / `409 USER_DELETION_REQUESTED` رد می‌شود.
+- retry ادمین عمداً از `assertQuota` عبور نمی‌کند: اجرای quota دقیقاً وقتی
+  سهمیه تمام است retry را بی‌فایده می‌کند و jobی که رزرو ledger خود را هنوز
+  نگه داشته، برای مصرفی که قبلاً پرداخت شده رد می‌شد. به‌جای آن هر retry در
+  audit با `quotaOverride: true`، `planSnapshot` (پلن، سهمیه‌های روزانه/ماهانه،
+  `maxCandles`، `maxConcurrentJobs`، تحلیل‌ها و متدهای مجاز)، `request`،
+  `subscriptionPeriodStart`، `planExceeded` و `usageLedger`
+  (`minted`/`retained`) ثبت می‌شود.
 - `attempt` صفر، error/timestamps پاک و وضعیت `QUEUED` می‌شود.
 - اگر usage ledger قبلاً release شده باشد، دوباره ثبت می‌شود؛ اگر موجود باشد
-  دست نمی‌خورد (double-charge نمی‌شود).
+  دست نمی‌خورد (double-charge نمی‌شود). ثبت دوباره با `candles`/`costUnits`/
+  `periodStart` واقعی انجام می‌شود و اشتراک فعال (منبع `planSnapshot`) هم زیر
+  همان قفل ردیف کاربر resolve می‌شود.
 - انتشار بعد از commit انجام می‌شود؛ اگر Redis خطا داد، publisher sweeper
   jobهایی با `publishedAt=null` را دوباره می‌فرستد.
 
@@ -166,10 +195,15 @@ GET /api/admin/users/:userId/audit
 ```
 
 - overview شامل `users`، `subscriptions.byPlan[].name`، پرداخت‌های flat
-  (`paidLast30DaysToman`, `pendingCount`, ...)، `jobs.byStatus/last24h` و
+  (`paidLast30DaysToman`, `pendingCount`, `stuckCount`, ...)، `jobs.byStatus/last24h` و
   `queue` است. اگر Redis در دسترس نباشد `queue` می‌تواند `null` باشد.
+  `stuckCount` تعداد پرداخت‌های `PAID` بدون `subscription_id` است (بک‌لاگ
+  `PaymentsReconciliationSweeper`، issue #31).
 - audit فقط خواندنی است؛ endpoint حذف وجود ندارد. actor email snapshot می‌شود و
   metadata حداکثر ۸ KiB است (بیشتر از آن با `truncated` جایگزین می‌شود).
+- عملیات بلاگ (ساخت/ویرایش/حذف پست و تگ) و ردیف audit آن‌ها در یک
+  `$transaction` واحد commit می‌شوند؛ اگر ثبت audit شکست بخورد تغییر بلاگ
+  rollback می‌شود و پاسخ 500 است بدون هیچ نوشتن جزئی.
 - هیچ token، رمز یا payload کامل job در audit ذخیره نمی‌شود.
 
 ## ۵. Audit actions

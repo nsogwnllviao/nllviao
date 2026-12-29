@@ -13,9 +13,9 @@
 make env
 ```
 
-این دستور از روی [`infra/.env.example`](../../infra/.env.example) فایل `infra/.env` را می‌سازد، دو پسورد تصادفی برای Postgres و Redis و یک `JWT_ACCESS_SECRET` تولید می‌کند. فایل با mode `600` ساخته می‌شود و به‌دلیل قاعده‌ی gitignore هرگز نباید commit شود.
+این دستور از روی [`infra/.env.example`](../../infra/.env.example) فایل `infra/.env` را می‌سازد، پسوردهای تصادفی برای Postgres (owner)، نقش runtime دیتابیس و Redis و یک `JWT_ACCESS_SECRET` تولید می‌کند. فایل با mode `600` ساخته می‌شود و به‌دلیل قاعده‌ی gitignore هرگز نباید commit شود. در env تازه، `DATABASE_URL` به نقش کم‌مجوز `signalo_runtime` (فقط DML، issue #21) و `DIRECT_URL` به اتصال owner برای ابزارهای migrate/seed اشاره می‌کند.
 
-اگر `infra/.env` از قبل وجود دارد، `FORCE=1 make env` اجرا نکنید؛ چون پسورد Postgres/Redis عوض می‌شود و volume قدیمی دیگر کار نمی‌کند. در این حالت فقط این کلیدها را در صورت نبودن به انتهای فایل اضافه کنید و مقدار secret را جایی چاپ یا commit نکنید:
+اگر `infra/.env` از قبل وجود دارد، `FORCE=1 make env` اجرا نکنید؛ چون پسورد Postgres/Redis عوض می‌شود و volume قدیمی دیگر کار نمی‌کند. از #21 خود `make env` روی فایل موجود upgrade درجا انجام می‌دهد (`scripts/ensure-runtime-db-env.sh`): `RUNTIME_DB_PASSWORD` تازه در صورت نبودن append می‌شود و فقط خط‌های `DATABASE_URL`/`DIRECT_URL`/`RUNTIME_DB_*` به جفت runtime/owner بازنویسی می‌شوند — پسورد owner (`POSTGRES_PASSWORD`) و بقیه‌ی secretها byte-for-byte حفظ می‌شوند. همین upgrade با هر `make` (`check-env`) و در `scripts/deploy-staging.sh` هم خودکار اجرا می‌شود. برای کلیدهای اختیاریِ قدیمی‌ترِ نبوده در env، در صورت نبودن فقط این کلیدها را به انتهای فایل اضافه کنید و مقدار secret را جایی چاپ یا commit نکنید:
 
 ```text
 JWT_ACCESS_SECRET=<random 32-byte hex secret>
@@ -158,7 +158,7 @@ make test-api-auth
 make test-db-down
 ```
 
-`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. سپس فایل‌های `auth.e2e-spec.ts`، `api-keys.e2e-spec.ts`، `security.e2e-spec.ts`، `rate-limit.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts`، `jobs-retry.e2e-spec.ts`، `jobs-retention.e2e-spec.ts`، `payments.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-`، `t27-`، `t60-`، `t64-` و `t70-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
+`make test-api-auth` قبل از اجرای DB e2e، `seed-test` را هم اجرا می‌کند؛ چون ثبت‌نام به پلن `free` نیاز دارد و اگر آن پلن نباشد کل transaction ثبت‌نام rollback می‌شود. این target علاوه بر `AUTH_TEST_DATABASE_URL`، مقدار `AUTH_TEST_REDIS_URL` را از `REDIS_PASSWORD` و `REDIS_TEST_PORT` می‌سازد و هیچ secret را چاپ نمی‌کند. از #21، ‏`AUTH_TEST_DATABASE_URL` با نقش runtime ساخته می‌شود (API زیر تست با همان نقش کم‌مجوز production وصل می‌شود) و `migrate-test`/`seed-test` با `DIRECT_URL` به‌عنوان owner اجرا می‌شوند؛ `prisma:migrate:deploy` قبل از migrationها نقش runtime را به‌صورت idempotent bootstrap می‌کند (GRANTهای DML روی جدول‌های موجود + ‏`ALTER DEFAULT PRIVILEGES` برای جدول‌های آینده). اثبات disposable کل مسیر (env قدیمی + volume موجود) با `scripts/test-runtime-db-role.sh` قابل اجراست. سپس فایل‌های `auth.e2e-spec.ts`، `auth-verified-email.e2e-spec.ts` (فلگ `REQUIRE_VERIFIED_EMAIL=true`)، `api-keys.e2e-spec.ts`، `security.e2e-spec.ts`، `rate-limit.e2e-spec.ts`، `subscriptions.e2e-spec.ts`، `metering.e2e-spec.ts`، `jobs.e2e-spec.ts`، `jobs-outbox.e2e-spec.ts`، `jobs-timeout.e2e-spec.ts`، `jobs-retry.e2e-spec.ts`، `jobs-retention.e2e-spec.ts`، `payments.e2e-spec.ts` و `results.e2e-spec.ts` با یک اجرای Jest اجرا می‌شوند. دیتابیس `signalo_test` و Redis تست از طریق پورت‌های loopback تست استفاده می‌شوند و کاربران تستی با prefixهای `t22-`، `t23-`، `t24-`، `t25-`، `t26-`، `t27-`، `t60-`، `t64-` و `t70-` قبل و بعد از اجرا پاک می‌شوند. cookie refresh با نام `signalo_refresh`، مسیر `/api/auth`، `HttpOnly` و `SameSite=Strict` تنظیم می‌شود و فقط در production پرچم `Secure` می‌گیرد. این cookie فقط برای refresh/logout استفاده می‌شود و access token در پاسخ body برمی‌گردد؛ refresh token خام هرگز در body یا URL قرار نمی‌گیرد.
 
 ## ۱۵. پلن‌ها و اشتراک (T23)
 
@@ -180,6 +180,7 @@ WEB_PUBLIC_URL=https://localhost
 
 - `GET /api/plans` عمومی است و فقط پلن‌های `isActive=true` را به ترتیب قیمت برمی‌گرداند.
 - ثبت‌نام کاربر و ساخت subscription رایگان `ACTIVE` در یک transaction انجام می‌شود.
+- اگر `REQUIRE_VERIFIED_EMAIL=true` باشد، همان ثبت‌نام حساب را می‌سازد اما نشستی صادر نمی‌کند: پاسخ `{ user, requiresEmailVerification: true }` است، بدون access token و بدون cookie `signalo_refresh`؛ `login` و `refresh` قبل از تأیید ایمیل `403 EMAIL_NOT_VERIFIED` می‌دهند و بعد از تأیید، `login` معمولی توکن می‌دهد. با `false` (پیش‌فرض) رفتار قبلی بدون تغییر است.
 - `GET /api/me` کاربر و subscription فعال را برمی‌گرداند.
 - `POST /api/subscriptions` با `{ "planId": "free" }` پلن رایگان را فعال/تأیید می‌کند؛ این route نیاز به access token دارد.
 - دوره اشتراک ۳۰ روز از زمان ساخت است و با `currentPeriodStart`/`currentPeriodEnd` نمایش داده می‌شود.
@@ -199,13 +200,14 @@ curl -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:3001/api/me/usage
 پاسخ شامل `planId`، `periodStart`/`periodEnd` و این سقف‌هاست:
 
 - `daily`: تعداد jobهای فعال یا موفق در روز UTC جاری (`QUEUED`/`RUNNING`/`DONE`)، با `resetsAt` نیمه‌شب UTC بعدی.
-- `monthly`: تعداد jobهای فعال یا موفق در بازه دوره subscription فعلی (`currentPeriodStart` تا `currentPeriodEnd`).
+- `monthly`: تعداد ردیف‌های `usage_ledger` بر اساس ستون ذخیره‌شده `periodStart` در بازه `[currentPeriodStart, currentPeriodEnd)` از اشتراک فعلی؛ مبنای monthly، `createdAt` نیست. سقف `daily` همچنان با `createdAt` روز UTC سنجیده می‌شود و با تمدید ریست نمی‌شود.
+- تمدید زودهنگام همان پلن پرداخت‌شده (و `extend`/`grant` ادمین برای همان پلن) دوره را زنجیره می‌کند: `currentPeriodStart` برابر `currentPeriodEnd` قبلی می‌شود و پایان دوره به‌اندازه دوره تمدید جلو می‌رود. مصرف دوره قبل (با `periodStart` قبلی) دیگر در monthly شمرده نمی‌شود و هر دوره پرداختی سهمیه ماهانه تازه دارد؛ رزروهای بعد از تمدید با `currentPeriodStart` جدید مهر می‌شوند. اشتراک منقضی‌شده زنجیره نمی‌شود و دوره جدید متمایز از «حال» ساخته می‌شود.
 - `concurrent`: تعداد jobهای `QUEUED`/`RUNNING` فعلی.
 - `maxCandles`: سقف کندل مجاز پلن.
 
 همه مرزهای روز و ماه بر مبنای UTC هستند. `MeteringService.assertQuota` قبل از ساخت job و در همان transaction، ردیف کاربر را با `SELECT ... FOR UPDATE` قفل می‌کند و سپس `maxCandles`، `allowedAnalyses`، `allowedMethods`، سقف daily، سقف monthly و سقف concurrent را بررسی می‌کند. `recordUsage` نیز در همان transaction یک ردیف `usage_ledger` با `cost_units=1` می‌نویسد؛ این ردیف سهمیه را رزرو می‌کند و اگر ساخت job شکست بخورد هیچ ledger یتیمی باقی نمی‌ماند.
 
-jobی که در پایان به `FAILED` یا `EXPIRED` برسد سهمیه مصرف نمی‌کند: consumer نتیجه در پایان نهایی `FAILED` (و همچنین `CONTRACT_ERROR`) و `JobsTimeoutSweeper` هنگام `EXPIRED` ردیف `usage_ledger` را در همان transaction با `MeteringService.releaseUsage` حذف می‌کنند. retryهای میانی رزرو را نگه می‌دارند تا job در صورت موفقیت فقط یک‌بار مصرف شود؛ یکتایی `usage_ledger.job_id` مانع ثبت دوباره مصرف است. rollover سهمیه و API refund همچنان وجود ندارد.
+jobی که در پایان به `FAILED` یا `EXPIRED` برسد سهمیه مصرف نمی‌کند: consumer نتیجه در پایان نهایی `FAILED` (و همچنین `CONTRACT_ERROR`) و `JobsTimeoutSweeper` هنگام `EXPIRED` ردیف `usage_ledger` را در همان transaction با `MeteringService.releaseUsage` حذف می‌کنند. retryهای میانی رزرو را نگه می‌دارند تا job در صورت موفقیت فقط یک‌بار مصرف شود؛ یکتایی `usage_ledger.job_id` مانع ثبت دوباره مصرف است. انتقال مصرف دوره قبل به دوره جدید وجود ندارد (شمارش monthly فقط با `periodStart` دوره جاری است) و API refund سهمیه همچنان وجود ندارد.
 
 ## ۱۷. ساخت job و outbox (T25)
 
@@ -298,6 +300,12 @@ DLQ روی `forecast:dlq` با `DlqEntry v1` و همین شکل داخلی نو�
 
 reasonهای فعلی: `missing_payload`، `payload_too_large`، `invalid_json`، `invalid_contract` و `job_not_found`. برای JSON خراب، `originalPayload` رشته خام است؛ برای قرارداد نامعتبر، شیء parse‌شده. محدودیت اندازه با `FORECAST_MAX_RESULT_BYTES` (پیش‌فرض 524288 بایت) اعمال می‌شود.
 
+وقتی payload نامعتبر job را قابل شناسایی کند، job به‌جای ماندن تا timeout همان‌جا نهایی می‌شود:
+
+- برای قرارداد نامعتبر (بعد از parse)، `jobId` با validator استخراج می‌شود و اگر `attempt` عددی معتبر باشد، گذار به `FAILED`/`CONTRACT_ERROR` فقط با attempt برابر انجام می‌شود؛ پیام stale از attempt قبلی نه job تلاش‌دوباره‌شده را fail می‌کند و نه `usage_ledger` آن را آزاد می‌کند (همان گارد attempt مسیر نتیجه معتبر). اگر `attempt` عددی نباشد، مثل قبل فقط status/`jobId` گارد است.
+- برای payload بزرگ‌تر از سقف یا JSON خراب، `jobId`/`attempt` فقط از چند کیلوبایت اول (`JOB_HINT_SCAN_BYTES`، بدون parse کامل و با الگوهای خطی bounded) خوانده می‌شود؛ فقط `jobId` به شکل UUID پذیرفته می‌شود تا payload مخرب consumer را به query با uuid نامعتبر تبدیل نکند. اگر پیدا شود، job فوراً با `CONTRACT_ERROR` نهایی و سهمیه آزاد می‌شود و پیام مثل قبل به DLQ و سپس ACK می‌رود.
+- اگر `jobId` قابل استخراج نباشد (از جمله `missing_payload`)، رفتار قبلی است: فقط DLQ + ACK و job (اگر باشد) تا `FORECAST_JOB_TIMEOUT_SECONDS` توسط timeout sweeper منقضی می‌شود.
+
 اگر consumer وسط کار restart شود، پیام‌های pending با `XAUTOCLAIM` بعد از `FORECAST_RESULTS_CLAIM_IDLE_MS` claim و دوباره پردازش می‌شوند. retry خودکار job، attempt جدید و trim ایمن stream در T62 اضافه شدند (بخش ۲۶)؛ timeout در T27 اضافه شد.
 
 تنظیمات:
@@ -317,7 +325,7 @@ FORECAST_MAX_RESULT_BYTES=524288
 
 ## ۱۹. انقضای jobهای timeout (T27)
 
-`JobsTimeoutSweeper` هر ۳۰ ثانیه jobهایی را که در وضعیت `QUEUED` یا `RUNNING` هستند و کل عمرشان از `createdAt` بیشتر از `FORECAST_JOB_TIMEOUT_SECONDS` (پیش‌فرض ۹۰۰ ثانیه) است، به `EXPIRED` می‌برد و رزرو `usage_ledger` را در همان transaction آزاد می‌کند. برای هر job این فیلدها ست می‌شوند:
+`JobsTimeoutSweeper` هر ۳۰ ثانیه jobهایی را که در وضعیت `QUEUED` یا `RUNNING` هستند و آخرین فعالیتشان قدیمی‌تر از `FORECAST_JOB_TIMEOUT_SECONDS` (پیش‌فرض ۹۰۰ ثانیه) است، به `EXPIRED` می‌برد و رزرو `usage_ledger` را در همان transaction آزاد می‌کند. برای هر job این فیلدها ست می‌شوند:
 
 - `errorCode=JOB_TIMEOUT`
 - `errorMessage=job exceeded time limit`
@@ -327,12 +335,15 @@ FORECAST_MAX_RESULT_BYTES=524288
 قواعد مهم:
 
 - وضعیت‌های terminal (`DONE`/`FAILED`/`EXPIRED`) هرگز لمس نمی‌شوند.
-- update با `updateMany` شرطی انجام می‌شود و وضعیت active را دوباره چک می‌کند؛ اگر consumer یا worker هم‌زمان نتیجه را ثبت کرده باشد، همان نتیجه برنده است و sweeper چیزی را overwrite نمی‌کند.
+- معیار انقضا «آخرین فعالیت» است، نه فقط `createdAt`:
+  - `QUEUED`: اگر `nextAttemptAt` در آینده باشد (retry زمان‌بندی‌شده) هرگز منقضی نمی‌شود؛ در غیر این صورت `createdAt` قدیمی‌تر از cutoff باعث انقضا می‌شود.
+  - `RUNNING`: اگر `startedAt` ست شده باشد همان ملاک است و در غیر این صورت `updatedAt`؛ jobی که از backlog تازه شروع شده (با `startedAt` جدید) وسط اجرا منقضی نمی‌شود.
+- update با `updateMany` شرطی انجام می‌شود و وضعیت active و همان شرط فعالیت را دوباره چک می‌کند؛ اگر consumer یا worker هم‌زمان نتیجه را ثبت کرده یا retry زمان‌بندی کرده باشد، همان نتیجه برنده است و sweeper چیزی را overwrite نمی‌کند.
 - sweep idempotent است؛ اجرای دوباره روی همان jobها تعداد `expired=0` برمی‌گرداند.
 - نتیجه‌ی دیررس بعد از `EXPIRED` توسط consumer T26 ignore و ACK می‌شود و `forecast_results` را overwrite نمی‌کند.
 - هیچ kill برای process پایتون انجام نمی‌شود؛ worker ممکن است کار خود را ادامه دهد ولی نتیجه‌اش اعمال نمی‌شود. برای job منقضی هم هیچ retry/attempt جدیدی انجام نمی‌شود؛ EXPIRED terminal است و مسیر retry فقط برای خطای `ERROR retryable` در consumer است (بخش ۲۶).
 - log فقط `jobId`، وضعیت قبلی و `ageSeconds` را دارد و payload یا secret چاپ نمی‌شود.
-- timeout بر اساس `createdAt` است، نه `startedAt`؛ بنابراین jobی که مدت طولانی در صف مانده هم منقضی می‌شود.
+- اگر `FORECAST_RETRY_ENABLED=true` و `FORECAST_MAX_ATTEMPTS>1` باشد، باید `FORECAST_JOB_TIMEOUT_SECONDS` از `FORECAST_RETRY_MAX_SECONDS` بزرگ‌تر باشد؛ وگرنه startup با خطای env رد می‌شود. پیش‌فرض‌ها (`900` و `300`) سازگارند و `.env` قدیمی بدون تغییر کار می‌کند.
 
 تنظیمات:
 
@@ -373,7 +384,7 @@ make test-web
 
 `next build` با `output: "standalone"` اجرا می‌شود. در production هیچ rewrite فعال نیست؛ nginx مسیر `/` را به web و `/api` را به API هدایت می‌کند. Docker در T50 و nginx/SSL در T51 اضافه شدند (بخش ۲۲).
 
-تست `apps/web/src/lib/contract-fixture.test.ts` fixture واقعی `contracts/v1/fixtures/forecast-result.valid.json` را با typeهای `ForecastResult` هم‌راستا نگه می‌دارد. این تست از `satisfies` روی شکل widened‌شده JSON استفاده می‌کند تا تغییر نام یا حذف فیلد required در `ForecastResult` باعث شکست `typecheck` شود؛ علاوه بر آن enumهای کلیدی fixture را در runtime بررسی می‌کند.
+تست `apps/web/src/lib/contract-fixture.test.ts` fixture واقعی `contracts/v1/fixtures/forecast-result.valid.json` را با typeهای `ForecastResult` هم‌راستا نگه می‌دارد. این تست از `satisfies` روی شکل widened‌شده JSON استفاده می‌کند تا تغییر نام یا حذف فیلد required در `ForecastResult` باعث شکست `typecheck` شود؛ علاوه بر آن enumهای کلیدی fixture را در runtime بررسی می‌کند. همین تست یک نتیجه‌ی حداقلِ معتبر (بدون آرایه‌های `chart`/`strategy` و با بلوک‌های `null`) را هم در سطح تایپ پوشش می‌دهد و رندر آن در تست‌های `forecast-result-view` و `chart-data` بررسی می‌شود.
 
 قواعد session:
 
@@ -382,11 +393,11 @@ make test-web
 - هیچ `localStorage`، `sessionStorage` یا cookie جاوااسکریپتی برای token استفاده نمی‌شود.
 - `apiFetch` روی پاسخ 401 فقط یک بار refresh (single-flight) و یک بار retry انجام می‌دهد.
 
-فرم‌های `login` و `register` در T41 پیاده شده‌اند: اعتبارسنجی سمت کلاینت، حالت loading، جلوگیری از ارسال دوباره، پیام‌های فارسی خطا و `router.replace("/")` بعد از ورود یا ثبت‌نام موفق. متن‌ها در `apps/web/src/lib/messages.ts` نگه‌داری می‌شوند؛ خطای 401 برای ورود ناموفق، 409 برای ایمیل تکراری، 400 برای درخواست نامعتبر و خطای شبکه/ timeout پیام فارسی و غیرفنی دارند و متن خام پاسخ API نمایش داده نمی‌شود.
+فرم‌های `login` و `register` در T41 پیاده شده‌اند: اعتبارسنجی سمت کلاینت، حالت loading، جلوگیری از ارسال دوباره، پیام‌های فارسی خطا و `router.replace("/dashboard")` بعد از ورود یا ثبت‌نام موفق. اگر `register` بدون نشست برگردد (`REQUIRE_VERIFIED_EMAIL=true`)، فرم به `/verify-email?sent=1&email=...` می‌رود که پیام «ایمیل را تأیید کنید» و لینک ورود/بازگشت به ثبت‌نام را نشان می‌دهد. متن‌های فرم در `apps/web/src/lib/messages.ts` و متن‌های صفحه تأیید ایمیل در `apps/web/src/lib/profile-messages.ts` نگه‌داری می‌شوند؛ خطای 401 برای ورود ناموفق، 409 برای ایمیل تکراری، 400 برای درخواست نامعتبر و خطای شبکه/ timeout پیام فارسی و غیرفنی دارند و متن خام پاسخ API نمایش داده نمی‌شود. دکمه اصلی صفحه تأیید ایمیل با وضعیت نشست هماهنگ است: کاربر واردشده به `/profile/security` و کاربر مهمان به `/login` همراه با پیام راهنمای ورود هدایت می‌شود.
 
 داشبورد در T42 پیاده شده است: هنگام mount مسیرهای `/me/usage` و `/forecast?limit=20` را موازی با `apiFetch` می‌خواند، مصرف daily/monthly/concurrent و jobهای اخیر را نشان می‌دهد و برای jobهای `QUEUED`/`RUNNING` هر ۳ ثانیه هر دو endpoint را دوباره می‌گیرد. polling با `setTimeout` بازگشتی است، با `AbortController` در unmount متوقف می‌شود و پس از terminal شدن همه jobها یا خطای refresh دیگر ادامه پیدا نمی‌کند. حالت‌های loading، empty، خطای فارسی و «تلاش دوباره» پوشش داده شده‌اند.
 
-فرم ساخت پیش‌بینی در `/forecast/new` (T43) پیاده شده است؛ `maxCandles` از `/api/me/usage` خوانده و در فرم اعمال می‌شود و پس از `POST /api/forecast` با پاسخ موفق به `/forecast/:jobId` هدایت می‌شود.
+فرم ساخت پیش‌بینی در `/forecast/new` (T43) پیاده شده است؛ `maxCandles` از `/api/me/usage` خوانده و در فرم اعمال می‌شود و پس از `POST /api/forecast` با پاسخ موفق به `/forecast/:jobId` هدایت می‌شود. سلکت «سشن بازار» (`utc`/`new_york`/`japan`/`california`/`england`/`london`) با پیش‌فرض `utc` — همان پیش‌فرض API — مقدار `session` را در بدنه‌ی `POST /api/forecast` می‌فرستد؛ اگر کاربر آن را تغییر ندهد، سشن مؤثر همان `utc` قبلی است.
 
 صفحه نتیجه `/forecast/[jobId]` در T44 پیاده شده است. این صفحه `GET /api/forecast/:jobId` را با `apiFetch` می‌خواند و برای jobهای `QUEUED`/`RUNNING` با `setTimeout` بازگشتی polling می‌کند. تأخیرها به ترتیب `1500 → 2250 → 3375 → 5000ms` هستند و بعد از آن روی سقف `5000ms` ثابت می‌مانند. سقف انتظار کلاینت `960` ثانیه است (پیش‌فرض ۹۰۰ ثانیه‌ی `FORECAST_JOB_TIMEOUT_SECONDS` + ۶۰ ثانیه margin)؛ در این سقف وضعیت timeout/still-running مستقل از پاسخ درخواست ثبت می‌شود و اگر درخواستی در جریان نباشد یک درخواست نهایی هم انجام می‌شود. اگر job هنوز `QUEUED`/`RUNNING` باشد پیام غیرمخرب «هنوز در حال پردازش است» با «تلاش دوباره» نمایش داده می‌شود. خطاهای گذرا (`NETWORK_ERROR`، `REQUEST_TIMEOUT`، `429` و `5xx`) تا ۵ بار متوالی با همان backoff دوباره تلاش می‌شوند و بعد از آن خطای بارگذاری با «تلاش دوباره» می‌آید؛ polling با `DONE`/`FAILED`/`EXPIRED`، خطای `404`، خطاهای غیرگذرا، پنج خطای گذرای متوالی یا رسیدن به سقف انتظار متوقف می‌شود. در unmount تایمرها پاک و request جاری abort می‌شود و fetch جدید تا پایان fetch قبلی شروع نمی‌شود. `durationMs` نتیجه هم از سمت worker شامل زمان دریافت داده و محاسبه است.
 
@@ -408,9 +419,9 @@ make migrate
 make up
 ```
 
-- `make build` هر سه image را می‌سازد: `signalo-api:local`، `signalo-web:local` و `signalo-worker:local`.
-- `make migrate` اول image مربوط به API را build می‌کند (چون سرویس `migrate` از همان image استفاده می‌کند) و بعد `prisma migrate deploy` و `prisma db execute --file prisma/seed.sql` را در سرویس `migrate` اجرا می‌کند.
-- `make up` ابتدا `make certs` و سپس `make migrate` را اجرا می‌کند و بعد `api`، `web`، `worker` و `nginx` را بالا می‌آورد و تا healthy شدن همه صبر می‌کند. اجرای دوباره‌ی `make migrate` یا `make up` امن است؛ certهای موجود دست‌نخورده می‌مانند، migrationها فقط یک بار اعمال می‌شوند و seed با `ON CONFLICT DO UPDATE` دوباره‌نویسی می‌شود، پس duplicate نمی‌سازد.
+- `make build` چهار image را می‌سازد: `signalo-api:local` (runtime باریک)، `signalo-api-tools:local` (ابزارهای migrate/seed و اسکریپت‌های ts-node)، `signalo-web:local` و `signalo-worker:local`.
+- `make migrate` اول imageهای API و tools را build می‌کند (از #30 سرویس `migrate` از stage `tools` در `infra/docker/api.Dockerfile` استفاده می‌کند، نه از runtime باریک) و بعد `prisma migrate deploy` و `prisma db execute --file prisma/seed.sql` را در سرویس `migrate` اجرا می‌کند.
+- `make up` ابتدا `make certs` و سپس `make migrate` را اجرا می‌کند و بعد `api`، `web`، `worker` و `nginx` را بالا می‌آورد و تا healthy شدن همه صبر می‌کند. سرویس `migrate` ابزار owner-side است: با `DIRECT_URL` (owner) ابتدا نقش runtime کم‌مجوز را bootstrap می‌کند (`apps/api/prisma/bootstrap-runtime-role.sql`، زنجیره‌شده در اول `prisma:migrate:deploy`)، بعد migration و seed را اجرا می‌کند؛ API فقط با `DATABASE_URL` نقش runtime بالا می‌آید و هرگز `DIRECT_URL` نمی‌گیرد. اجرای دوباره‌ی `make migrate` یا `make up` امن است؛ certهای معتبر موجود دست‌نخورده می‌مانند (cert منقضی یا نزدیک‌به‌انقضا خودکار بازسازی می‌شود)، migrationها فقط یک بار اعمال می‌شوند و seed با `ON CONFLICT DO UPDATE` دوباره‌نویسی می‌شود، پس duplicate نمی‌سازد.
 - `make up-data` فقط `postgres` و `redis` را بالا می‌آورد و برای توسعه‌ی host-side (اجرای API/web با hot reload روی میزبان) یا تست‌های DB است. `make up` کل stack را بالا می‌آورد و برای دمو/بررسی end-to-end استفاده می‌شود.
 
 اگر Docker daemon روی میزبان اجازه‌ی egress از bridge پیش‌فرض build را نمی‌دهد (مثلاً firewall سخت‌گیرانه)، build را با `COMPOSE_BUILD_NETWORK=host` و `DOCKER_BUILDKIT=0` اجرا کنید. این override فقط برای build است و روی شبکه‌ی runtime سرویس‌ها اثری ندارد. اگر `COMPOSE_BUILD_NETWORK=host` در `infra/.env` ثبت شده باشد، برای `make build`/`make migrate`/`make up` هم باید builder کلاسیک را صریح انتخاب کنید؛ مثلاً `DOCKER_BUILDKIT=0 make up`.
@@ -496,7 +507,7 @@ docker compose --env-file infra/.env -f infra/compose.yml exec -T worker \
 
 ### محیط و secretها
 
-`api`، `worker` و `migrate` env خود را از `infra/.env` می‌گیرند؛ هیچ secret به‌صورت build arg یا `ENV` داخل Dockerfile نوشته نشده است. سرویس `api` در Compose صریحاً `NODE_ENV=production` دارد تا حتی اگر `infra/.env` این مقدار را نداشته باشد، refresh cookie با پرچم `Secure` صادر شود و guardهای production فعال بمانند؛ overlay E2E این مقدار را به `test` تغییر می‌دهد. `CONTRACTS_DIR=/app/contracts/v1` فقط در Compose برای API ست می‌شود تا مسیر schemaهای `contracts/v1` به `process.cwd()` وابسته نباشد. `make config` با `config --quiet` فقط صحت فایل را بررسی می‌کند و مقادیر secret را چاپ نمی‌کند. image API شامل `prisma/migrations`، `prisma/seed.sql` و `contracts/v1` است؛ image Web از خروجی standalone ساخته می‌شود و هیچ build-time dependency به API ندارد.
+از issue #13 هیچ سرویسی کل `infra/.env` را با `env_file` نمی‌گیرد. همان یک فایل فقط منبع interpolation کامپوز است (با `--env-file infra/.env`) و هر سرویس دقیقاً allowlist خودش را زیر `environment:` در `infra/compose.yml` دریافت می‌کند: ‏`api` کلیدهای `apps/api/src/config/env.validation.ts` به‌علاوه‌ی `CONTRACTS_DIR`/`STRATEGY_CATALOG_PATH` (ازجمله `DATABASE_URL`، `REDIS_URL`، `JWT_ACCESS_SECRET` و SMTP/Zarinpal — API تنها مصرف‌کننده‌ی SMTP است و هرگز `LLM_*` نمی‌گیرد)؛ ‏`worker` کلیدهای `src/signalo/saas/settings.py` به‌علاوه‌ی `LLM_*`، ‏`WALLEX_CANDLE_URL`/`NOBITEX_CANDLE_URL` و پروکسی‌های بزرگ (`HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY`) و هرگز `DATABASE_URL`/`JWT_*`/`SMTP_*` نمی‌گیرد؛ ‏`migrate` ابزار owner-side یک‌بارمصرف است و از #21 عمداً `DATABASE_URL` (نقش runtime، فقط برای resolve شدن env در schema) + ‏`DIRECT_URL` (owner، اتصال واقعی migrate/seed/bootstrap) + ‏`RUNTIME_DB_*` می‌گیرد؛ هیچ secret مربوط به JWT/SMTP/Zarinpal/LLM وارد آن نمی‌شود. API برعکس هرگز `DIRECT_URL` و `RUNTIME_DB_PASSWORD` نمی‌گیرد — فقط `DATABASE_URL` نقش runtime را دارد. کلیدهای صرفاً interpolation/host-side (پورت‌های هاست، `POSTGRES_PASSWORD`/`REDIS_PASSWORD` برای خود postgres/redis، ‏`*_TEST_*` و E2E/loopback) وارد کانتینرهای api/worker/migrate نمی‌شوند. کلید اختیاری `REDIS_MAXMEMORY` (issue #28، پیش‌فرض `512mb` در `infra/.env.example`) هم از همین جنس است ولی حتی داخل کانتینر redis هم به‌صورت env تزریق نمی‌شود: فقط در آرگومان `--maxmemory` دستور redis در `compose.yml` interpolate می‌شود و یک مقدار sizing غیرsecret است؛ سقف حافظه‌ی کانتینرها و `cap_drop` همه‌ی سرویس‌های long-running هم از #28 در فایل پایه می‌آید و در overlayهای staging/test/e2e به ارث می‌رسد (جدول و پیش‌فرض میزبان: بخش ۲۱ راهنمای عملیات). `POSTGRES_PASSWORD` و `REDIS_PASSWORD` خام هم به api/worker داده نمی‌شوند چون داخل `DATABASE_URL`/`REDIS_URL` هستند. یک `infra/.env` قدیمی که کلید اختیاری جدیدی ندارد بدون هیچ قدم دستی روی سرور بوت می‌شود: پیش‌فرض هر `${VAR:-...}` در compose همان پیش‌فرض خود کد است. استثنای #21: کلیدهای اجباری جدید (`DIRECT_URL` و `RUNTIME_DB_PASSWORD`) پیش‌فرض امن ندارند، پس اولین `make` یا deploy روی env قدیمی آن‌ها را خودکار append/بازنویسی می‌کند (`check-env` ← `scripts/ensure-runtime-db-env.sh`؛ روی سرور قبل از اعتبارسنجی compose در `deploy-staging.sh`) و bootstrap نقش runtime در مسیر migrate اجرا می‌شود — روی volume موجود هم اسکریپت‌های `docker-entrypoint-initdb.d` دوباره اجرا نمی‌شوند، پس این bootstrap تنها مسیر upgrade است. اجرای دستی `docker compose` روی env قدیمیِ هنوز-upgrade‌نشده با خطای «DIRECT_URL is required» fail-closed متوقف می‌شود. اگر متغیر runtime جدیدی به سرویس اضافه شد، باید یک خط به allowlist همان سرویس در `infra/compose.yml` اضافه شود وگرنه کانتینر آن را نمی‌بیند. هیچ secret به‌صورت build arg یا `ENV` داخل Dockerfile نوشته نشده است. سرویس `api` در Compose صریحاً `NODE_ENV=production` دارد تا حتی اگر `infra/.env` این مقدار را نداشته باشد، refresh cookie با پرچم `Secure` صادر شود و guardهای production فعال بمانند؛ overlay E2E این مقدار را به `test` تغییر می‌دهد. `CONTRACTS_DIR=/app/contracts/v1` فقط در Compose برای API ست می‌شود تا مسیر schemaهای `contracts/v1` به `process.cwd()` وابسته نباشد. `make config` با `config --quiet` فقط صحت فایل را بررسی می‌کند و مقادیر secret را چاپ نمی‌کند. از #30 دو image از API ساخته می‌شود: runtime باریک (`signalo-api:local`؛ فقط dependencyهای production + `dist` + `prisma/` + `contracts/v1` + کاتالوگ استراتژی) و image ابزارها (`signalo-api-tools:local`؛ dependency کامل، `src/`، `scripts/`، ts-node و Prisma CLI برای migrate/seed و دستورهای اپراتوری). image Web از خروجی standalone ساخته می‌شود و هیچ build-time dependency به API ندارد.
 
 ## ۲۲. nginx، TLS و routing (T51)
 
@@ -510,7 +521,7 @@ make certs
 
 - یک cert خودامضا با RSA 2048، اعتبار ۳۶۵ روز، `CN=localhost` و SAN شامل `DNS:localhost` و `IP:127.0.0.1` در `infra/certs/fullchain.pem` و `infra/certs/privkey.pem` می‌سازد.
 - `privkey.pem` با mode `600` و `fullchain.pem` با mode `644` ذخیره می‌شود؛ هیچ کلید یا secret چاپ نمی‌شود.
-- اگر هر دو فایل از قبل وجود داشته باشند، اسکریپت آن‌ها را overwrite نمی‌کند و با پیام امن خارج می‌شود. برای بازسازی آگاهانه از `FORCE=1 make certs` استفاده کنید.
+- اگر هر دو فایل از قبل وجود داشته باشند و cert حداقل ۳۰ روز دیگر اعتبار داشته باشد، اسکریپت آن‌ها را overwrite نمی‌کند و با پیام امن خارج می‌شود. اگر cert منقضی شده باشد یا کمتر از ۳۰ روز اعتبار داشته باشد (بررسی با `openssl x509 -checkend 2592000`)، با هشدار خودکار بازسازی می‌شود. برای بازسازی آگاهانه در هر زمان از `FORCE=1 make certs` استفاده کنید.
 - `infra/certs/` در `.gitignore` است و cert هرگز commit نمی‌شود.
 - `make up` خودش `make certs` را قبل از migrate اجرا می‌کند، پس روی checkout تازه نیازی به اجرای دستی آن نیست.
 
@@ -620,20 +631,22 @@ make test-e2e
 `make test-e2e` این مراحل را انجام می‌دهد:
 
 1. `check-env` را اجرا می‌کند و وجود `infra/.env` را بررسی می‌کند.
-2. اجرای قبلی همان project را با `down -v --remove-orphans` پاک می‌کند.
-3. imageهای `api`، `web` و `worker` را build می‌کند.
-4. migration و seed را در سرویس یک‌بارمصرف `migrate` روی دیتابیس disposable اجرا می‌کند.
-5. فقط `postgres`، `redis`، `api`، `web`، `worker` و `nginx-e2e` را بالا می‌آورد و تا healthy شدن همه صبر می‌کند.
-6. Playwright را با `E2E_BASE_URL=http://127.0.0.1:8080` اجرا می‌کند.
-7. با `trap` روی `EXIT INT TERM` همه‌ی containerها، شبکه‌ها و volumeهای project را پاک می‌کند؛ این پاک‌سازی حتی وقتی Playwright شکست بخورد انجام می‌شود و exit code شکست mask نمی‌شود.
+2. رمزهای seed‌شده‌ی E2E را برای همین اجرا تولید می‌کند (issue #29): اگر `E2E_ADMIN_PASSWORD`/`E2E_CUSTOMER_PASSWORD` از قبل در محیط export نشده باشند، هرکدام با `openssl rand -hex 24` ساخته می‌شوند؛ هر دو مقدار در یک فایل env موقت gitignored با نام `infra/.env.e2e.XXXXXX` (حالت 600، الگوی `.env.*` در `.gitignore`) نوشته و برای Compose و Playwright export می‌شوند. مقدارها هرگز چاپ نمی‌شوند. اگر هر دو متغیر را از قبل export کرده باشید همان‌ها استفاده می‌شوند (باز هم در همان فایل موقت نوشته و بعد حذف می‌شوند).
+3. اجرای قبلی همان project را با `down -v --remove-orphans` پاک می‌کند.
+4. imageهای `api`، `web` و `worker` را build می‌کند.
+5. migration و seed را در سرویس یک‌بارمصرف `migrate` روی دیتابیس disposable اجرا می‌کند.
+6. فقط `postgres`، `redis`، `api`، `web`، `worker` و `nginx-e2e` را بالا می‌آورد و تا healthy شدن همه صبر می‌کند.
+7. Playwright را با `E2E_BASE_URL=http://127.0.0.1:8080` و همان رمزهای تولیدشده اجرا می‌کند.
+8. با `trap` روی `EXIT INT TERM` همه‌ی containerها، شبکه‌ها و volumeهای project و همچنین فایل env موقت مرحله‌ی ۲ را پاک می‌کند؛ این پاک‌سازی حتی وقتی Playwright شکست بخورد انجام می‌شود و exit code شکست mask نمی‌شود.
 
 ### جداسازی از محیط توسعه
 
 - overlay در `infra/compose.e2e.yml` است و با project جداگانه‌ی `signalo-e2e` اجرا می‌شود.
 - دیتابیس `signalo_e2e` است (`POSTGRES_E2E_DB`) و volumeهای `pgdata`/`redisdata` با prefix همان project ساخته می‌شوند. بنابراین داده و volumeهای stack توسعه‌ی `signalo` هرگز mount یا حذف نمی‌شوند.
 - `signalo-e2e` بعد از پایان اجرا هیچ container، network یا volume باقی نمی‌گذارد.
-- overlay هیچ پورت مستقیمی برای API/Web/Worker/Postgres/Redis باز نمی‌کند. تنها `nginx-e2e` پورت `8080` را منتشر می‌کند.
-- سرویس `nginx` اصلی که TLS را روی 80/443 پایان می‌دهد در E2E بالا نمی‌آید. server block مربوط به E2E در `infra/nginx/conf.d/e2e.conf` فقط HTTP است و به cert یا secret نیاز ندارد.
+- overlay هیچ پورت مستقیمی برای API/Web/Worker/Postgres/Redis باز نمی‌کند. تنها `nginx-e2e` پورت `8080` را منتشر می‌کند و آن هم فقط روی loopback: `127.0.0.1:${E2E_HTTP_PORT:-8080}:80` (issue #29، هم‌تراز با انضباط loopback در `compose.test.yml` و `compose.staging.yml`)؛ پس در `ss -tlnp` هنگام E2E فقط `127.0.0.1:8080` دیده می‌شود، نه `0.0.0.0`.
+- سرویس `nginx` اصلی که TLS را روی 80/443 پایان می‌دهد در E2E بالا نمی‌آید؛ overlay برای آن پروفایل opt-in به نام `e2e-off` می‌گذارد (مانند overlay استیجینگ) تا حتی اجرای دستی بدون فهرست سرویس هم آن را start نکند. server block مربوط به E2E در `infra/nginx/conf.d/e2e.conf` فقط HTTP است و به cert یا secret نیاز ندارد.
+- رمزهای ثابت در overlay نیستند: `E2E_ADMIN_PASSWORD` و `E2E_CUSTOMER_PASSWORD` در `compose.e2e.yml` با سینتکس `:?` الزامی‌اند و اگر ست نشده باشند interpolation/compose با پیام خطا fail-fast می‌شود. seed (`apps/api/scripts/seed-e2e-admin.ts`) و helperهای Playwright (`apps/web/e2e/helpers.ts`) هم بدون این envها با پیام مشخص متوقف می‌شوند؛ مسیر عادی و پشتیبانی‌شده همان `make test-e2e` است که رمزها را per-run تولید می‌کند. اجرای مستقیم overlay یا Playwright روی stack دستی فقط وقتی کار می‌کند که همان مقادیری که stack با آن‌ها seed شده export شده باشند.
 
 ### fixture mode و عدم شبکه‌ی خارجی
 
@@ -663,7 +676,7 @@ cd apps/web
 E2E_BASE_URL=http://127.0.0.1:8080 npx playwright test e2e/auth.spec.ts --headed
 ```
 
-برای اجرای فقط Chromium و بدون headed، `--project=chromium` را هم می‌توانید اضافه کنید. `playwright.config.ts` در ریشه‌ی `apps/web` است و `testDir` آن `./e2e` است؛ Vitest فقط `src/**/*.test.{ts,tsx}` را اجرا می‌کند، پس specهای E2E وارد `make test-web` نمی‌شوند.
+برای اجرای فقط Chromium و بدون headed، `--project=chromium` را هم می‌توانید اضافه کنید. `playwright.config.ts` در ریشه‌ی `apps/web` است و `testDir` آن `./e2e` است؛ Vitest فقط `src/**/*.test.{ts,tsx}` را اجرا می‌کند، پس specهای E2E وارد `make test-web` نمی‌شوند. توجه: اجرای مستقیم Playwright نیازمند export بودن `E2E_ADMIN_PASSWORD` و `E2E_CUSTOMER_PASSWORD` با همان مقادیری است که stack جاری با آن‌ها seed شده (رمزهای per-run `make test-e2e` بعد از پایان اجرا حذف می‌شوند)؛ بدون آن‌ها `helpers.ts` بلافاصله با پیام راهنما fail-fast می‌کند.
 
 ### artifactها و retry
 
@@ -699,7 +712,8 @@ sgk_<prefix>_<secret>
 - regex دقیق: `^sgk_([a-f0-9]{16})_([a-f0-9]{64})$`.
 - در جدول `api_keys` فقط `prefix` و `secretHash` (SHA-256 hex از secret) ذخیره می‌شود؛ خود key یا secret هرگز در دیتابیس نوشته نمی‌شود.
 - مقدار کامل `key` فقط یک‌بار در پاسخ `POST /api/api-keys` برمی‌گردد. اگر آن را از دست بدهید باید key جدید بسازید.
-- `GET /api/api-keys` هم keyهای فعال و هم revoked را برمی‌گرداند، اما هیچ‌وقت `key`، `secret` یا `secretHash` را نشان نمی‌دهد.
+- `GET /api/api-keys` هم keyهای فعال و هم revoked را برمی‌گرداند، اما هیچ‌وقت `key`، `secret` یا `secretHash` را نشان نمی‌دهد. پاسخ صفحه‌بندی‌شده است (`limit` پیش‌فرض ۵۰، حداکثر ۲۰۰) و `{ apiKeys, nextCursor }` برمی‌گرداند.
+- هر کاربر حداکثر ۱۰۰ کلید API (شامل revoked) می‌تواند داشته باشد؛ درخواست بعد از آن `409 API_KEY_LIMIT_REACHED` است.
 
 ### ساخت، فهرست و revoke
 
@@ -769,7 +783,8 @@ T61 یک rate limit سراسری با storage روی Redis اضافه می‌ک�
 | `POST /api/auth/login` | ۵ درخواست در ۶۰ ثانیه | IP |
 | `POST /api/auth/register` | ۳ درخواست در ۶۰ ثانیه | IP |
 | `POST /api/forecast` | ۱۰ درخواست در ۶۰ ثانیه | user |
-| `GET /api/health` و `GET /api/health/ready` | بدون limit | — |
+| `GET /api/health` | بدون limit | — |
+| `GET /api/health/ready` | ۶۰ درخواست در ۶۰ ثانیه | IP |
 
 - پنجره و block duration هر دو ۶۰ ثانیه‌اند: بعد از عبور از سقف، پاسخ‌های بعدی تا پایان پنجرهٔ block با `429` رد می‌شوند.
 - هر handler شمارندهٔ جدای خود را دارد؛ login و register و forecast همدیگر را مصرف نمی‌کنند.
@@ -802,7 +817,8 @@ X-RateLimit-Reset: 60
 ```
 
 - `requestId` از middleware در body و header `x-request-id` باقی می‌ماند.
-- routeهای health با `@SkipThrottle()` خارج شده‌اند: نه headerهای rate limit می‌گیرند و نه تحت تأثیر burst قبلی همان IP قرار می‌گیرند.
+- `GET /api/health` (liveness) با `@SkipThrottle()` خارج شده است: نه headerهای rate limit می‌گیرد و نه تحت تأثیر burst قبلی همان IP قرار می‌گیرد.
+- `GET /api/health/ready` (#68) سقف اختصاصی و سخاوتمندانه‌ی ۶۰ درخواست در ۶۰ ثانیه دارد. Compose هر ۱۰ ثانیه (۶ در دقیقه) probe می‌کند، پس ۱۰ برابر فضای اضافی برای probeهای دیگر و بررسی دستی باقی می‌ماند. نتیجه‌ی کاوش DB/Redis هم برای `HEALTH_READY_CACHE_TTL_MS` (پیش‌فرض ۵۰۰۰ میلی‌ثانیه؛ `0` خاموش می‌کند) cache می‌شود و درخواست‌های هم‌زمان داخل این پنجره یک promise مشترک را await می‌کنند (single-flight)، بنابراین burst به یک round trip برای هر وابستگی تبدیل می‌شود. فاصله‌ی ۱۰ ثانیه‌ای Compose از TTL ۵ ثانیه‌ای بزرگ‌تر است، پس هر probe همچنان وضعیت تازه می‌بیند. پاسخ عمومی فقط `{ "status": "ready" | "not_ready" }` است و جزئیات وابستگی‌ها را لو نمی‌دهد.
 
 ### Redis و تصمیم fail-open
 
@@ -819,7 +835,8 @@ storage از همان کلاینت مشترک `RedisService` استفاده می
 ### `THROTTLE_ENABLED`
 
 - پیش‌فرض `true` است و در `infra/.env.example` هم مستند شده است.
-- فقط برای تست‌ها و E2E خاموش می‌شود: `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدار `false` می‌گذارند و overlay `infra/compose.e2e.yml` برای سرویس API `THROTTLE_ENABLED=false` دارد.
+- در `NODE_ENV=production` مقدار `false` در startup رد می‌شود: `validateEnv` خطای `THROTTLE_ENABLED must not be false when NODE_ENV=production` می‌دهد (هم‌راستا با guardهای `BILLING_MODE=manual` و `MAIL_MODE=log`). سرویس api در Compose با `NODE_ENV=production` اجرا می‌شود و `THROTTLE_ENABLED` را از `infra/.env` می‌گیرد (پیش‌فرض `true` وقتی تنظیم نشده باشد)، بنابراین خاموش‌کردن throttle فقط در تست‌ها/E2E که `NODE_ENV` تست است مجاز است.
+- فقط برای تست‌ها و E2E خاموش می‌شود: `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدار `false` می‌گذارند و overlay `infra/compose.e2e.yml` برای سرویس API `THROTTLE_ENABLED=false` همراه `NODE_ENV=test` دارد.
 - spec اختصاصی `apps/api/test/rate-limit.e2e-spec.ts` قبل از ساخت app مقدار را `true` می‌کند و burst/header/health را روی Postgres و Redis واقعی می‌سنجد.
 - برای تست دستی با stack اصلی، مقدار `THROTTLE_ENABLED=true` را در `infra/.env` نگه دارید و API را restart کنید.
 
@@ -863,27 +880,29 @@ nextAttempt = attempt + 1
 
 ### DLQ replay
 
-`apps/api/scripts/requeue-dlq.ts` با `ts-node` داخل image API اجرا می‌شود. پیش‌فرض dry-run است و هیچ تغییری در Redis نمی‌دهد.
+`apps/api/scripts/requeue-dlq.ts` با `ts-node` در سرویس یک‌بارمصرف `ops` (stage ابزارها) اجرا می‌شود، نه در image باریک API. پیش‌فرض dry-run است و هیچ تغییری در Redis نمی‌دهد.
 
 ```bash
-docker compose --env-file infra/.env -f infra/compose.yml exec -T api \
-  npm run dlq:requeue -- --dry-run
+make dlq-requeue
+make dlq-requeue ARGS="--apply --limit=100"
 
-docker compose --env-file infra/.env -f infra/compose.yml exec -T api \
-  npm run dlq:requeue -- --apply --limit=100
+# یا مستقیم با Compose
+docker compose --env-file infra/.env -f infra/compose.yml --profile tools \
+  run --rm ops npm run dlq:requeue -- --dry-run
 ```
 
 - `--limit=<n>` حداکثر تعداد entry خوانده‌شده با `XRANGE` است (پیش‌فرض ۱۰۰، حداکثر ۱۰۰۰۰).
-- فقط entryهای کامل `dlq.v1` که `sourceStream` آن‌ها برابر `FORECAST_JOBS_STREAM` باشد و `originalPayload` آن‌ها JSON معتبر با `schemaVersion="job.v1"` و `jobId` غیرخالی باشد replay می‌شوند.
-- entryهای مربوط به `forecast:results`، payload غیر job.v1، JSON خراب و فیلدهای ناقص با reason امن skip می‌شوند.
-- در حالت `--apply` اول `XADD` روی jobs stream انجام می‌شود و فقط بعد از موفقیت `XDEL` روی DLQ. اگر `XADD` خطا بدهد entry در DLQ می‌ماند.
-- خروجی یک JSON خلاصه است: `event`, `mode`, `scanned`, `replayed`, `skipped`, `failed` و لیست `entryId`/`reason` برای موارد skip/failed. هیچ payload، secret یا Redis URL چاپ نمی‌شود.
-- replay در حالت عادی idempotent است: بعد از `XDEL` اجرای دوباره همان entry را نمی‌بیند. اگر بین `XADD` و `XDEL` پروسه crash کند، ممکن است پیام duplicate شود؛ worker با `jobId` idempotent است و دوباره‌کاری نمی‌کند.
+- Jobs-source بدون تغییر: فقط entryهای کامل `dlq.v1` که `sourceStream` آن‌ها برابر `FORECAST_JOBS_STREAM` باشد و `originalPayload` آن‌ها JSON معتبر با `schemaVersion="job.v1"` و `jobId` غیرخالی باشد به jobs stream replay می‌شوند.
+- Results-source: entryهای `forecast:results` ساخته‌شده توسط API consumer وقتی replay می‌شوند که `originalPayload` آن‌ها با اعتبارسنجی `contracts/v1` ‏(`result-envelope` + `forecast-result`، همان validator consumer) معتبر باشد؛ در این صورت پیام به results stream ‏`XADD` می‌شود و consumer آن را idempotent پردازش می‌کند. payload نامعتبر/بدون validator با علت `invalid_result_payload`/`result_validation_unavailable` skip می‌شود و در DLQ می‌ماند (re-drive آن فقط DLQ دوباره می‌ساخت و job قابل‌استخراج قبلاً با `CONTRACT_ERROR` نهایی شده است).
+- stream ناشناخته، JSON خراب و فیلدهای ناقص با reason امن skip می‌شوند.
+- در حالت `--apply` ترتیب `XADD` روی stream مقصد ← ثبت audit ‏`DLQ_REPLAYED` ‏(`AdminAuditService`) ← ‏`XDEL` روی DLQ است؛ برای هر replay موفق یک ردیف audit نوشته می‌شود و اگر ثبت audit شکست بخورد entry در DLQ می‌ماند (`audit_failed`). apply به `DATABASE_URL` و اتصال دیتابیس قبل از هر تغییر stream نیاز دارد؛ هویت auditor از `DLQ_REPLAY_ACTOR_ID` (اختیاری) و `DLQ_REPLAY_ACTOR_EMAIL` (پیش‌فرض `dlq-replay@system.local`) می‌آید. dry-run هیچ تغییر Redis/DB و audit ندارد. اگر `XADD` خطا بدهد entry در DLQ می‌ماند.
+- خروجی یک JSON خلاصه است: `event`, `mode`, `scanned`, `replayed`, `audited`, `skipped`, `failed` و لیست `entryId`/`reason` برای موارد skip/failed. هیچ payload، secret یا Redis URL چاپ نمی‌شود.
+- replay در حالت عادی idempotent است: بعد از `XDEL` اجرای دوباره همان entry را نمی‌بیند. اگر بین `XADD`/`XDEL` پروسه crash کند، ممکن است پیام duplicate شود؛ worker با `jobId` و result consumer با attempt/status idempotent هستند و دوباره‌کاری مخرب ندارند.
 - خطای اتصال یا خطای غیرمنتظره exit code غیرصفر می‌دهد و فقط `event=dlq_requeue_failed` و `errorName` را چاپ می‌کند.
 
-### trim ایمن result stream
+### trim ایمن streamها
 
-API فقط مالک ACK روی `FORECAST_RESULTS_STREAM` است؛ بنابراین فقط همین stream را trim می‌کند. `forecast:jobs` هرگز از سمت API trim نمی‌شود، چون ACK آن در worker است و trim می‌تواند پیام pending worker را از بین ببرد.
+API مالک ACK روی `FORECAST_RESULTS_STREAM` است؛ بنابراین همین stream را trim می‌کند. `forecast:jobs` هرگز از سمت API trim نمی‌شود، چون ACK آن در worker است و trim می‌تواند پیام pending worker را از بین ببرد. از issue #32 خود worker با همین الگوریتم `forecast:jobs` را trim می‌کند و `forecast:dlq` هم سقف `MAXLEN ~` و alert دارد؛ سیاست کامل در بخش ۲۴ راهنمای عملیات (`SAAS_OPERATIONS_FA.md`) آمده است.
 
 - بعد از هر ACK موفق یک counter داخلی زیاد می‌شود و فقط هر `FORECAST_RESULTS_TRIM_EVERY` پیام (پیش‌فرض ۱۰۰) یک بار شرط trim بررسی می‌شود.
 - قبل از trim، `XPENDING` گرفته می‌شود؛ اگر هر pending وجود داشته باشد trim انجام نمی‌شود.
@@ -902,12 +921,18 @@ FORECAST_RETRY_BASE_SECONDS=5
 FORECAST_RETRY_MAX_SECONDS=300
 FORECAST_RESULTS_TRIM_ENABLED=true
 FORECAST_RESULTS_TRIM_EVERY=100
+FORECAST_JOBS_TRIM_ENABLED=true
+FORECAST_JOBS_TRIM_EVERY=100
+FORECAST_DLQ_MAXLEN=10000
+FORECAST_DLQ_ALERT_AT=
 ```
 
 - `FORECAST_MAX_ATTEMPTS` بین ۱ تا ۱۰ است.
 - `FORECAST_RETRY_BASE_SECONDS` بین ۱ تا ۳۶۰۰ است.
 - `FORECAST_RETRY_MAX_SECONDS` بین base و ۸۶۴۰۰ است؛ مقدار کمتر از base در startup رد می‌شود.
-- `FORECAST_RESULTS_TRIM_EVERY` بین ۱ تا ۱۰۰۰۰ است.
+- اگر retry فعال و `FORECAST_MAX_ATTEMPTS>1` باشد، `FORECAST_JOB_TIMEOUT_SECONDS` باید بزرگ‌تر از `FORECAST_RETRY_MAX_SECONDS` باشد؛ در غیر این صورت startup رد می‌شود (پیش‌فرض‌ها `900` و `300` هستند).
+- `FORECAST_RESULTS_TRIM_EVERY` و `FORECAST_JOBS_TRIM_EVERY` بین ۱ تا ۱۰۰۰۰ هستند.
+- `FORECAST_DLQ_MAXLEN` بین ۱ تا ۱۰۰۰۰۰۰۰ است و `FORECAST_DLQ_ALERT_AT` (اختیاری) بین ۱ تا همان سقف؛ خالی یعنی ۸۰٪ سقف.
 - در `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدارهای تست صریح ست شده‌اند.
 
 > هشدار: T62 فقط retry/backoff، DLQ replay و stream trim است. backup/restore در T63 (بخش ۲۷) و retention دیتابیس در T64 (بخش ۲۸) اضافه شدند.
@@ -951,6 +976,28 @@ FORECAST_RETENTION_MAX_BATCHES=20
 ```
 
 - در `apps/api/test/setup-env.ts` و `setup-auth-env.ts` مقدار `FORECAST_RETENTION_ENABLED=false` است تا cron در تست‌های موجود اجرا نشود.
+- `AuthRetentionSweeper` (issue #14) هم روزانه UTC 03:00 و با همان الگوی batch/flag اجرا می‌شود: ردیف‌های `auth_tokens` قدیمی‌تر از کات‌آف ثابت ۷ روزه‌ی `deleteStale()` (`expires_at`/`used_at`) و ردیف‌های `refresh_tokens` که revoke (یا اگر هرگز revoke نشده‌اند منقضی) شدنشان از `REFRESH_TOKEN_RETENTION_DAYS` گذشته باشد حذف می‌شوند؛ سشن فعال هرگز حذف نمی‌شود. پیش‌فرض grace ‏۳۰ روز است (= پیش‌فرض `REFRESH_TOKEN_TTL_DAYS`) تا با تشخیص reuse (issue #34) سازگار بماند. در `setup-env.ts` و `setup-auth-env.ts` مقدار `AUTH_RETENTION_ENABLED=false` است تا cron در تست‌ها اجرا نشود. تست‌های واحد در `auth-retention.sweeper.spec.ts` و `auth-token.service.spec.ts` هستند؛ جزئیات env و منطق grace در [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) بخش ۱۵ است.
+
+```text
+AUTH_RETENTION_ENABLED=true
+AUTH_RETENTION_BATCH_SIZE=500
+AUTH_RETENTION_MAX_BATCHES=20
+REFRESH_TOKEN_RETENTION_DAYS=30
+REFRESH_TOKEN_REUSE_GRACE_SECONDS=10
+```
+- `REFRESH_TOKEN_REUSE_GRACE_SECONDS` (issue #34) پنجره‌ی هم‌زمانی refresh است: replay توکن revoked شده داخل آن فقط `401` می‌گیرد، ولی بعد از آن کل خانواده‌ی session revoke می‌شود. تست‌های واحد در `auth.service.spec.ts` و سناریوی DB e2e در `auth.e2e-spec.ts` هستند؛ جزئیات در [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) بخش ۱۵.
+- `PaymentsReconciliationSweeper` (issue #31، ماژول payments) با interval قابل تنظیم (`PAYMENTS_RECONCILE_INTERVAL_SECONDS`، پیش‌فرض ۳۰۰ ثانیه) پرداخت‌های `PAID` بدون `subscription_id` را با همان `activatePaidPayment` قفل‌دار دوباره فعال می‌کند؛ backoff نمایی in-memory، سقف batch در هر اجرا و لاگ با id پرداخت دارد. در `setup-env.ts` و `setup-auth-env.ts` مقدار `PAYMENTS_RECONCILE_ENABLED=false` است. جزئیات env، alerting و query بررسی در [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) بخش ۲۳.
+
+```text
+PAYMENTS_RECONCILE_ENABLED=true
+PAYMENTS_RECONCILE_INTERVAL_SECONDS=300
+PAYMENTS_RECONCILE_BATCH_SIZE=50
+PAYMENTS_RECONCILE_MAX_BATCHES=4
+PAYMENTS_RECONCILE_MIN_AGE_SECONDS=60
+PAYMENTS_RECONCILE_RETRY_BASE_SECONDS=30
+PAYMENTS_RECONCILE_RETRY_MAX_SECONDS=3600
+PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS=5
+```
 - هیچ endpoint عمومی برای retention وجود ندارد. سناریوی e2e `apps/api/test/jobs-retention.e2e-spec.ts` مستقیماً `sweepOnce(now)` را صدا می‌زند و حذف/cascade/`SET NULL` را با Postgres واقعی بررسی می‌کند.
 - migration `20261116180000_add_jobs_retention_index` یک index جزئی `jobs_retention_created_at_idx` برای scan مرتب retention اضافه می‌کند. جزئیات env، EXPLAIN و queryهای بررسی در [`SAAS_OPERATIONS_FA.md`](SAAS_OPERATIONS_FA.md) بخش ۱۵ است.
 
@@ -1022,7 +1069,7 @@ WEB_PUBLIC_URL=https://localhost
 
 - `apps/api/src/modules/payments/zarinpal-payment.provider.spec.ts`: شکل request/verify، IRT، کدهای 100/101، خطای امن provider.
 - `apps/api/src/modules/payments/payments.service.spec.ts`: checkout، idempotency، NOK، verify ناموفق و فعال‌سازی تک‌باره.
-- `apps/api/test/payments.e2e-spec.ts` با provider جعلی و Postgres واقعی: checkout، callback، رسید، replay و عدم فعال‌سازی در لغو.
+- `apps/api/test/payments.e2e-spec.ts` با provider جعلی و Postgres واقعی: checkout، callback، رسید، replay، callbackهای موازی هم‌زمان روی یک Authority (تمدید دقیقاً یک‌باره؛ فعال‌سازی با `SELECT ... FOR UPDATE` روی ردیف payment سریال می‌شود) و عدم فعال‌سازی در لغو.
 - `npm --prefix apps/web run test` پیام‌های callback، قیمت تومانی و checkout صفحه پلن‌ها را پوشش می‌دهد.
 
 ## ۳۱. پروفایل، ادمین و ایمیل (نسخه جدید)
@@ -1030,6 +1077,6 @@ WEB_PUBLIC_URL=https://localhost
 - بعد از `make up` یک کاربر از `/register` بسازید، سپس اولین ادمین را با `make admin-grant EMAIL=user@example.com` ارتقا دهید. `make admin-list` و `make admin-revoke EMAIL=...` هم موجودند.
 - مسیرهای کاربر: `/profile`، `/profile/security`، `/profile/subscription`، `/profile/payments`، `/profile/api-keys`؛ مسیرهای auth: `/forgot-password`، `/reset-password`، `/verify-email`، `/confirm-email-change`.
 - مسیرهای ادمین: `/admin`، `/admin/users`، `/admin/users/[id]`، `/admin/subscriptions`، `/admin/payments`، `/admin/plans`، `/admin/jobs`، `/admin/audit`، `/admin/operations`.
-- ایمیل: `MAIL_MODE` پیش‌فرض `disabled` است. Compose سرویس API را با `NODE_ENV=production` اجرا می‌کند و حالت `log` را رد می‌کند. برای ایمیل واقعی `MAIL_MODE=smtp` و `SMTP_*` را تنظیم کنید (مثلاً Mailpit روی `mailpit:1025`). حالت `log` فقط برای اجرای host-side با `NODE_ENV=development` است و فایل‌های دارای توکن را در `data/mail-outbox` می‌نویسد. در تست‌ها fake mailer استفاده می‌شود و توکن در log چاپ نمی‌شود.
+- ایمیل: `MAIL_MODE` پیش‌فرض `disabled` است. Compose سرویس API را با `NODE_ENV=production` اجرا می‌کند و حالت `log` را رد می‌کند. برای ایمیل واقعی `MAIL_MODE=smtp` و `SMTP_*` را تنظیم کنید (مثلاً Mailpit روی `mailpit:1025`). اینباکس محلی Mailpit با `docker compose --profile mail up -d --wait mailpit` بالا می‌آید (UI روی `http://127.0.0.1:8025`)؛ سرویس healthcheck روی `/readyz` پورت ۸۰۲۵ دارد و `--wait` تا healthy شدن آن صبر می‌کند. حالت `log` فقط برای اجرای host-side با `NODE_ENV=development` است و فایل‌های دارای توکن را در `data/mail-outbox` می‌نویسد. در تست‌ها fake mailer استفاده می‌شود و توکن در log چاپ نمی‌شود.
 - `seed.sql` از این نسخه `ON CONFLICT DO NOTHING` است؛ تغییرات پلن از پنل ادمین با `make migrate` پاک نمی‌شوند.
-- E2E ادمین/پروفایل از داده‌ی seed‌شده استفاده می‌کند: `e2e-admin@example.com / E2eAdminPassword123!` و `e2e-customer@example.com / E2eCustomerPassword123!` (فقط disposable E2E). `make test-e2e` این داده را از overlay می‌سازد.
+- E2E ادمین/پروفایل از داده‌ی seed‌شده استفاده می‌کند (`e2e-admin@example.com` و `e2e-customer@example.com`، فقط disposable E2E). رمزها literal و tracked نیستند: `make test-e2e` آن‌ها را per-run با `openssl rand` تولید و در فایل موقت gitignored نگه می‌دارد و بعد از اجرا حذف می‌کند (issue #29، بخش E2E همین سند). کاربرانی هم که در تست از UI ثبت‌نام می‌شوند رمز تصادفی per-registration دارند.

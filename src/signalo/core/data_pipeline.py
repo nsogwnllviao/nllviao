@@ -4,10 +4,9 @@ Supports Binance crypto klines and Yahoo Finance chart data for FX/stocks.
 The parser creates exactly three datasets: technical, fundamental and candle.
 """
 from __future__ import annotations
-import io, time, os, re
+import time, os, re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
 import numpy as np
 import pandas as pd
 import requests
@@ -69,7 +68,7 @@ def _parse_timestamp(values: pd.Series) -> pd.Series:
 def _normalise_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     rename = {c: c.lower() for c in df.columns}
-    df.rename(columns=rename, inplace=True)
+    df = df.rename(columns=rename)
     required = ["open_time","open","high","low","close","volume"]
     for c in required:
         if c not in df.columns:

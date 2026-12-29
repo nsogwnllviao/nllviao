@@ -1,7 +1,7 @@
 """FastAPI adapter for FastSignalFinderService.
 
 Run from the project root with:
-  uvicorn signalo.strategies.fast_signal_finder.api:app --host 0.0.0.0 --port 8001
+  uvicorn signalo.strategies.fast_signal_finder.api:app --host 127.0.0.1 --port 8001
 """
 from __future__ import annotations
 
@@ -12,6 +12,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from signalo.core.chart_artifacts import resolve_png_chart
+from signalo.api.auth import install_token_auth
+from signalo.api.errors import INVALID_PATH, input_error, sanitized_http_error
+from signalo.paths import PathContainmentError, resolve_write_path
 from .core import FastScanRequest, FastSignalFinderService
 
 app = FastAPI(
@@ -19,6 +22,7 @@ app = FastAPI(
     version="1.1.0",
     description="Read-only market-ranked strategy scan with PNG chart artifacts. No order execution.",
 )
+install_token_auth(app)
 service = FastSignalFinderService()
 
 
@@ -57,11 +61,17 @@ def models() -> dict[str, Any]:
 
 @app.post("/scans", status_code=status.HTTP_202_ACCEPTED, tags=["scans"])
 def start_scan(body: FastScanRequestBody) -> dict[str, Any]:
+    data = body.model_dump()
+    if data.get("output_dir"):
+        try:
+            data["output_dir"] = str(resolve_write_path(data["output_dir"]))
+        except PathContainmentError as exc:
+            raise sanitized_http_error(exc, context="fast scan output path", status_code=422, detail=INVALID_PATH) from exc
     try:
-        job = service.start_scan(FastScanRequest(**body.model_dump()))
+        job = service.start_scan(FastScanRequest(**data))
         return {"job": job.public()}
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise input_error(exc, context="fast scan request", status_code=422) from exc
 
 
 @app.get("/scans/{job_id}", tags=["scans"])
@@ -70,7 +80,7 @@ def scan_status(job_id: str) -> dict[str, Any]:
     if job is None:
         raise HTTPException(status_code=404, detail="Scan job not found")
     data = job.public()
-    data["signals"] = _decorate_signals(data.get("signals") or [], job.output_dir, job_id)
+    data["signals"] = _decorate_signals(data.get("signals") or [], job.output_root, job_id)
     return {"job": data}
 
 
@@ -80,7 +90,7 @@ def scan_signals(job_id: str) -> dict[str, Any]:
     if job is None:
         raise HTTPException(status_code=404, detail="Scan job not found")
     return {"job_id": job_id, "status": job.status, "signals_found": job.signals_found,
-            "signals": _decorate_signals(job.signals, job.output_dir, job_id),
+            "signals": _decorate_signals(job.signals, job.output_root, job_id),
             "items_attempted": job.items_attempted,
             "duration_seconds": job.duration_seconds,
             "average_attempt_seconds": job.average_attempt_seconds,
@@ -99,7 +109,7 @@ def signal_chart(job_id: str, signal_rank: int) -> FileResponse:
     if signal_rank < 1 or signal_rank > len(job.signals):
         raise HTTPException(status_code=404, detail="Signal rank not found")
     row = job.signals[signal_rank - 1]
-    path = resolve_png_chart(row.get("chart_path"), job.output_dir)
+    path = resolve_png_chart(row.get("chart_path"), job.output_root)
     if path is None:
         raise HTTPException(status_code=404, detail="PNG chart is not available for this signal")
     return FileResponse(path, media_type="image/png")

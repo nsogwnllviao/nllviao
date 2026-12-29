@@ -1,3 +1,5 @@
+import type { PaymentStatus, SubscriptionStatus } from "./contracts";
+
 export const profileMessages = {
   profileTitle: "حساب کاربری",
   profileEyebrow: "پروفایل و امنیت",
@@ -79,6 +81,9 @@ export const profileMessages = {
   sessionUnknownDevice: "دستگاه ناشناس",
   revokeSession: "بستن نشست",
   revokeSessionConfirm: "تأیید بستن نشست",
+  sessionRevokeTitle: "بستن این نشست",
+  sessionRevokeDescription:
+    "این نشست بسته می‌شود و آن دستگاه برای ادامه باید دوباره وارد شود. نشست بسته‌شده قابل بازگردانی نیست.",
   sessionRevoked: "نشست بسته شد.",
   sessionRevokeError: "بستن نشست ممکن نشد. دوباره تلاش کنید.",
   cancel: "انصراف",
@@ -86,9 +91,10 @@ export const profileMessages = {
   logoutAllTitle: "خروج از همه دستگاه‌ها",
   logoutAllLead:
     "همه نشست‌های فعال بسته می‌شوند و برای ادامه باید دوباره وارد شوید.",
+  logoutAllConfirmDescription:
+    "همه نشست‌های فعال، از جمله همین دستگاه، بسته می‌شوند و برای ادامه باید دوباره وارد شوید. این اقدام قابل بازگشت نیست.",
   logoutAll: "خروج از همه دستگاه‌ها",
   logoutAllConfirm: "تأیید خروج از همه دستگاه‌ها",
-  logoutAllPending: "در حال خروج...",
   logoutAllError: "خروج از همه دستگاه‌ها ممکن نشد. دوباره تلاش کنید.",
 
   deleteAccountTitle: "حذف حساب",
@@ -108,6 +114,7 @@ export const profileMessages = {
   subscriptionCurrentTitle: "اشتراک فعلی",
   subscriptionCurrentEmpty: "اشتراک فعالی برای نمایش نیست.",
   subscriptionHistoryTitle: "تاریخچه اشتراک",
+  subscriptionHistoryTableLabel: "جدول تاریخچه اشتراک",
   subscriptionHistoryEmpty: "تاریخچه‌ای برای نمایش نیست.",
   subscriptionHistoryLoadError: "دریافت تاریخچه اشتراک ممکن نشد.",
   subscriptionLoadError: "دریافت اطلاعات اشتراک ممکن نشد. دوباره تلاش کنید.",
@@ -123,6 +130,7 @@ export const profileMessages = {
   paymentsTitle: "پرداخت‌ها",
   paymentsLead: "سابقه پرداخت‌ها و رسید هر تراکنش را ببینید.",
   paymentsTableCaption: "فهرست پرداخت‌های حساب",
+  paymentsTableLabel: "جدول پرداخت‌ها",
   paymentsEmpty: "پرداختی برای نمایش نیست.",
   paymentsLoadError: "دریافت پرداخت‌ها ممکن نشد. دوباره تلاش کنید.",
   paymentsLoadMoreError: "دریافت صفحه بعد پرداخت‌ها ممکن نشد.",
@@ -152,6 +160,8 @@ export const profileMessages = {
   receiptPaymentId: "شناسه پرداخت",
 
   apiKeysTitle: "کلیدهای API",
+  apiKeysTableLabel: "جدول کلیدهای API",
+  apiKeyCreatedCodeLabel: "کلید API ساخته‌شده",
   apiKeysLead:
     "برای اتصال ابزارهای خط فرمان یا سرویس‌ها، کلید API بسازید. کلید کامل فقط یک بار نمایش داده می‌شود.",
   apiKeyName: "نام کلید",
@@ -170,6 +180,8 @@ export const profileMessages = {
   apiKeyDismiss: "ذخیره کردم",
   apiKeysEmpty: "کلیدی برای نمایش نیست.",
   apiKeysLoadError: "دریافت کلیدهای API ممکن نشد. دوباره تلاش کنید.",
+  apiKeysLoadMore: "نمایش کلیدهای بیشتر",
+  apiKeysLoadingMore: "در حال دریافت...",
   apiKeyPrefix: "پیشوند",
   apiKeyCreatedAt: "زمان ساخت",
   apiKeyLastUsedAt: "آخرین استفاده",
@@ -179,6 +191,9 @@ export const profileMessages = {
   apiKeyRevoked: "لغو شده",
   apiKeyRevoke: "لغو کلید",
   apiKeyRevokeConfirm: "تأیید لغو",
+  apiKeyRevokeTitle: "لغو این کلید API",
+  apiKeyRevokeDescription:
+    "این کلید API لغو می‌شود و سرویس‌هایی که با آن کار می‌کنند دسترسی خود را از دست می‌دهند. کلید لغوشده قابل بازگردانی نیست.",
   apiKeyRevokedMessage: "کلید API لغو شد.",
   apiKeyRevokeError: "لغو کلید API ممکن نشد. دوباره تلاش کنید.",
 
@@ -204,10 +219,12 @@ export const profileMessages = {
   backToLogin: "بازگشت به ورود",
 
   resetTitle: "تعیین رمز عبور جدید",
-  resetSubtitle: "رمز عبور جدید خود را وارد کنید. پس از ذخیره، دوباره وارد شوید.",
+  resetSubtitle:
+    "رمز عبور جدید خود را وارد کنید. پس از ذخیره، همه نشست‌ها و کلیدهای API بسته می‌شوند و باید دوباره وارد شوید.",
   resetSubmit: "ذخیره رمز عبور جدید",
   resetSaving: "در حال ذخیره...",
-  resetSuccess: "رمز عبور تغییر کرد. حالا می‌توانید وارد شوید.",
+  resetSuccess:
+    "رمز عبور تغییر کرد و همه کلیدهای API لغو شدند. حالا می‌توانید وارد شوید.",
   resetInvalidToken:
     "لینک بازیابی معتبر نیست یا منقضی شده است. لینک جدید بگیرید.",
   resetMissingToken:
@@ -223,8 +240,19 @@ export const profileMessages = {
   verifyEmailMissingToken:
     "لینک تأیید ناقص است. از بخش امنیت لینک جدید بگیرید.",
   verifyEmailError: "تأیید ایمیل ممکن نشد. دوباره تلاش کنید.",
+  verifyEmailSentTitle: "ایمیل خود را تأیید کنید",
+  verifyEmailSentSubtitle:
+    "حساب شما ساخته شد؛ برای ورود باید نشانی ایمیل‌تان را تأیید کنید.",
+  verifyEmailSentBody:
+    "لینک تأیید به ایمیل شما ارسال شد. صندوق ورودی (و پوشه اسپم) را بررسی کنید و بعد از تأیید وارد حساب شوید.",
+  verifyEmailSentEmailLabel: "ایمیل:",
+  verifyEmailSentBackToRegister: "بازگشت به ثبت‌نام",
   goToProfile: "رفتن به حساب کاربری",
   loginLink: "ورود به حساب",
+  verifyEmailSecurityCta: "رفتن به امنیت حساب",
+  verifyEmailLoginHint: "ایمیل شما تأیید شد. برای ادامه وارد حساب خود شوید.",
+  verifyEmailLoginHintError:
+    "برای دریافت لینک جدید یا بررسی وضعیت ایمیل، وارد حساب خود شوید.",
 
   confirmEmailChangeTitle: "تأیید تغییر ایمیل",
   confirmEmailChangeSubtitle: "در حال تأیید نشانی ایمیل جدید...",
@@ -236,3 +264,37 @@ export const profileMessages = {
     "لینک تأیید تغییر ایمیل ناقص است. از بخش امنیت درخواست جدید بدهید.",
   confirmEmailChangeError: "تأیید تغییر ایمیل ممکن نشد. دوباره تلاش کنید.",
 };
+
+export function getPaymentStatusLabel(status: PaymentStatus): string {
+  switch (status) {
+    case "PENDING":
+      return profileMessages.paymentStatusPending;
+    case "PAID":
+      return profileMessages.paymentStatusPaid;
+    case "FAILED":
+      return profileMessages.paymentStatusFailed;
+    case "CANCELED":
+      return profileMessages.paymentStatusCanceled;
+    case "REFUNDED":
+      return profileMessages.paymentStatusRefunded;
+    default:
+      return status;
+  }
+}
+
+export function getSubscriptionStatusLabel(
+  status: SubscriptionStatus,
+): string {
+  switch (status) {
+    case "ACTIVE":
+      return profileMessages.subscriptionStatusActive;
+    case "PENDING":
+      return profileMessages.subscriptionStatusPending;
+    case "CANCELED":
+      return profileMessages.subscriptionStatusCanceled;
+    case "EXPIRED":
+      return profileMessages.subscriptionStatusExpired;
+    default:
+      return status;
+  }
+}

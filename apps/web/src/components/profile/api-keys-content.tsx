@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { FormField } from "@/components/auth/form-field";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Loading } from "@/components/ui/loading";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { formatDateTime } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { createApiKey, listApiKeys, revokeApiKey } from "@/lib/profile-api";
@@ -11,6 +16,20 @@ import { profileMessages } from "@/lib/profile-messages";
 import type { ApiKeyRecord, CreatedApiKey } from "@/lib/profile-contracts";
 
 const NAME_MAX_LENGTH = 64;
+
+function validateName(value: string): string | undefined {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return profileMessages.apiKeyNameRequired;
+  }
+
+  if (trimmed.length > NAME_MAX_LENGTH) {
+    return profileMessages.apiKeyNameTooLong;
+  }
+
+  return undefined;
+}
 
 export function ApiKeysContent() {
   const [apiKeys, setApiKeys] = useState<ApiKeyRecord[]>([]);
@@ -24,24 +43,33 @@ export function ApiKeysContent() {
   const [createdKey, setCreatedKey] = useState<CreatedApiKey | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
-  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<ApiKeyRecord | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const retrying = useRef(false);
   const creating = useRef(false);
   const revoking = useRef(false);
+  const loadingMore = useRef(false);
   const controllerRef = useRef<AbortController | null>(null);
+  const statusRef = useRef<HTMLParagraphElement | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusFirstError = useFocusFirstError(formRef);
 
   const load = useCallback(async (signal: AbortSignal) => {
     try {
-      const response = await listApiKeys({ signal });
+      const response = await listApiKeys({}, { signal });
 
       if (signal.aborted) {
         return;
       }
 
       setApiKeys(response.apiKeys);
+      setNextCursor(response.nextCursor);
+      setLoadMoreError(null);
       setLoadError(null);
     } catch (error) {
       if (signal.aborted) {
@@ -75,6 +103,14 @@ export function ApiKeysContent() {
     [],
   );
 
+  useEffect(() => {
+    // The revoke trigger disappears once the key is revoked, so move focus
+    // to the status message instead of leaving it on <body>.
+    if (statusMessage) {
+      statusRef.current?.focus();
+    }
+  }, [statusMessage]);
+
   async function handleRetry() {
     if (retrying.current) {
       return;
@@ -102,6 +138,30 @@ export function ApiKeysContent() {
     }
   }
 
+  async function handleLoadMore() {
+    if (!nextCursor || loadingMore.current) {
+      return;
+    }
+
+    loadingMore.current = true;
+    setIsLoadingMore(true);
+    setLoadMoreError(null);
+
+    try {
+      const response = await listApiKeys({ cursor: nextCursor });
+
+      setApiKeys((current) => [...current, ...response.apiKeys]);
+      setNextCursor(response.nextCursor);
+    } catch (error) {
+      setLoadMoreError(
+        getRequestErrorMessage(error, profileMessages.apiKeysLoadError),
+      );
+    } finally {
+      loadingMore.current = false;
+      setIsLoadingMore(false);
+    }
+  }
+
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -115,14 +175,11 @@ export function ApiKeysContent() {
     setCopyError(null);
 
     const trimmed = name.trim();
+    const nameError = validateName(trimmed);
 
-    if (!trimmed) {
-      setNameError(profileMessages.apiKeyNameRequired);
-      return;
-    }
-
-    if (trimmed.length > NAME_MAX_LENGTH) {
-      setNameError(profileMessages.apiKeyNameTooLong);
+    if (nameError) {
+      setNameError(nameError);
+      focusFirstError();
       return;
     }
 
@@ -195,7 +252,7 @@ export function ApiKeysContent() {
             : item,
         ),
       );
-      setConfirmRevokeId(null);
+      setRevokeTarget(null);
       setStatusMessage(profileMessages.apiKeyRevokedMessage);
     } catch (error) {
       setRevokeError(
@@ -220,18 +277,14 @@ export function ApiKeysContent() {
           {profileMessages.apiKeysLead}
         </p>
 
-        <form noValidate onSubmit={handleCreate} className="mt-5 space-y-4">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={handleCreate}
+          className="mt-5 space-y-4"
+        >
           {createError ? (
-            <p
-              role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm font-medium text-red-800"
-            >
-              <span
-                aria-hidden="true"
-                className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-              />
-              {createError}
-            </p>
+            <Alert>{createError}</Alert>
           ) : null}
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -243,10 +296,15 @@ export function ApiKeysContent() {
                 autoComplete="off"
                 value={name}
                 onChange={(event) => {
-                  setName(event.target.value);
-                  setNameError(undefined);
+                  const value = event.target.value;
+
+                  setName(value);
+                  setNameError((current) =>
+                    current ? validateName(value) : current,
+                  );
                   setCreateError(null);
                 }}
+                onBlur={() => setNameError(validateName(name))}
                 hint={profileMessages.apiKeyNameHint}
                 error={nameError}
               />
@@ -268,21 +326,24 @@ export function ApiKeysContent() {
           <div
             role="region"
             aria-labelledby="created-key-title"
-            className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4"
+            className="mt-5 rounded-2xl border border-warning-300 bg-warning-50 p-4"
           >
             <h3
               id="created-key-title"
-              className="text-sm font-bold text-amber-900"
+              className="text-sm font-bold text-warning-900"
             >
               {profileMessages.apiKeyOnceTitle}
             </h3>
-            <p role="alert" className="mt-1.5 text-sm leading-7 text-amber-900">
+            <p role="alert" className="mt-1.5 text-sm leading-7 text-warning-900">
               {profileMessages.apiKeyOnceWarning}
             </p>
-            <div className="mt-3 flex flex-col gap-3 rounded-xl border border-amber-300 bg-white/80 p-3 sm:flex-row sm:items-center">
+            <div className="mt-3 flex flex-col gap-3 rounded-xl border border-warning-300 bg-white/80 p-3 sm:flex-row sm:items-center">
               <code
                 dir="ltr"
-                className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-lg bg-ink px-3 py-2 text-xs font-semibold text-mint-200"
+                role="region"
+                aria-label={profileMessages.apiKeyCreatedCodeLabel}
+                tabIndex={0}
+                className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-lg bg-ink px-3 py-2 text-xs font-semibold text-mint-200 focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 {createdKey.key}
               </code>
@@ -315,7 +376,7 @@ export function ApiKeysContent() {
               </p>
             ) : null}
             {copyError ? (
-              <p role="alert" className="mt-2 text-xs font-semibold text-red-700">
+              <p role="alert" className="mt-2 text-xs font-semibold text-danger-700">
                 {copyError}
               </p>
             ) : null}
@@ -338,23 +399,24 @@ export function ApiKeysContent() {
         ) : null}
 
         {!isLoading && loadError ? (
-          <div
-            role="alert"
-            className="mt-4 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+          <Alert
+            className="mt-4"
+            action={
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  void handleRetry();
+                }}
+                disabled={isRetrying}
+                aria-busy={isRetrying}
+              >
+                {messages.retry}
+              </Button>
+            }
           >
-            <p>{loadError}</p>
-            <button
-              type="button"
-              onClick={() => {
-                void handleRetry();
-              }}
-              disabled={isRetrying}
-              aria-busy={isRetrying}
-              className="self-start rounded-xl bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60 sm:self-auto"
-            >
-              {messages.retry}
-            </button>
-          </div>
+            {loadError}
+          </Alert>
         ) : null}
 
         {!isLoading && !loadError && apiKeys.length === 0 ? (
@@ -364,7 +426,12 @@ export function ApiKeysContent() {
         ) : null}
 
         {!isLoading && !loadError && apiKeys.length > 0 ? (
-          <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
+          <div
+            className="mt-4 overflow-x-auto rounded-2xl border border-line focus-visible:outline-2 focus-visible:outline-offset-2"
+            role="region"
+            aria-label={profileMessages.apiKeysTableLabel}
+            tabIndex={0}
+          >
             <table className="w-full min-w-[42rem] border-collapse text-sm">
               <caption className="sr-only">{profileMessages.apiKeysTitle}</caption>
               <thead>
@@ -392,8 +459,6 @@ export function ApiKeysContent() {
               <tbody>
                 {apiKeys.map((key) => {
                   const isRevoked = key.revokedAt !== null;
-                  const isConfirming = confirmRevokeId === key.id;
-                  const isRevoking = revokingId === key.id;
 
                   return (
                     <tr
@@ -423,49 +488,24 @@ export function ApiKeysContent() {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        <StatusBadge
+                          status={isRevoked ? "REVOKED" : "ACTIVE"}
+                          label={
                             isRevoked
-                              ? "bg-canvas text-muted"
-                              : "bg-mint-100 text-mint-900"
-                          }`}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="h-1.5 w-1.5 rounded-full bg-current"
-                          />
-                          {isRevoked
-                            ? profileMessages.apiKeyRevoked
-                            : profileMessages.apiKeyActive}
-                        </span>
+                              ? profileMessages.apiKeyRevoked
+                              : profileMessages.apiKeyActive
+                          }
+                        />
                       </td>
                       <td className="px-4 py-3">
-                        {isRevoked ? null : isConfirming ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void handleRevoke(key);
-                              }}
-                              disabled={isRevoking}
-                              aria-busy={isRevoking}
-                              className="rounded-lg bg-red-700 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
-                            >
-                              {profileMessages.apiKeyRevokeConfirm}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRevokeId(null)}
-                              disabled={isRevoking}
-                              className="btn-secondary px-2.5 py-1.5 text-xs"
-                            >
-                              {profileMessages.cancel}
-                            </button>
-                          </div>
-                        ) : (
+                        {isRevoked ? null : (
                           <button
                             type="button"
-                            onClick={() => setConfirmRevokeId(key.id)}
+                            onClick={() => {
+                              setRevokeError(null);
+                              setRevokeTarget(key);
+                            }}
+                            aria-haspopup="dialog"
                             className="btn-secondary px-2.5 py-1.5 text-xs"
                           >
                             {profileMessages.apiKeyRevoke}
@@ -480,18 +520,57 @@ export function ApiKeysContent() {
           </div>
         ) : null}
 
+        {nextCursor ? (
+          <div className="mt-4 flex flex-col items-start gap-2">
+            {loadMoreError ? <Alert>{loadMoreError}</Alert> : null}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                void handleLoadMore();
+              }}
+              disabled={isLoadingMore}
+              aria-busy={isLoadingMore}
+            >
+              {isLoadingMore
+                ? profileMessages.apiKeysLoadingMore
+                : profileMessages.apiKeysLoadMore}
+            </Button>
+          </div>
+        ) : null}
+
         {statusMessage ? (
-          <p role="status" className="mt-4 text-sm font-medium text-mint-800">
+          <p
+            ref={statusRef}
+            tabIndex={-1}
+            role="status"
+            className="mt-4 text-sm font-medium text-mint-800"
+          >
             {statusMessage}
           </p>
         ) : null}
-
-        {revokeError ? (
-          <p role="alert" className="mt-4 text-sm font-medium text-red-700">
-            {revokeError}
-          </p>
-        ) : null}
       </section>
+
+      <ConfirmDialog
+        open={revokeTarget !== null}
+        title={profileMessages.apiKeyRevokeTitle}
+        description={profileMessages.apiKeyRevokeDescription}
+        confirmLabel={profileMessages.apiKeyRevokeConfirm}
+        cancelLabel={profileMessages.cancel}
+        error={revokeError}
+        busy={revokingId !== null}
+        onClose={() => {
+          if (revokingId === null) {
+            setRevokeTarget(null);
+            setRevokeError(null);
+          }
+        }}
+        onConfirm={() => {
+          if (revokeTarget) {
+            return handleRevoke(revokeTarget);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -63,6 +63,7 @@ export const adminMessages = {
   pageNumber: (page: string): string => `صفحه ${page}`,
   resultsCount: (count: string): string => `${count} مورد`,
   tableLoading: "در حال دریافت داده‌ها...",
+  tableLabel: "جدول داده‌ها",
   tableEmpty: "موردی برای نمایش وجود ندارد.",
   tableError: "دریافت داده‌ها ممکن نشد.",
   operationInProgress: "در حال انجام...",
@@ -98,6 +99,7 @@ export const adminMessages = {
   overviewRefunded30d: "بازپرداخت ۳۰ روز",
   overviewRefunded30dCount: "تعداد بازپرداخت ۳۰ روز",
   overviewPendingPayments: "پرداخت‌های در انتظار",
+  overviewStuckPayments: "پرداخت‌های PAID بدون اشتراک",
   overviewJobsLast24h: "پیش‌بینی ۲۴ ساعت اخیر",
   overviewJobsFailed: "پیش‌بینی ناموفق",
   overviewJobsByStatus: "پیش‌بینی به تفکیک وضعیت",
@@ -110,6 +112,7 @@ export const adminMessages = {
   overviewNoRecentAudit: "رویدادی ثبت نشده است.",
   overviewNoRecentPayments: "پرداختی ثبت نشده است.",
   overviewRecentAuditHint: "۶ رویداد آخر",
+  overviewAuditLoadError: "دریافت آخرین رویدادهای مدیریتی ممکن نشد. دوباره تلاش کنید.",
 
   usersTitle: "کاربران",
   usersLead: "جست‌وجو، فیلتر و مدیریت حساب کاربران.",

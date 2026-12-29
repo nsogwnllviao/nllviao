@@ -2,17 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  PaymentStatusBadge,
-  getCurrencyLabel,
-} from "@/components/profile/status-badges";
 import { Loading } from "@/components/ui/loading";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiError } from "@/lib/api-client";
 import type { PaymentSummary } from "@/lib/contracts";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import {
+  formatDateTime,
+  formatNumber,
+  getCurrencyLabel,
+} from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { getPayment } from "@/lib/profile-api";
-import { profileMessages } from "@/lib/profile-messages";
+import {
+  getPaymentStatusLabel,
+  profileMessages,
+} from "@/lib/profile-messages";
 
 export function PaymentReceipt({ paymentId }: { paymentId: string }) {
   const [payment, setPayment] = useState<PaymentSummary | null>(null);
@@ -92,23 +98,22 @@ export function PaymentReceipt({ paymentId }: { paymentId: string }) {
       </div>
 
       {error ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          action={
+            <Button
+              variant="danger"
+              onClick={() => {
+                void handleRetry();
+              }}
+              disabled={isRetrying}
+              aria-busy={isRetrying}
+            >
+              {messages.retry}
+            </Button>
+          }
         >
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={() => {
-              void handleRetry();
-            }}
-            disabled={isRetrying}
-            aria-busy={isRetrying}
-            className="self-start rounded-xl bg-red-700 px-4 py-2 font-semibold text-white disabled:opacity-60 sm:self-auto"
-          >
-            {messages.retry}
-          </button>
-        </div>
+          {error}
+        </Alert>
       ) : null}
 
       {!error && payment ? (
@@ -130,7 +135,10 @@ export function PaymentReceipt({ paymentId }: { paymentId: string }) {
                   {payment.planName || payment.plan.name}
                 </p>
               </div>
-              <PaymentStatusBadge status={payment.status} />
+              <StatusBadge
+                status={payment.status}
+                label={getPaymentStatusLabel(payment.status)}
+              />
             </div>
 
             <dl className="grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2">

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { DataTable } from "@/components/admin/data-table";
 import { FilterBar, FilterField } from "@/components/admin/filter-bar";
-import { Modal } from "@/components/admin/modal";
+import { Modal } from "@/components/ui/modal";
 import { Pagination } from "@/components/admin/pagination";
 import { AdminAccessDenied } from "@/components/admin/require-admin";
 import { useAdminCursorPage } from "@/components/admin/use-admin-cursor";
@@ -186,7 +186,7 @@ export function AdminAuditPage() {
             id: "target",
             header: adminMessages.auditColumnTarget,
             render: (entry) => (
-              <span dir="ltr" className="font-mono text-[11px] text-muted">
+              <span dir="ltr" className="font-mono text-caption text-muted">
                 {adminMessages.auditTargetValue(
                   getAuditTargetLabel(entry.targetType),
                   entry.targetId,
@@ -211,7 +211,7 @@ export function AdminAuditPage() {
                 <button
                   type="button"
                   onClick={() => setMetadataEntry(entry)}
-                  className="font-semibold text-mint-800 underline-offset-4 hover:text-ink hover:underline"
+                  className="inline-flex min-h-11 items-center font-semibold text-mint-800 underline-offset-4 hover:text-ink hover:underline"
                 >
                   {adminMessages.auditViewMetadata}
                 </button>
@@ -241,7 +241,10 @@ export function AdminAuditPage() {
         metadataEntry?.metadata !== undefined ? (
           <pre
             dir="ltr"
-            className="overflow-x-auto rounded-xl border border-line bg-canvas p-3 text-left font-mono text-[11px] leading-6 text-ink-soft"
+            role="region"
+            aria-label={adminMessages.auditMetadataTitle}
+            tabIndex={0}
+            className="overflow-x-auto rounded-xl border border-line bg-canvas p-3 text-start font-mono text-caption leading-6 text-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             {JSON.stringify(metadataEntry.metadata, null, 2)}
           </pre>

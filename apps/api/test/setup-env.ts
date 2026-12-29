@@ -14,6 +14,7 @@ process.env.JWT_ACCESS_SECRET =
   'test-only-jwt-access-secret-0123456789abcdef0123456789abcdef';
 process.env.JWT_ACCESS_TTL_SECONDS = '900';
 process.env.REFRESH_TOKEN_TTL_DAYS = '30';
+process.env.REFRESH_TOKEN_REUSE_GRACE_SECONDS = '10';
 process.env.FORECAST_SWEEPER_ENABLED = 'false';
 process.env.FORECAST_JOBS_STREAM = 'forecast:jobs';
 process.env.FORECAST_POLL_AFTER_MS = '1500';
@@ -34,5 +35,10 @@ process.env.FORECAST_RETRY_MAX_SECONDS = '300';
 process.env.FORECAST_RESULTS_TRIM_ENABLED = 'true';
 process.env.FORECAST_RESULTS_TRIM_EVERY = '100';
 process.env.FORECAST_RETENTION_ENABLED = 'false';
+process.env.AUTH_RETENTION_ENABLED = 'false';
+process.env.PAYMENTS_RECONCILE_ENABLED = 'false';
 process.env.THROTTLE_ENABLED = 'false';
+// The readiness probe is cached for 5s in production (#68); e2e specs assert
+// each request's dependency outcome independently, so disable the cache here.
+process.env.HEALTH_READY_CACHE_TTL_MS = '0';
 process.env.ENABLE_SWAGGER = 'false';

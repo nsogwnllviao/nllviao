@@ -34,6 +34,8 @@ function buildConfig(
     FORECAST_RETRY_MAX_SECONDS: 300,
     FORECAST_RESULTS_TRIM_ENABLED: false,
     FORECAST_RESULTS_TRIM_EVERY: 100,
+    FORECAST_DLQ_MAXLEN: 10000,
+    FORECAST_DLQ_ALERT_AT: 8000,
     ...overrides,
   };
 
@@ -85,13 +87,24 @@ function message(payload: string | null, id = '1-0'): StreamMessage {
 }
 
 function readDlqPayload(xadd: jest.Mock): Record<string, unknown> {
-  const call = xadd.mock.calls[0] as [string, string, string, string];
+  const call = xadd.mock.calls[0] as [
+    string,
+    string,
+    string,
+    number,
+    string,
+    string,
+    string,
+  ];
 
   expect(call[0]).toBe('forecast:dlq');
-  expect(call[1]).toBe('*');
-  expect(call[2]).toBe('payload');
+  expect(call[1]).toBe('MAXLEN');
+  expect(call[2]).toBe('~');
+  expect(call[3]).toBe(10000);
+  expect(call[4]).toBe('*');
+  expect(call[5]).toBe('payload');
 
-  return JSON.parse(call[3]) as Record<string, unknown>;
+  return JSON.parse(call[6]) as Record<string, unknown>;
 }
 
 describe('ForecastResultConsumer', () => {
@@ -107,17 +120,19 @@ describe('ForecastResultConsumer', () => {
   };
   let xadd: jest.Mock;
   let xack: jest.Mock;
+  let xlen: jest.Mock;
   let validate: jest.Mock;
   let extractJobId: jest.Mock;
   let logger: Logger;
   let warn: jest.Mock;
+  let error: jest.Mock;
   let releaseUsage: jest.Mock;
 
   function createService(
     overrides: Partial<Record<string, unknown>> = {},
   ): ForecastResultConsumer {
     const redisService = {
-      getClient: () => ({ xadd, xack }),
+      getClient: () => ({ xadd, xack, xlen }),
     };
     const validator = {
       validate,
@@ -173,12 +188,14 @@ describe('ForecastResultConsumer', () => {
 
     xadd = jest.fn().mockResolvedValue('1-0');
     xack = jest.fn().mockResolvedValue(1);
+    xlen = jest.fn().mockResolvedValue(0);
 
     validate = jest.fn();
     extractJobId = jest.fn();
     warn = jest.fn();
+    error = jest.fn();
     releaseUsage = jest.fn().mockResolvedValue(undefined);
-    logger = { warn } as unknown as Logger;
+    logger = { warn, error } as unknown as Logger;
 
     service = createService();
   });
@@ -206,6 +223,58 @@ describe('ForecastResultConsumer', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('caps the DLQ with an approximate MAXLEN from the env policy', async () => {
+    service = createService({ FORECAST_DLQ_MAXLEN: 250 });
+
+    await service.processMessage(message('{bad-json'));
+
+    const call = xadd.mock.calls[0] as unknown[];
+    expect(call.slice(0, 5)).toEqual(['forecast:dlq', 'MAXLEN', '~', 250, '*']);
+  });
+
+  it('warns near the DLQ cap and errors once it is reached', async () => {
+    service = createService({
+      FORECAST_DLQ_MAXLEN: 100,
+      FORECAST_DLQ_ALERT_AT: 80,
+    });
+
+    xlen.mockResolvedValue(79);
+    await service.processMessage(message('{bad-json'));
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('dlq_near_capacity'),
+    );
+
+    xlen.mockResolvedValue(80);
+    await service.processMessage(message('{bad-json'));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('dlq_near_capacity'),
+    );
+
+    xlen.mockResolvedValue(100);
+    await service.processMessage(message('{bad-json'));
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('dlq_capacity_reached'),
+    );
+  });
+
+  it('does not fail the DLQ write or ACK when the length check fails', async () => {
+    xlen.mockRejectedValue(new Error('xlen down'));
+
+    await expect(service.processMessage(message('{bad-json'))).resolves.toBe(
+      true,
+    );
+
+    expect(xadd).toHaveBeenCalled();
+    expect(xack).toHaveBeenCalledWith(
+      'forecast:results',
+      'forecast-api',
+      '1-0',
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('dlq_length_check_failed'),
+    );
+  });
+
   it('moves an oversized payload to the DLQ and ACKs it', async () => {
     const raw = 'x'.repeat(1025);
 
@@ -217,6 +286,120 @@ describe('ForecastResultConsumer', () => {
     expect(entry.originalPayload).toBe(raw);
     expect(xack).toHaveBeenCalled();
     expect(validate).not.toHaveBeenCalled();
+  });
+
+  it('moves a missing payload to the DLQ and ACKs it without touching a job', async () => {
+    await expect(service.processMessage(message(null))).resolves.toBe(true);
+
+    const entry = readDlqPayload(xadd);
+
+    expect(entry.reason).toBe('missing_payload');
+    expect(entry.originalPayload).toBeNull();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('fails an oversized result promptly when jobId and attempt are extractable', async () => {
+    const raw = `{"schemaVersion":"result.v1","jobId":"${JOB_ID}","attempt":1,"result":{${'x'.repeat(2048)}`;
+
+    await expect(service.processMessage(message(raw))).resolves.toBe(true);
+
+    expect(tx.job.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: JOB_ID,
+        status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+        attempt: 1,
+      },
+      data: expect.objectContaining({
+        status: JobStatus.FAILED,
+        errorCode: 'CONTRACT_ERROR',
+        errorMessage: 'invalid result contract',
+        errorRetryable: false,
+        finishedAt: expect.any(Date),
+      }),
+    });
+    expect(releaseUsage).toHaveBeenCalledWith(tx, JOB_ID);
+    expect(validate).not.toHaveBeenCalled();
+
+    const entry = readDlqPayload(xadd);
+
+    expect(entry.reason).toBe('payload_too_large');
+    expect(entry.originalPayload).toBe(raw);
+    expect(xack).toHaveBeenCalledWith(
+      'forecast:results',
+      'forecast-api',
+      '1-0',
+    );
+  });
+
+  it('does not fail a retried job from a stale oversized result', async () => {
+    const raw = `{"jobId":"${JOB_ID}","attempt":0,${'x'.repeat(2048)}`;
+    // The job was retried: only the current attempt may transition it.
+    tx.job.updateMany.mockImplementation(
+      ({ where }: { where: { attempt?: number } }) => ({
+        count: where.attempt === 1 ? 1 : 0,
+      }),
+    );
+
+    await expect(service.processMessage(message(raw))).resolves.toBe(true);
+
+    expect(tx.job.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: JOB_ID, attempt: 0 }),
+      }),
+    );
+    expect(releaseUsage).not.toHaveBeenCalled();
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('fails the job for a malformed envelope with an extractable jobId', async () => {
+    const raw = `{"schemaVersion":"result.v1","jobId":"${JOB_ID}","attempt":0,"result":{not-json}`;
+
+    await expect(service.processMessage(message(raw))).resolves.toBe(true);
+
+    expect(tx.job.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: JOB_ID, attempt: 0 }),
+      }),
+    );
+    expect(releaseUsage).toHaveBeenCalledWith(tx, JOB_ID);
+
+    const entry = readDlqPayload(xadd);
+
+    expect(entry.reason).toBe('invalid_json');
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('leaves payloads without an extractable jobId to the timeout sweeper', async () => {
+    // Nothing identifies the job, so the message is only DLQ+ACKed and the
+    // job (if any) still expires through the 900s timeout as before.
+    await expect(
+      service.processMessage(message('{"schemaVersion":"result.v1"')),
+    ).resolves.toBe(true);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(readDlqPayload(xadd).reason).toBe('invalid_json');
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('does not scan for a jobId beyond the bounded prefix of a hostile payload', async () => {
+    const raw = `${'x'.repeat(10_000)}"jobId":"${JOB_ID}"`;
+
+    await expect(service.processMessage(message(raw))).resolves.toBe(true);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(readDlqPayload(xadd).reason).toBe('payload_too_large');
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('ignores a non-uuid jobId hint instead of poisoning the consumer', async () => {
+    const raw = `{"jobId":"not-a-uuid",${'x'.repeat(2048)}`;
+
+    await expect(service.processMessage(message(raw))).resolves.toBe(true);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(readDlqPayload(xadd).reason).toBe('payload_too_large');
+    expect(xack).toHaveBeenCalled();
   });
 
   it('fails a job with CONTRACT_ERROR and sends invalid contracts to the DLQ', async () => {
@@ -266,6 +449,115 @@ describe('ForecastResultConsumer', () => {
     ).resolves.toBe(true);
 
     expect(releaseUsage).not.toHaveBeenCalled();
+  });
+
+  it('fails the current attempt for an invalid contract with a matching attempt', async () => {
+    validate.mockReturnValue({ ok: false, errors: ['/status is invalid'] });
+    extractJobId.mockReturnValue(JOB_ID);
+
+    await expect(
+      service.processMessage(
+        message(
+          JSON.stringify({
+            schemaVersion: 'result.v2',
+            jobId: JOB_ID,
+            attempt: 1,
+          }),
+        ),
+      ),
+    ).resolves.toBe(true);
+
+    expect(tx.job.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: JOB_ID,
+        status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+        attempt: 1,
+      },
+      data: expect.objectContaining({
+        status: JobStatus.FAILED,
+        errorCode: 'CONTRACT_ERROR',
+      }),
+    });
+    expect(releaseUsage).toHaveBeenCalledWith(tx, JOB_ID);
+  });
+
+  it('does not fail a retried job from a stale-attempt invalid contract', async () => {
+    validate.mockReturnValue({ ok: false, errors: ['/status is invalid'] });
+    extractJobId.mockReturnValue(JOB_ID);
+    // The job was retried: a stale attempt-0 envelope must not match.
+    tx.job.updateMany.mockImplementation(
+      ({ where }: { where: { attempt?: number } }) => ({
+        count: where.attempt === 1 ? 1 : 0,
+      }),
+    );
+
+    await expect(
+      service.processMessage(
+        message(
+          JSON.stringify({
+            schemaVersion: 'result.v2',
+            jobId: JOB_ID,
+            attempt: 0,
+          }),
+        ),
+      ),
+    ).resolves.toBe(true);
+
+    expect(tx.job.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: JOB_ID, attempt: 0 }),
+      }),
+    );
+    expect(releaseUsage).not.toHaveBeenCalled();
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('keeps the attempt-less guard when the invalid contract has no numeric attempt', async () => {
+    validate.mockReturnValue({ ok: false, errors: ['/status is invalid'] });
+    extractJobId.mockReturnValue(JOB_ID);
+
+    await expect(
+      service.processMessage(
+        message(
+          JSON.stringify({
+            schemaVersion: 'result.v2',
+            jobId: JOB_ID,
+            attempt: '0',
+          }),
+        ),
+      ),
+    ).resolves.toBe(true);
+
+    const where = (
+      tx.job.updateMany.mock.calls[0][0] as { where: Record<string, unknown> }
+    ).where;
+
+    expect(where).not.toHaveProperty('attempt');
+    expect(releaseUsage).toHaveBeenCalledWith(tx, JOB_ID);
+  });
+
+  it('ignores an out-of-range attempt instead of sending it to the query', async () => {
+    validate.mockReturnValue({ ok: false, errors: ['/status is invalid'] });
+    extractJobId.mockReturnValue(JOB_ID);
+
+    await expect(
+      service.processMessage(
+        message(
+          JSON.stringify({
+            schemaVersion: 'result.v2',
+            jobId: JOB_ID,
+            attempt: 4_294_967_296,
+          }),
+        ),
+      ),
+    ).resolves.toBe(true);
+
+    const where = (
+      tx.job.updateMany.mock.calls[0][0] as { where: Record<string, unknown> }
+    ).where;
+
+    expect(where).not.toHaveProperty('attempt');
+    expect(releaseUsage).toHaveBeenCalledWith(tx, JOB_ID);
   });
 
   it('does not ACK when the DB transaction fails', async () => {

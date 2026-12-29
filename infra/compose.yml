@@ -4,8 +4,44 @@
 # `make env`; without infra/.env, Compose fails fast on the required variables.
 # Never commit infra/.env.
 #
-# Only nginx publishes ports (T51). api/web/worker/postgres/redis/migrate are
-# reachable only from inside the Compose networks.
+# Per-service secret isolation (#13): there is deliberately NO `env_file`
+# anywhere below. The single infra/.env stays the Compose interpolation
+# source (`--env-file infra/.env`, as every script/Makefile target already
+# passes it), and each service receives only the variables it actually
+# reads, listed explicitly under `environment:`. Adding a runtime variable
+# to a service means adding one line to its allowlist here. Optional
+# variables use `:-<default>` with the same default the code applies when
+# the variable is unset (apps/api/src/config/env.validation.ts for the API,
+# src/signalo/saas/settings.py for the worker), so an older infra/.env that
+# predates a variable keeps booting with identical behaviour. Variables
+# that are only used for Compose interpolation itself (host ports, the
+# postgres/redis service credentials, test/E2E loopback ports) are never
+# injected into api/worker/migrate containers.
+#
+# Only nginx publishes ports (T51). api/web/worker/postgres/redis/migrate/ops
+# are reachable only from inside the Compose networks.
+#
+# Resource limits + capability drop (#28): every long-running service carries
+# deploy.resources.limits (memory/cpus/pids) and cap_drop: [ALL], with only
+# the capabilities its entrypoint provably needs added back (see the
+# per-service blocks and docs/guides/SAAS_OPERATIONS_FA.md section 21 for the
+# sizing table, host assumptions and boot evidence). Limits are ceilings,
+# not reservations, sized generously so a runaway container is contained
+# (OOM-killed/throttled inside its own cgroup) instead of starving the
+# co-hosted stack. The one-shot `migrate`/`ops` services (profile `tools`) are
+# deliberately unlimited — they are not long-running.
+# Redis additionally gets --maxmemory from ${REDIS_MAXMEMORY:-512mb}
+# (interpolation into the redis command ONLY; it is never injected as a
+# container environment variable anywhere, so the #13 secret-isolation
+# allowlists are unaffected) while keeping --maxmemory-policy noeviction.
+#
+# Uniform hardening (#30): every long-running service is read_only with
+# tmpfs only for the paths it actually writes, no-new-privileges:true, and
+# its base image pinned by manifest-list digest (readable tag in the comment
+# above each image). The API image is split into a slim runtime (prod deps +
+# dist) and a `tools` stage used by the one-shot migrate/ops services. Per-service
+# matrix, exceptions, boot evidence and the digest update procedure:
+# docs/guides/SAAS_OPERATIONS_FA.md section 22.
 
 name: signalo
 
@@ -17,7 +53,49 @@ x-logging: &default-logging
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # postgres:16-alpine, pinned by manifest-list digest (issue #30). Update
+    # procedure: docs/guides/SAAS_OPERATIONS_FA.md section 22.
+    image: postgres:16-alpine@sha256:74da1b01945a2d0fa0970e7fdcb172e5b8efc45f87d0ead19be6f95f0c0e663d
+    # #28 limits: generous for the default shared_buffers (128m) plus
+    # connection backends/work_mem headroom; see ops doc section 21.
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+          cpus: "2.0"
+          pids: 512
+    # The official entrypoint starts as root, chowns/chmods the data dir and
+    # drops privileges to the postgres user (su/setpriv) before exec'ing the
+    # server. Booting with cap_drop: [ALL] alone fails at
+    # `chown: ... Operation not permitted` / `failed switching to 'postgres'`.
+    # On an EXISTING volume PGDATA is postgres-owned mode 0700 (initdb
+    # tightened the image's world-traversable dir), so the root entrypoint's
+    # `find "$PGDATA" ... -exec chown` cannot even traverse it without
+    # DAC_OVERRIDE (fatal: `find: ... Permission denied`, restart loop) and
+    # its `chmod 00700 "$PGDATA"` / `chmod 03775 /run/postgresql` need FOWNER
+    # (`chmod: Operation not permitted` without it). Fresh-volume boots mask
+    # both: the image dir is mode 1777 until initdb runs. Verified on an
+    # existing volume: caps-only fails, limits/pids-only boots,
+    # +DAC_OVERRIDE boots (chmod errors remain), +DAC_OVERRIDE+FOWNER is
+    # clean and SELECT works (#28 follow-up).
+    cap_drop: ["ALL"]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+      - FOWNER
+    # #30 hardening: the rootfs is read-only; the only writable paths are
+    # PGDATA (the pgdata volume), the unix-socket directory and /tmp. tmpfs
+    # content is lost on recreate, which is fine for a socket and temp files.
+    # no-new-privileges does not block the entrypoint's privilege DROP to
+    # postgres (su/setpriv). Existing-volume boot evidence: ops doc section 22.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-signalo}
       POSTGRES_USER: ${POSTGRES_USER:-signalo}
@@ -37,23 +115,75 @@ services:
       - backend-net
 
   redis:
-    image: redis:7-alpine
+    # redis:7-alpine, pinned by manifest-list digest (issue #30).
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    # #28 limits: the container ceiling (768m) deliberately sits above
+    # --maxmemory (default 512mb, REDIS_MAXMEMORY below) to leave headroom
+    # for client output buffers, fragmentation and the copy-on-write spike
+    # of an AOF rewrite fork. Raise both together (overlay) if you raise
+    # REDIS_MAXMEMORY; keep maxmemory well under the container limit.
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+          cpus: "1.0"
+          pids: 128
+    # Entrypoint chowns /data files not owned by the redis user, then drops
+    # to redis via setpriv/su. cap_drop: [ALL] alone fails with
+    # `setpriv: setresuid failed: Operation not permitted`; without CHOWN it
+    # fails on any root-owned file in the volume (#28 boot probes).
+    # On an EXISTING volume `appendonlydir` is redis-owned mode 0700 (the
+    # server's umask 0077), so the root entrypoint's `find . ... -exec chown`
+    # cannot traverse ./appendonlydir without DAC_OVERRIDE (fatal:
+    # `find: ./appendonlydir: Permission denied`). FOWNER alone does not fix
+    # traversal (verified); DAC_OVERRIDE alone boots clean on the existing
+    # volume with data intact, so FOWNER is deliberately not added (#28
+    # follow-up).
+    cap_drop: ["ALL"]
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    # #30 hardening: /data (the redisdata volume) stays writable for AOF/RDB;
+    # the rootfs is read-only with /tmp as the only tmpfs. no-new-privileges
+    # does not block the entrypoint's privilege DROP to redis. Existing-volume
+    # boot evidence: ops doc section 22.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    # #28: bounded memory with noeviction KEPT: at maxmemory, writes are
+    # rejected with an OOM error instead of silently evicting queued jobs.
+    # REDIS_MAXMEMORY is a sizing value interpolated into this command only
+    # (never injected as container env; #13 allowlists unaffected).
+    # #71: the password is expanded inside the container by the shell from
+    # REDIS_PASSWORD (already injected below for the auth checks) instead of
+    # being interpolated into the command by Compose. `docker inspect` /
+    # `docker ps --no-trunc` therefore show only the variable reference, and
+    # /proc/1/cmdline is further scrubbed by redis' own setproctitle.
+    # The shell execs the image entrypoint with `redis-server` as $1 so the
+    # entrypoint still chowns /data and drops privileges to the redis user
+    # (plain `exec redis-server` would skip that drop and run redis as root).
     command:
-      - redis-server
-      - --appendonly
-      - "yes"
-      - --appendfsync
-      - everysec
-      - --maxmemory-policy
-      - noeviction
-      - --requirepass
-      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      - sh
+      - -c
+      - >-
+        exec docker-entrypoint.sh redis-server
+        --appendonly yes
+        --appendfsync everysec
+        --maxmemory "${REDIS_MAXMEMORY:-512mb}"
+        --maxmemory-policy noeviction
+        --requirepass "$$REDIS_PASSWORD"
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      # #71: redis-cli reads REDISCLI_AUTH from the environment, so the
+      # password is never an argv element (not even transiently).
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -71,8 +201,33 @@ services:
       # no egress to package registries. Leave unset (default network) normally.
       network: ${COMPOSE_BUILD_NETWORK:-default}
     image: signalo-api:local
-    env_file:
-      - .env
+    # #28 limits: headroom over idle Node RSS (~200m) for request spikes,
+    # Argon2 hashing and the in-process forecast consumers; no privileges
+    # are needed (USER node, binds 3001 > 1024), so cap_drop stays bare.
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+          cpus: "2.0"
+          pids: 256
+    cap_drop: ["ALL"]
+    # #30 hardening: the API only writes to /tmp (HOME/TMPDIR: Prisma engine
+    # cache, argon2 scratch), so the rootfs is read-only with a /tmp tmpfs.
+    # MAIL_MODE=log (file outbox) is rejected in production and would need a
+    # writable volume for MAIL_OUTBOX_DIR if ever used outside it.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    # Allowlist derived from apps/api/src/config/env.validation.ts (every
+    # validated key) plus the two path keys read via ConfigService in
+    # result-contract.validator.ts / strategies.service.ts. The API is the
+    # ONLY service that reads JWT_*, SMTP_*, ZARINPAL_* and the billing/mail
+    # flags; it never receives LLM_* (worker-only), POSTGRES_PASSWORD or
+    # REDIS_PASSWORD (both already embedded in the URLs below). DATABASE_URL
+    # here is the least-privilege runtime role (issue #21); DIRECT_URL (the
+    # owner connection) is deliberately NOT passed to this container.
     environment:
       # This stack always terminates TLS at nginx. Pin production here so
       # Secure cookies and production-only guards cannot silently fall back to
@@ -82,6 +237,75 @@ services:
       CONTRACTS_DIR: /app/contracts/v1
       STRATEGY_CATALOG_PATH: /app/config/strategy_catalog.json
       HOME: /tmp
+      PORT: ${PORT:-3001}
+      LOG_LEVEL: ${LOG_LEVEL:-log}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
+      REFRESH_TOKEN_REUSE_GRACE_SECONDS: ${REFRESH_TOKEN_REUSE_GRACE_SECONDS:-10}
+      BILLING_MODE: ${BILLING_MODE:-disabled}
+      ZARINPAL_MERCHANT_ID: ${ZARINPAL_MERCHANT_ID:-}
+      ZARINPAL_SANDBOX: ${ZARINPAL_SANDBOX:-true}
+      ZARINPAL_CALLBACK_URL: ${ZARINPAL_CALLBACK_URL:-http://localhost:3001/api/payments/callback}
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
+      THROTTLE_ENABLED: ${THROTTLE_ENABLED:-true}
+      ENABLE_SWAGGER: ${ENABLE_SWAGGER:-false}
+      MAIL_MODE: ${MAIL_MODE:-disabled}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@signalo.local}
+      MAIL_OUTBOX_DIR: ${MAIL_OUTBOX_DIR:-data/mail-outbox}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_VERIFICATION_TTL_MINUTES: ${EMAIL_VERIFICATION_TTL_MINUTES:-1440}
+      EMAIL_CHANGE_TTL_MINUTES: ${EMAIL_CHANGE_TTL_MINUTES:-60}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-60}
+      REQUIRE_VERIFIED_EMAIL: ${REQUIRE_VERIFIED_EMAIL:-false}
+      FORECAST_JOBS_STREAM: ${FORECAST_JOBS_STREAM:-forecast:jobs}
+      FORECAST_POLL_AFTER_MS: ${FORECAST_POLL_AFTER_MS:-1500}
+      FORECAST_PUBLISH_GRACE_SECONDS: ${FORECAST_PUBLISH_GRACE_SECONDS:-5}
+      FORECAST_JOB_TIMEOUT_SECONDS: ${FORECAST_JOB_TIMEOUT_SECONDS:-900}
+      FORECAST_SWEEPER_ENABLED: ${FORECAST_SWEEPER_ENABLED:-true}
+      FORECAST_RESULTS_STREAM: ${FORECAST_RESULTS_STREAM:-forecast:results}
+      FORECAST_DLQ_STREAM: ${FORECAST_DLQ_STREAM:-forecast:dlq}
+      FORECAST_RESULTS_CONSUMER_GROUP: ${FORECAST_RESULTS_CONSUMER_GROUP:-forecast-api}
+      # Empty is meaningful here: validateEnv maps it to '' and the consumer
+      # then derives `api-<hostname>` itself (same as an unset variable).
+      FORECAST_RESULTS_CONSUMER_NAME: ${FORECAST_RESULTS_CONSUMER_NAME:-}
+      FORECAST_RESULTS_CONSUMER_ENABLED: ${FORECAST_RESULTS_CONSUMER_ENABLED:-true}
+      FORECAST_RESULTS_BLOCK_MS: ${FORECAST_RESULTS_BLOCK_MS:-5000}
+      FORECAST_RESULTS_CLAIM_IDLE_MS: ${FORECAST_RESULTS_CLAIM_IDLE_MS:-60000}
+      FORECAST_MAX_RESULT_BYTES: ${FORECAST_MAX_RESULT_BYTES:-524288}
+      FORECAST_RETRY_ENABLED: ${FORECAST_RETRY_ENABLED:-true}
+      FORECAST_MAX_ATTEMPTS: ${FORECAST_MAX_ATTEMPTS:-3}
+      FORECAST_RETRY_BASE_SECONDS: ${FORECAST_RETRY_BASE_SECONDS:-5}
+      FORECAST_RETRY_MAX_SECONDS: ${FORECAST_RETRY_MAX_SECONDS:-300}
+      FORECAST_RESULTS_TRIM_ENABLED: ${FORECAST_RESULTS_TRIM_ENABLED:-true}
+      FORECAST_RESULTS_TRIM_EVERY: ${FORECAST_RESULTS_TRIM_EVERY:-100}
+      # Empty ALERT_AT tracks 80% of MAXLEN inside validateEnv, so raising
+      # only the cap can never produce a threshold above it.
+      FORECAST_DLQ_MAXLEN: ${FORECAST_DLQ_MAXLEN:-10000}
+      FORECAST_DLQ_ALERT_AT: ${FORECAST_DLQ_ALERT_AT:-}
+      FORECAST_RETENTION_ENABLED: ${FORECAST_RETENTION_ENABLED:-true}
+      FORECAST_RETENTION_DAYS: ${FORECAST_RETENTION_DAYS:-30}
+      FORECAST_RETENTION_BATCH_SIZE: ${FORECAST_RETENTION_BATCH_SIZE:-500}
+      FORECAST_RETENTION_MAX_BATCHES: ${FORECAST_RETENTION_MAX_BATCHES:-20}
+      AUTH_RETENTION_ENABLED: ${AUTH_RETENTION_ENABLED:-true}
+      AUTH_RETENTION_BATCH_SIZE: ${AUTH_RETENTION_BATCH_SIZE:-500}
+      AUTH_RETENTION_MAX_BATCHES: ${AUTH_RETENTION_MAX_BATCHES:-20}
+      REFRESH_TOKEN_RETENTION_DAYS: ${REFRESH_TOKEN_RETENTION_DAYS:-30}
+      HEALTH_READY_CACHE_TTL_MS: ${HEALTH_READY_CACHE_TTL_MS:-5000}
+      PAYMENTS_RECONCILE_ENABLED: ${PAYMENTS_RECONCILE_ENABLED:-true}
+      PAYMENTS_RECONCILE_INTERVAL_SECONDS: ${PAYMENTS_RECONCILE_INTERVAL_SECONDS:-300}
+      PAYMENTS_RECONCILE_BATCH_SIZE: ${PAYMENTS_RECONCILE_BATCH_SIZE:-50}
+      PAYMENTS_RECONCILE_MAX_BATCHES: ${PAYMENTS_RECONCILE_MAX_BATCHES:-4}
+      PAYMENTS_RECONCILE_MIN_AGE_SECONDS: ${PAYMENTS_RECONCILE_MIN_AGE_SECONDS:-60}
+      PAYMENTS_RECONCILE_RETRY_BASE_SECONDS: ${PAYMENTS_RECONCILE_RETRY_BASE_SECONDS:-30}
+      PAYMENTS_RECONCILE_RETRY_MAX_SECONDS: ${PAYMENTS_RECONCILE_RETRY_MAX_SECONDS:-3600}
+      PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS: ${PAYMENTS_RECONCILE_ALERT_AFTER_ATTEMPTS:-5}
     depends_on:
       postgres:
         condition: service_healthy
@@ -111,6 +335,25 @@ services:
       args:
         WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
     image: signalo-web:local
+    # #28 limits: Next.js standalone SSR headroom over idle RSS; USER node
+    # binding 3000 (>1024) needs no capabilities back.
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+          pids: 256
+    cap_drop: ["ALL"]
+    # #30 hardening: read-only rootfs. Next.js standalone still writes its
+    # ISR/fetch/image cache under .next/cache (rss.xml revalidate=60,
+    # sitemap revalidate=3600) and temp files under /tmp, so both are tmpfs;
+    # cache content is disposable and rebuilt after every recreate.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    security_opt:
+      - no-new-privileges:true
     environment:
       NODE_ENV: production
       PORT: "3000"
@@ -141,7 +384,45 @@ services:
   # web and /api/ to api over frontend-net; it is intentionally not attached to
   # backend-net.
   nginx:
-    image: nginx:1.27-alpine
+    # nginx:1.27-alpine, pinned by manifest-list digest (issue #30).
+    image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+    # #28 limits: small proxy footprint (worker_connections 1024, 10m SSL
+    # session cache); the ceiling only bounds a pathological burst.
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "1.0"
+          pids: 128
+    # Exceptions verified by booting this exact config with cap_drop: [ALL]
+    # (#28 probes; each line below is one observed failure without it):
+    # - NET_BIND_SERVICE: conf.d listens on privileged 80/443.
+    # - DAC_OVERRIDE: the root master must read the host-mounted TLS key,
+    #   which scripts/dev-certs.sh creates mode 600 owned by the host user
+    #   (`Permission denied` on privkey.pem without it).
+    # - CHOWN: master chowns the *_temp paths to the nginx user at startup.
+    # - SETUID/SETGID: `user nginx;` workers drop privileges from the root
+    #   master (`setgid(101) failed` without it).
+    cap_drop: ["ALL"]
+    cap_add:
+      - NET_BIND_SERVICE
+      - DAC_OVERRIDE
+      - CHOWN
+      - SETUID
+      - SETGID
+    # #30 hardening: read-only rootfs. nginx writes only its temp/cache dirs
+    # (client_body/proxy/fastcgi/uwsgi/scgi_temp), the pid file under /run and
+    # occasional /tmp files; access/error logs go to /dev/stdout and
+    # /dev/stderr (issue #67), so /var/log/nginx is unused and needs no tmpfs.
+    # Existing-state boot evidence (host-mounted mode-600 TLS key): ops doc
+    # section 22.
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /run
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
@@ -168,14 +449,41 @@ services:
     logging: *default-logging
 
   # Optional local SMTP inbox. Start it with:
-  #   docker compose --profile mail up -d mailpit
+  #   docker compose --profile mail up -d --wait mailpit
   # then set MAIL_MODE=smtp, SMTP_HOST=mailpit, SMTP_PORT=1025 in infra/.env.
   # The web UI is bound to loopback only; SMTP stays on the backend network.
   mailpit:
-    image: axllent/mailpit:v1.27
+    # axllent/mailpit:v1.27, pinned by manifest-list digest (issue #30).
+    image: axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+    # #28 limits: dev-only inbox (profile `mail`); verified to boot and
+    # serve its UI/SMTP with cap_drop: [ALL] and no caps back (ports
+    # 1025/8025 are >1024, no entrypoint privilege juggling).
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
+          pids: 128
+    cap_drop: ["ALL"]
+    # #30 hardening: dev inbox with an in-memory store; read-only rootfs plus
+    # /tmp tmpfs boots and serves UI/SMTP (ops doc section 22).
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     profiles: ["mail"]
     ports:
       - "127.0.0.1:${MAILPIT_HTTP_PORT:-8025}:8025"
+    healthcheck:
+      # The image is Alpine-based and ships BusyBox wget (no curl). /readyz is
+      # Mailpit's HTTP readiness endpoint on the UI port; wget exits non-zero
+      # on a non-2xx response or when the port is not accepting yet (#65).
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8025/readyz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
     networks:
       - backend-net
     restart: unless-stopped
@@ -187,12 +495,58 @@ services:
       dockerfile: infra/docker/worker.Dockerfile
       network: ${COMPOSE_BUILD_NETWORK:-default}
     image: signalo-worker:local
-    env_file:
-      - .env
+    # #28 limits: highest ceilings in the stack — sklearn/pandas inference
+    # (HistGradientBoosting/MLP over per-job candle series) is the peak
+    # memory/CPU consumer, and a spike here must fail this job/container
+    # only, never the co-hosted Postgres. USER app needs no capabilities.
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+          cpus: "2.0"
+          pids: 512
+    cap_drop: ["ALL"]
+    # Allowlist derived from src/signalo/saas/settings.py `Settings.from_env`
+    # (REDIS_URL, FORECAST_* stream/consumer/heartbeat/data/news tuning,
+    # LLM_*), plus src/signalo/core/data_pipeline.py WALLEX_CANDLE_URL /
+    # NOBITEX_CANDLE_URL (read at import time; full URL defaults are kept so
+    # an unset variable never becomes an empty URL) and the uppercase
+    # HTTP_PROXY/HTTPS_PROXY/NO_PROXY names Python `requests` honours for
+    # outbound market/news/LLM calls (documented in infra/.env.example).
+    # The worker never receives DATABASE_URL, JWT_*, SMTP_*, ZARINPAL_*,
+    # POSTGRES_PASSWORD or REDIS_PASSWORD; REDIS_URL already embeds the
+    # Redis credential. Lowercase proxy names are intentionally not passed:
+    # an empty lowercase value would shadow a configured uppercase one in
+    # `requests`, and .env.example documents the uppercase names only.
     environment:
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      FORECAST_JOBS_STREAM: ${FORECAST_JOBS_STREAM:-forecast:jobs}
+      FORECAST_RESULTS_STREAM: ${FORECAST_RESULTS_STREAM:-forecast:results}
+      FORECAST_DLQ_STREAM: ${FORECAST_DLQ_STREAM:-forecast:dlq}
+      # settings.py reads FORECAST_CONSUMER_GROUP; infra/.env keeps the
+      # FORECAST_WORKER_* name so it cannot collide with the API group above.
       FORECAST_CONSUMER_GROUP: ${FORECAST_WORKER_CONSUMER_GROUP:-forecast-workers}
+      FORECAST_CONSUMER_NAME: ${FORECAST_CONSUMER_NAME:-}
+      FORECAST_BLOCK_MS: ${FORECAST_BLOCK_MS:-5000}
+      FORECAST_CLAIM_IDLE_MS: ${FORECAST_CLAIM_IDLE_MS:-60000}
+      FORECAST_CLAIM_INTERVAL_SECONDS: ${FORECAST_CLAIM_INTERVAL_SECONDS:-30}
+      FORECAST_HEARTBEAT_KEY: ${FORECAST_HEARTBEAT_KEY:-}
+      FORECAST_HEARTBEAT_TTL_SECONDS: ${FORECAST_HEARTBEAT_TTL_SECONDS:-30}
+      FORECAST_HEARTBEAT_INTERVAL_SECONDS: ${FORECAST_HEARTBEAT_INTERVAL_SECONDS:-10}
       FORECAST_DATA_MODE: ${FORECAST_DATA_MODE:-live}
+      FORECAST_FIXTURE_CSV: ${FORECAST_FIXTURE_CSV:-}
       FORECAST_NEWS_MODE: ${FORECAST_NEWS_MODE:-live}
+      FORECAST_NEWS_TIMEOUT_SECONDS: ${FORECAST_NEWS_TIMEOUT_SECONDS:-12}
+      FORECAST_RESULT_SERIES_LIMIT: ${FORECAST_RESULT_SERIES_LIMIT:-300}
+      FORECAST_MAX_RESULT_BYTES: ${FORECAST_MAX_RESULT_BYTES:-524288}
+      # The worker owns the forecast:jobs consumer group, so it also owns
+      # pending-safe trimming of that stream (the API owns forecast:results).
+      FORECAST_JOBS_TRIM_ENABLED: ${FORECAST_JOBS_TRIM_ENABLED:-true}
+      FORECAST_JOBS_TRIM_EVERY: ${FORECAST_JOBS_TRIM_EVERY:-100}
+      # DLQ is written by both the worker and the API result consumer; both
+      # apply the same cap and alert policy.
+      FORECAST_DLQ_MAXLEN: ${FORECAST_DLQ_MAXLEN:-10000}
+      FORECAST_DLQ_ALERT_AT: ${FORECAST_DLQ_ALERT_AT:-}
       FORECAST_LOG_LEVEL: ${FORECAST_LOG_LEVEL:-INFO}
       LLM_ENABLED: ${LLM_ENABLED:-false}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
@@ -200,6 +554,11 @@ services:
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
       LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-600}
+      WALLEX_CANDLE_URL: ${WALLEX_CANDLE_URL:-https://api.wallex.ir/v1/udf/history}
+      NOBITEX_CANDLE_URL: ${NOBITEX_CANDLE_URL:-https://api.nobitex.ir/market/udf/history}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,postgres,redis,api,web,nginx}
       HOME: /tmp
       TMPDIR: /tmp
     depends_on:
@@ -217,15 +576,48 @@ services:
     logging: *default-logging
 
   # One-shot schema migration + idempotent plan seed. Run it with
-  # `make migrate` (or `docker compose --profile tools run --rm migrate`)
-  # before starting the stack; `docker compose up` never starts it implicitly.
+  # `make migrate` before starting the stack; `docker compose up` never
+  # starts it implicitly. When invoking Compose directly, build this service
+  # first (`docker compose build migrate`) and then
+  # `docker compose --profile tools run --rm migrate`.
   migrate:
-    image: signalo-api:local
+    # Issue #30: the slim API runtime image has no Prisma CLI/ts-node/src, so
+    # the one-shot owner tooling builds the `tools` stage instead. It keeps
+    # the full dependency tree and the ts-node scripts that migrate/seed and
+    # the operator commands need.
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+      target: tools
+      network: ${COMPOSE_BUILD_NETWORK:-default}
+    image: signalo-api-tools:local
     profiles: ["tools"]
-    env_file:
-      - .env
+    # Owner-side tooling only (issue #21 supersedes the #13-era
+    # DATABASE_URL-only allowlist for this service, deliberately):
+    # - DIRECT_URL (owner) is what `prisma migrate deploy`, `prisma db
+    #   execute` (seed) and the chained runtime-role bootstrap actually
+    #   connect with (schema.prisma directUrl); DATABASE_URL is also set
+    #   so schema env resolution succeeds and any PrismaClient-based tool
+    #   in this one-shot container talks to the runtime role, never owner.
+    # - RUNTIME_DB_* let the bootstrap create/rotate the runtime role.
+    # The E2E overlay adds its SEED_E2E_DATA / E2E_* keys explicitly. The
+    # migrate container must not inherit JWT/SMTP/Zarinpal/LLM secrets.
     environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DIRECT_URL: ${DIRECT_URL:?DIRECT_URL is required}
+      RUNTIME_DB_USER: ${RUNTIME_DB_USER:-signalo_runtime}
+      RUNTIME_DB_PASSWORD: ${RUNTIME_DB_PASSWORD:?RUNTIME_DB_PASSWORD is required}
       HOME: /tmp
+    # #30 hardening: proved read-only with /tmp tmpfs (Prisma engine cache and
+    # the bootstrap temp SQL file live there), no-new-privileges and
+    # cap_drop ALL on a disposable database, twice (idempotent seed). Evidence:
+    # ops doc section 22.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: ["ALL"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -236,6 +628,52 @@ services:
       - sh
       - -c
       - npm run prisma:migrate:deploy && npm run prisma:seed
+    logging: *default-logging
+
+  # One-shot operator tooling (issue #173): admin grant/revoke/list and DLQ
+  # replay. The slim `api` runtime image has neither ts-node nor scripts/, so
+  # these commands run in the `tools` stage instead:
+  #   docker compose --profile tools run --rm ops npm run admin:grant -- <email>
+  # or through the Makefile (admin-grant/admin-revoke/admin-list/dlq-requeue).
+  # Like `migrate` it is one-shot (no resource limits or restart policy) and
+  # must not inherit JWT/SMTP/Zarinpal/LLM secrets.
+  ops:
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+      target: tools
+      network: ${COMPOSE_BUILD_NETWORK:-default}
+    image: signalo-api-tools:local
+    profiles: ["tools"]
+    # Allowlist derived from what the operator scripts read: PrismaClient uses
+    # DATABASE_URL (least-privilege runtime role; DIRECT_URL/owner is
+    # deliberately absent), requeue-dlq reads REDIS_URL + the stream names +
+    # CONTRACTS_DIR, and the audit identity is optional (empty keeps the
+    # script's system-actor default).
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      CONTRACTS_DIR: /app/contracts/v1
+      FORECAST_JOBS_STREAM: ${FORECAST_JOBS_STREAM:-forecast:jobs}
+      FORECAST_RESULTS_STREAM: ${FORECAST_RESULTS_STREAM:-forecast:results}
+      FORECAST_DLQ_STREAM: ${FORECAST_DLQ_STREAM:-forecast:dlq}
+      DLQ_REPLAY_ACTOR_ID: ${DLQ_REPLAY_ACTOR_ID:-}
+      DLQ_REPLAY_ACTOR_EMAIL: ${DLQ_REPLAY_ACTOR_EMAIL:-}
+      HOME: /tmp
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: ["ALL"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend-net
+    restart: "no"
     logging: *default-logging
 
 networks:

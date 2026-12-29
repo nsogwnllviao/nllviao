@@ -8,7 +8,7 @@ import {
   fetchBlogPostServer,
 } from "@/lib/blog-api";
 import { formatBlogDate } from "@/lib/blog-query";
-import type { BlogPostView } from "@/lib/blog-contracts";
+import type { BlogPostListItem, BlogPostView } from "@/lib/blog-contracts";
 import { blogPosts } from "@/lib/blog-data";
 import { blogMessages } from "@/lib/blog-messages";
 import { extractBlogToc } from "@/lib/blog-toc";
@@ -29,14 +29,14 @@ async function loadPost(slug: string): Promise<BlogPostView | null> {
   }
 }
 
-async function loadRelated(post: BlogPostView): Promise<BlogPostView[]> {
+async function loadRelated(post: BlogPostView): Promise<BlogPostListItem[]> {
   const tagSlugs = post.tags.map((tag) => tag.slug);
 
   if (tagSlugs.length === 0) {
     return [];
   }
 
-  const matchesAnyTag = (candidates: BlogPostView[]): BlogPostView[] =>
+  const matchesAnyTag = (candidates: BlogPostListItem[]): BlogPostListItem[] =>
     candidates
       .filter(
         (candidate) =>
@@ -121,7 +121,7 @@ export default async function BlogPostPage({
       <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
       <Link
         href="/blog"
-        className="inline-flex text-sm font-semibold text-muted hover:text-ink"
+        className="inline-flex min-h-11 items-center text-sm font-semibold text-muted hover:text-ink"
       >
         {`← ${blogMessages.blogBackToBlog}`}
       </Link>
@@ -167,7 +167,7 @@ export default async function BlogPostPage({
               <Link
                 key={tag.slug}
                 href={`/blog/tag/${encodeURIComponent(tag.slug)}`}
-                className="inline-flex items-center rounded-full border border-line bg-paper px-3.5 py-1.5 text-xs font-semibold text-muted hover:text-ink"
+                className="inline-flex min-h-11 items-center rounded-full border border-line bg-paper px-3.5 py-1.5 text-xs font-semibold text-muted hover:text-ink"
               >
                 {tag.name}
               </Link>
@@ -193,7 +193,7 @@ export default async function BlogPostPage({
                 <h3 className="text-base font-bold text-ink">
                   <Link
                     href={`/blog/${item.slug}`}
-                    className="hover:text-mint-700"
+                    className="inline-flex min-h-11 items-center hover:text-mint-700"
                   >
                     {item.title}
                   </Link>
@@ -205,7 +205,7 @@ export default async function BlogPostPage({
                 ) : null}
                 <Link
                   href={`/blog/${item.slug}`}
-                  className="mt-2 inline-flex text-sm font-semibold text-mint-700 hover:underline"
+                  className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-mint-700 hover:underline"
                 >
                   {blogMessages.blogReadMore}
                 </Link>

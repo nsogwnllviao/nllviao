@@ -9,8 +9,11 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { FormField } from "@/components/auth/form-field";
+import { Alert } from "@/components/ui/alert";
 import { Loading } from "@/components/ui/loading";
+import { useFocusFirstError } from "@/hooks/use-focus-first-error";
 import { ApiError } from "@/lib/api-client";
+import { revalidateField, setFieldError } from "@/lib/form-errors";
 import { messages } from "@/lib/messages";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -85,6 +88,8 @@ export function RegisterForm() {
   const router = useRouter();
   const redirected = useRef(false);
   const submitting = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusFirstError = useFocusFirstError(formRef);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -99,19 +104,35 @@ export function RegisterForm() {
   }, [router, status]);
 
   function handleEmailChange(event: ChangeEvent<HTMLInputElement>) {
-    setEmail(event.target.value);
+    const value = event.target.value;
+
+    setEmail(value);
     setErrors((current) =>
-      current.email ? { ...current, email: undefined } : current,
+      revalidateField(current, "email", () => validateEmail(value)),
     );
     setFormError(null);
   }
 
-  function handlePasswordChange(event: ChangeEvent<HTMLInputElement>) {
-    setPassword(event.target.value);
+  function handleEmailBlur() {
     setErrors((current) =>
-      current.password ? { ...current, password: undefined } : current,
+      setFieldError(current, "email", validateEmail(email)),
+    );
+  }
+
+  function handlePasswordChange(event: ChangeEvent<HTMLInputElement>) {
+    const value = event.target.value;
+
+    setPassword(value);
+    setErrors((current) =>
+      revalidateField(current, "password", () => validatePassword(value)),
     );
     setFormError(null);
+  }
+
+  function handlePasswordBlur() {
+    setErrors((current) =>
+      setFieldError(current, "password", validatePassword(password)),
+    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -137,6 +158,7 @@ export function RegisterForm() {
 
     if (nextErrors.email || nextErrors.password) {
       setErrors(nextErrors);
+      focusFirstError();
       return;
     }
 
@@ -144,11 +166,18 @@ export function RegisterForm() {
     setIsSubmitting(true);
 
     try {
-      await register(email.trim(), password);
+      const outcome = await register(email.trim(), password);
 
       if (!redirected.current) {
         redirected.current = true;
-        router.replace("/dashboard");
+
+        if (outcome.requiresEmailVerification) {
+          router.replace(
+            `/verify-email?sent=1&email=${encodeURIComponent(email.trim())}`,
+          );
+        } else {
+          router.replace("/dashboard");
+        }
       }
     } catch (error) {
       setFormError(getRegisterErrorMessage(error));
@@ -167,18 +196,14 @@ export function RegisterForm() {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="space-y-5">
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={handleSubmit}
+      className="space-y-5"
+    >
       {formError ? (
-        <p
-          role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm font-medium text-red-800"
-        >
-          <span
-            aria-hidden="true"
-            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-          />
-          {formError}
-        </p>
+        <Alert>{formError}</Alert>
       ) : null}
 
       <FormField
@@ -190,6 +215,7 @@ export function RegisterForm() {
         required
         value={email}
         onChange={handleEmailChange}
+        onBlur={handleEmailBlur}
         error={errors.email}
       />
 
@@ -202,6 +228,7 @@ export function RegisterForm() {
         required
         value={password}
         onChange={handlePasswordChange}
+        onBlur={handlePasswordBlur}
         hint={messages.passwordHint}
         error={errors.password}
       />

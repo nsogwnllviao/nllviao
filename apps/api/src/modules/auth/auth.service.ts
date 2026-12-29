@@ -27,6 +27,7 @@ import { PublicUser } from '../users/users.types';
 import { ACCESS_TOKEN_TYPE } from './auth.constants';
 import {
   AccessTokenPayload,
+  RegisterResult,
   SessionResult,
   SessionSummary,
 } from './auth.types';
@@ -37,6 +38,20 @@ import { PasswordHasher } from './services/password-hasher.service';
 import { generateRefreshToken, hashRefreshToken } from './utils/refresh-token';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Result of the refresh transaction. The reuse case is returned (not thrown)
+ * so the transaction commits the family revocation before the caller turns it
+ * into a 401.
+ */
+type RefreshTransactionOutcome =
+  | { kind: 'session'; session: SessionResult }
+  | {
+      kind: 'reuse';
+      userId: string;
+      sessionId: string;
+      revokedTokens: number;
+    };
 
 function isUniqueConstraintError(error: unknown): boolean {
   return (
@@ -66,6 +81,13 @@ function accountDisabled(): ForbiddenException {
   });
 }
 
+function emailNotVerified(): ForbiddenException {
+  return new ForbiddenException({
+    code: 'EMAIL_NOT_VERIFIED',
+    message: 'email verification required',
+  });
+}
+
 function emailTaken(): ConflictException {
   return new ConflictException({
     code: 'EMAIL_TAKEN',
@@ -77,6 +99,7 @@ function emailTaken(): ConflictException {
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly refreshTokenTtlDays: number;
+  private readonly refreshReuseGraceMs: number;
   private readonly webPublicUrl: string;
   private readonly requireVerifiedEmail: boolean;
 
@@ -93,13 +116,18 @@ export class AuthService {
     this.refreshTokenTtlDays = config.getOrThrow<number>(
       'REFRESH_TOKEN_TTL_DAYS',
     );
+    this.refreshReuseGraceMs =
+      config.getOrThrow<number>('REFRESH_TOKEN_REUSE_GRACE_SECONDS') * 1000;
     this.webPublicUrl = config.getOrThrow<string>('WEB_PUBLIC_URL');
     this.requireVerifiedEmail = config.getOrThrow<boolean>(
       'REQUIRE_VERIFIED_EMAIL',
     );
   }
 
-  async register(dto: RegisterDto, userAgent?: string): Promise<SessionResult> {
+  async register(
+    dto: RegisterDto,
+    userAgent?: string,
+  ): Promise<RegisterResult> {
     const email = dto.email.trim().toLowerCase();
     const passwordHash = await this.passwordHasher.hash(dto.password);
 
@@ -115,7 +143,11 @@ export class AuthService {
         return created;
       });
 
-      const session = await this.issueSession(user, userAgent);
+      // With the flag on, registration must not hand out a usable session:
+      // login/refresh stay blocked until the address is verified (issue #38).
+      const result: RegisterResult = this.requireVerifiedEmail
+        ? { user, requiresEmailVerification: true }
+        : await this.issueSession(user, userAgent);
 
       // Verification is deliberately non-blocking. A mail failure must never
       // roll back a successfully created account.
@@ -129,7 +161,7 @@ export class AuthService {
         });
       }
 
-      return session;
+      return result;
     } catch (error) {
       if (isUniqueConstraintError(error)) {
         throw new ConflictException({
@@ -147,6 +179,10 @@ export class AuthService {
     const user = await this.usersService.findAuthByEmail(email);
 
     if (!user) {
+      // Pay the same Argon2id cost as the wrong-password path below:
+      // skipping it made unknown emails answer in ~1ms instead of ~30ms,
+      // which leaks whether an address is registered (issue #70).
+      await this.passwordHasher.verifyDummy(dto.password);
       throw invalidCredentials();
     }
 
@@ -161,6 +197,10 @@ export class AuthService {
 
     if (user.disabledAt !== null) {
       throw accountDisabled();
+    }
+
+    if (this.requireVerifiedEmail && user.emailVerifiedAt === null) {
+      throw emailNotVerified();
     }
 
     await this.prisma.user.update({
@@ -181,60 +221,120 @@ export class AuthService {
 
     const tokenHash = hashRefreshToken(rawToken);
 
-    return this.prisma.$transaction(async (transaction) => {
-      const stored = await transaction.refreshToken.findUnique({
-        where: { tokenHash },
-        include: { user: true },
-      });
+    const outcome = await this.prisma.$transaction(
+      async (transaction): Promise<RefreshTransactionOutcome> => {
+        const stored = await transaction.refreshToken.findUnique({
+          where: { tokenHash },
+          include: { user: true },
+        });
 
-      const now = new Date();
+        const now = new Date();
 
-      if (
-        !stored ||
-        stored.revokedAt !== null ||
-        stored.expiresAt.getTime() <= now.getTime()
-      ) {
-        throw invalidRefreshToken();
-      }
+        if (!stored) {
+          throw invalidRefreshToken();
+        }
 
-      if (stored.user.disabledAt !== null) {
-        throw accountDisabled();
-      }
+        if (stored.revokedAt !== null) {
+          // A revoked token is either a replay of an already-rotated token or
+          // the loser of a concurrent refresh. Only a replay outside the grace
+          // window is treated as theft: inside it we reject without touching
+          // the session family, so a legitimate double-refresh stays harmless.
+          const outsideGrace =
+            now.getTime() - stored.revokedAt.getTime() >
+            this.refreshReuseGraceMs;
 
-      const revoked = await transaction.refreshToken.updateMany({
-        where: {
-          id: stored.id,
-          revokedAt: null,
-          expiresAt: { gt: now },
-        },
-        data: { revokedAt: now },
-      });
+          if (outsideGrace) {
+            // Revoke every still-active token of this session family. The
+            // returned outcome commits the revocation before the 401.
+            const family = await transaction.refreshToken.updateMany({
+              where: {
+                userId: stored.userId,
+                sessionId: stored.sessionId,
+                revokedAt: null,
+              },
+              data: { revokedAt: now },
+            });
 
-      if (revoked.count !== 1) {
-        throw invalidRefreshToken();
-      }
+            return {
+              kind: 'reuse',
+              userId: stored.userId,
+              sessionId: stored.sessionId,
+              revokedTokens: family.count,
+            };
+          }
 
-      const nextRefreshToken = generateRefreshToken();
+          throw invalidRefreshToken();
+        }
 
-      await transaction.refreshToken.create({
-        data: {
-          userId: stored.userId,
-          sessionId: stored.sessionId,
-          userAgent: userAgent ?? stored.userAgent,
-          tokenHash: hashRefreshToken(nextRefreshToken),
-          expiresAt: this.refreshExpiry(now),
-        },
-      });
+        if (stored.expiresAt.getTime() <= now.getTime()) {
+          throw invalidRefreshToken();
+        }
 
-      const user = this.usersService.toPublicUser(stored.user);
-      const accessToken = await this.signAccessToken(user);
+        if (stored.user.disabledAt !== null) {
+          throw accountDisabled();
+        }
 
-      return {
-        user,
-        accessToken,
-        refreshToken: nextRefreshToken,
-      };
-    });
+        if (this.requireVerifiedEmail && stored.user.emailVerifiedAt === null) {
+          throw emailNotVerified();
+        }
+
+        // Arbitration for the legitimate double-refresh race: exactly one
+        // request can flip revokedAt from null, every other one gets a 401.
+        const revoked = await transaction.refreshToken.updateMany({
+          where: {
+            id: stored.id,
+            revokedAt: null,
+            expiresAt: { gt: now },
+          },
+          data: { revokedAt: now },
+        });
+
+        if (revoked.count !== 1) {
+          throw invalidRefreshToken();
+        }
+
+        const nextRefreshToken = generateRefreshToken();
+
+        await transaction.refreshToken.create({
+          data: {
+            userId: stored.userId,
+            sessionId: stored.sessionId,
+            userAgent: userAgent ?? stored.userAgent,
+            tokenHash: hashRefreshToken(nextRefreshToken),
+            expiresAt: this.refreshExpiry(now),
+          },
+        });
+
+        const user = this.usersService.toPublicUser(stored.user);
+        const accessToken = await this.signAccessToken(user);
+
+        return {
+          kind: 'session',
+          session: {
+            user,
+            accessToken,
+            refreshToken: nextRefreshToken,
+          },
+        };
+      },
+    );
+
+    if (outcome.kind === 'reuse') {
+      // Structured security event: identifiers only, never token values or
+      // hashes. The family revocation has already been committed.
+      this.logger.warn(
+        `refresh_token_reuse_detected userId=${outcome.userId} sessionId=${
+          outcome.sessionId
+        } revokedTokens=${outcome.revokedTokens} action=${
+          outcome.revokedTokens > 0
+            ? 'session_family_revoked'
+            : 'reuse_no_active_tokens'
+        }`,
+      );
+      throw invalidRefreshToken();
+    }
+
+    return outcome.session;
   }
 
   async logout(rawToken: string | undefined): Promise<void> {
@@ -309,6 +409,12 @@ export class AuthService {
         },
         data: { revokedAt: now },
       });
+
+      // Outstanding reset/email-change links are credentials too: whoever
+      // holds one could undo this change. API keys are deliberately kept:
+      // the product copy promises only other sessions are closed, and the
+      // caller is already authenticated with the current password.
+      await this.invalidateCredentialTokens(user.id, tx);
     });
 
     await this.mailService
@@ -320,27 +426,22 @@ export class AuthService {
     const email = emailInput.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
 
-    // Never reveal whether the account exists.
+    // Never reveal whether the account exists. Token issuance and mail
+    // delivery are fire-and-forget for the same reason: they only run for a
+    // known address, so awaiting them would make the 202 measurably slower
+    // and turn the endpoint into an enumeration oracle (issue #70).
     if (!user || user.disabledAt !== null) {
       return;
     }
 
-    try {
-      const token = await this.authTokenService.issue(
-        user.id,
-        AuthTokenPurpose.PASSWORD_RESET,
-      );
-      await this.mailService.send(
-        passwordResetEmail(this.webPublicUrl, user.email, token),
-      );
-    } catch (error) {
+    void this.deliverPasswordResetEmail(user).catch((error: unknown) => {
       // The endpoint still returns 202 to prevent enumeration.
       this.logger.warn(
         `password_reset_mail_failed userId=${user.id} errorName=${
           error instanceof Error ? error.name : 'UnknownError'
         }`,
       );
-    }
+    });
   }
 
   async resetPassword(rawToken: string, newPassword: string): Promise<void> {
@@ -372,10 +473,23 @@ export class AuthService {
         data: { passwordHash },
       });
 
+      const now = new Date();
+
+      // Recovery must leave no other way back in: every refresh session and
+      // every non-revoked API key dies with the old password, and pending
+      // reset/email-change links are burned. A new key can be minted after
+      // logging in with the new password.
       await tx.refreshToken.updateMany({
         where: { userId: target.id, revokedAt: null },
-        data: { revokedAt: new Date() },
+        data: { revokedAt: now },
       });
+
+      await tx.apiKey.updateMany({
+        where: { userId: target.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      await this.invalidateCredentialTokens(target.id, tx);
 
       return target;
     });
@@ -544,6 +658,11 @@ export class AuthService {
           data: { revokedAt: new Date() },
         });
 
+        // The confirmed token is already consumed; burn any sibling pending
+        // links (a second email change, a password reset) so the old address
+        // cannot be used to steer the account afterwards.
+        await this.invalidateCredentialTokens(user.id, tx);
+
         return { oldEmail: user.email, newEmail: token.newEmail };
       });
     } catch (error) {
@@ -634,9 +753,17 @@ export class AuthService {
   }
 
   async revokeAllSessions(userId: string): Promise<void> {
-    await this.prisma.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+
+      // "Log out everywhere" is the panic button: pending reset/email-change
+      // links would otherwise stay usable. API keys are kept because the UI
+      // copy (and the endpoint contract) is about sessions only; keys are
+      // listed and revoked separately in the API-keys section.
+      await this.invalidateCredentialTokens(userId, tx);
     });
   }
 
@@ -646,6 +773,47 @@ export class AuthService {
 
   canDeliverEmail(): boolean {
     return this.mailService.configured;
+  }
+
+  /**
+   * Issues the reset token and sends the mail. Runs detached from the
+   * request (see requestPasswordReset): failures are logged by the caller.
+   */
+  private async deliverPasswordResetEmail(user: {
+    id: string;
+    email: string;
+  }): Promise<void> {
+    const token = await this.authTokenService.issue(
+      user.id,
+      AuthTokenPurpose.PASSWORD_RESET,
+    );
+
+    await this.mailService.send(
+      passwordResetEmail(this.webPublicUrl, user.email, token),
+    );
+  }
+
+  /**
+   * Burns every outstanding credential link for the user. Both purposes can
+   * change how the account is accessed (reset the password, move the email),
+   * so any credential change or "log out everywhere" invalidates both.
+   * EMAIL_VERIFICATION is intentionally left alone: it only marks the
+   * current address as verified and grants no access.
+   */
+  private async invalidateCredentialTokens(
+    userId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    await this.authTokenService.invalidateForUser(
+      userId,
+      AuthTokenPurpose.PASSWORD_RESET,
+      tx,
+    );
+    await this.authTokenService.invalidateForUser(
+      userId,
+      AuthTokenPurpose.EMAIL_CHANGE,
+      tx,
+    );
   }
 
   private async sendVerificationEmail(user: {

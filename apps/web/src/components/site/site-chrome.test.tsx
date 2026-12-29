@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SiteFooter } from "@/components/site/site-footer";
@@ -20,6 +20,15 @@ const mocks = vi.hoisted(() => ({
         createdAt: string;
       },
 }));
+
+const authenticatedUser = {
+  id: "user-1",
+  email: "user@example.com",
+  displayName: "کاربر نمونه",
+  role: "USER",
+  emailVerifiedAt: "2026-01-01T00:00:00.000Z",
+  createdAt: "2025-12-01T00:00:00.000Z",
+};
 
 vi.mock("next/navigation", () => ({
   usePathname: () => mocks.pathname,
@@ -62,6 +71,10 @@ describe("SiteHeader", () => {
       name: messages.siteMenu,
     });
 
+    // 44px touch target (issue #46): the visual icon stays small, the button
+    // itself must meet the project minimum.
+    expect(menuButton).toHaveClass("h-11", "w-11");
+
     // The mobile nav (id="site-mobile-nav") is closed initially. Note the
     // desktop nav renders the same links, so scope queries to the panel.
     expect(document.getElementById("site-mobile-nav")).not.toBeInTheDocument();
@@ -101,6 +114,44 @@ describe("SiteHeader", () => {
       document.getElementById("site-mobile-nav"),
     ).not.toBeInTheDocument();
   });
+
+  it("renders the dashboard link from messages for authenticated users", () => {
+    mocks.user = authenticatedUser;
+    render(<SiteHeader />);
+
+    expect(
+      screen.getByRole("link", { name: messages.dashboard }),
+    ).toHaveAttribute("href", "/dashboard");
+  });
+
+  it("disables logout with a pending label and ignores a second click", async () => {
+    mocks.user = authenticatedUser;
+    let resolveLogout!: () => void;
+    mocks.logout.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLogout = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+
+    const logoutButton = screen.getByRole("button", {
+      name: messages.logout,
+    });
+    await user.click(logoutButton);
+
+    expect(logoutButton).toBeDisabled();
+    expect(logoutButton).toHaveTextContent(messages.loggingOut);
+
+    await user.click(logoutButton);
+    expect(mocks.logout).toHaveBeenCalledTimes(1);
+
+    resolveLogout();
+    await waitFor(() => {
+      expect(mocks.replace).toHaveBeenCalledWith("/login");
+    });
+  });
 });
 
 describe("SiteFooter", () => {
@@ -108,5 +159,13 @@ describe("SiteFooter", () => {
     render(<SiteFooter />);
     expect(screen.getByText("شرایط استفاده")).toBeInTheDocument();
     expect(screen.getByText("حریم خصوصی")).toBeInTheDocument();
+  });
+
+  it("gives footer links a 44px touch target", () => {
+    render(<SiteFooter />);
+
+    expect(
+      screen.getByRole("link", { name: "شرایط استفاده" }),
+    ).toHaveClass("min-h-11");
   });
 });

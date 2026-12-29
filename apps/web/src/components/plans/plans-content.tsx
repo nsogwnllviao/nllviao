@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { UsageMeter } from "@/components/dashboard/usage-meter";
 import { PlanCard } from "@/components/plans/plan-card";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import type {
@@ -291,7 +293,8 @@ export function PlansContent({
 
   return (
     <section aria-labelledby="plans-title" className="space-y-8">
-      <div className="relative overflow-hidden rounded-[2rem] border border-line bg-paper p-6 shadow-card sm:p-8">
+      <div className="relative overflow-hidden rounded-panel border border-line bg-paper p-6 shadow-card sm:p-8">
+        {/* Decorative ornament: physical left/right offsets are intentional (visual composition, not layout). */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 left-0 hidden w-1/3 sm:block"
@@ -325,57 +328,34 @@ export function PlansContent({
       {isLoading ? <Loading /> : null}
 
       {!isLoading && loadError ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          action={
+            <Button
+              variant="danger"
+              onClick={() => {
+                void handleRetry();
+              }}
+              disabled={isRetrying}
+              aria-busy={isRetrying}
+            >
+              {messages.retry}
+            </Button>
+          }
         >
-          <p className="flex items-start gap-2.5 font-medium">
-            <span
-              aria-hidden="true"
-              className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-            />
-            {loadError}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              void handleRetry();
-            }}
-            disabled={isRetrying}
-            aria-busy={isRetrying}
-            className="self-start rounded-xl bg-red-700 px-4 py-2 font-semibold text-white transition-colors hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:self-auto"
-          >
-            {messages.retry}
-          </button>
-        </div>
+          <p className="font-medium">{loadError}</p>
+        </Alert>
       ) : null}
 
       {!isLoading && !loadError ? (
         <>
           {successMessage ? (
-            <p
-              role="status"
-              className="flex items-start gap-2.5 rounded-2xl border border-mint-200 bg-mint-50 px-4 py-3.5 text-sm font-medium text-mint-900"
-            >
-              <span
-                aria-hidden="true"
-                className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-500"
-              />
+            <Alert tone="success" role="status">
               {successMessage}
-            </p>
+            </Alert>
           ) : null}
 
           {activationError ? (
-            <p
-              role="alert"
-              className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3.5 text-sm font-medium text-red-800"
-            >
-              <span
-                aria-hidden="true"
-                className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
-              />
-              {activationError}
-            </p>
+            <Alert>{activationError}</Alert>
           ) : null}
 
           <section aria-labelledby="plans-usage-title" className="space-y-4">
@@ -398,11 +378,11 @@ export function PlansContent({
             {usageRefreshError ? (
               <p
                 role="alert"
-                className="flex items-center gap-2 text-sm font-medium text-amber-700"
+                className="flex items-center gap-2 text-sm font-medium text-warning-700"
               >
                 <span
                   aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                  className="h-1.5 w-1.5 rounded-full bg-warning-500"
                 />
                 {usageRefreshError}
               </p>
