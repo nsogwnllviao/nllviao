@@ -421,9 +421,14 @@ jobs:
       - name: Install web dependencies
         run: npm ci --prefix apps/web
 
-      - name: Install Playwright Chromium with OS dependencies
+      # No --with-deps: its sudo apt path does not work for the
+      # passwordless-sudo-less self-hosted runner user. The Chromium OS
+      # libraries are preinstalled once on the runner host
+      # (npx playwright install-deps chromium as root, Dec 2026); rerun
+      # that host command when the Playwright version changes its deps.
+      - name: Install Playwright Chromium
         working-directory: apps/web
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Generate disposable infra/.env
         run: make env
