@@ -1,6 +1,6 @@
 name: Deploy Staging
 
-# CD for the signalo.avyd.ir staging server.
+# CD for the signalo.ir production domain.
 #
 # Flow: CI green on main (workflow_run) OR manual dispatch -> SSH to the
 # staging host -> scripts/deploy-staging.sh on the server (git pull ff-only,
@@ -11,19 +11,13 @@ name: Deploy Staging
 # Required repository configuration (Settings > Secrets and variables >
 # Actions), set up by scripts/staging-host-setup.sh + docs/guides/SAAS_STAGING_FA.md:
 #   secret  STAGING_SSH_KEY          private SSH key for the staging host
-#   var     STAGING_HOST             e.g. signalo.avyd.ir
+#   var     STAGING_HOST             e.g. signalo.ir
 #   var     STAGING_PORT             SSH port (default 9011; this server's
 #                                    sshd does not listen on 22)
-#   var     STAGING_USER             target state: signalo-deploy (non-root
-#                                    user whose key is restricted by an
-#                                    authorized_keys forced command to run
-#                                    only scripts/deploy-staging.sh).
-#                                    Default stays root during rollout so
-#                                    merging this workflow cannot break the
-#                                    existing deploy before the operator has
-#                                    run staging-host-setup.sh on the server
-#                                    and flipped this var (checklist in
-#                                    SAAS_STAGING_FA.md section 6).
+#   var     STAGING_USER             signalo (non-root project user whose CI
+#                                    authorized_keys entry is restricted by a
+#                                    forced command to run only
+#                                    scripts/deploy-staging.sh via sudo).
 # The SSH host key is pinned in infra/staging-host-known-hosts and verified
 # by scripts/verify-staging-host-key.sh before connecting (fail closed on
 # mismatch; rotation procedure in SAAS_STAGING_FA.md section 6).
@@ -60,9 +54,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      STAGING_HOST: ${{ vars.STAGING_HOST || 'signalo.avyd.ir' }}
+      STAGING_HOST: ${{ vars.STAGING_HOST || 'signalo.ir' }}
       STAGING_PORT: ${{ vars.STAGING_PORT || '9011' }}
-      STAGING_USER: ${{ vars.STAGING_USER || 'root' }}
+      STAGING_USER: ${{ vars.STAGING_USER || 'signalo' }}
     steps:
       - name: Check out repository (pinned host key)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -98,11 +92,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # When STAGING_USER is the restricted deploy user (signalo-deploy),
-          # sshd ignores this requested command and runs the authorized_keys
-          # forced command instead (root-owned wrapper -> sudo deploy script);
-          # see scripts/staging-host-setup.sh. The same absolute path works
-          # for the legacy root user during the transition.
+          # STAGING_USER (signalo) is a non-root project user whose CI key
+          # is restricted in authorized_keys by a forced command
+          # (/usr/local/bin/signalo-deploy-forced -> sudo deploy script).
           ssh -i ~/.ssh/signalo-staging-ci -p "$STAGING_PORT" \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
