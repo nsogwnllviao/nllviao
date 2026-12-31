@@ -6,7 +6,9 @@ import type { PlanSummary } from "@/lib/contracts";
 import { getPlanLabel } from "@/lib/format";
 import { ArrowLeftIcon, CheckIcon, ShieldCheckIcon } from "@/components/ui/icons";
 
-export const revalidate = 60;
+// Plans are database-backed and must be read from the API at request time;
+// a build-time prerender would bake in an empty (API-unreachable) response.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "قیمت‌گذاری سیگنالو — پلن‌های کردیتی تریدر با پرداخت امن زرین‌پال",
