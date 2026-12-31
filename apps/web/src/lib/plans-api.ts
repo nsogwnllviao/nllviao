@@ -17,7 +17,7 @@ function serverBaseUrl(): string {
 }
 
 export async function fetchPlansServer(): Promise<PlanSummary[]> {
-  const response = await fetch(`${serverBaseUrl()}/plans`, {
+  const response = await fetch(`${serverBaseUrl()}/api/plans`, {
     next: { revalidate: SERVER_REVALIDATE_SECONDS },
   });
 
