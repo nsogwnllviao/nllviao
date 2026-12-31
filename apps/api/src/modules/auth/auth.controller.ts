@@ -51,6 +51,8 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { RequestOtpDto } from './dto/request-otp.dto';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { TokenDto } from './dto/token.dto';
 import type { PublicUser } from '../users/users.types';
@@ -225,6 +227,91 @@ export class AuthController {
   ): Promise<AuthSessionResponse> {
     const session = await this.authService.login(
       dto,
+      this.getUserAgent(request),
+    );
+    this.setRefreshCookie(response, session.refreshToken);
+
+    return {
+      user: session.user,
+      accessToken: session.accessToken,
+    };
+  }
+
+  @Post('otp/request')
+  @Public()
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle({
+    default: {
+      limit: RATE_LIMITS.otpRequest,
+      ttl: RATE_LIMIT_WINDOW_MS,
+      blockDuration: RATE_LIMIT_BLOCK_DURATION_MS,
+    },
+  })
+  @ApiOperation({
+    summary: 'Request an email OTP code',
+    description:
+      'Sends a six-digit one-time code to the email address (only channel; no SMS provider exists). Always returns 202 so account existence is not revealed. Codes expire after 5 minutes, resends are cooled down for 60 seconds, and at most 5 attempts are allowed per code.',
+  })
+  @ApiBody({ type: RequestOtpDto })
+  @ApiAcceptedResponse({
+    description: 'Request accepted.',
+    schema: { example: { status: 'accepted' } },
+  })
+  async requestOtp(
+    @Body() dto: RequestOtpDto,
+  ): Promise<{ status: 'accepted' }> {
+    await this.authService.requestOtp(dto.email);
+
+    return { status: 'accepted' };
+  }
+
+  @Post('otp/verify')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({
+    default: {
+      limit: RATE_LIMITS.otpVerify,
+      ttl: RATE_LIMIT_WINDOW_MS,
+      blockDuration: RATE_LIMIT_BLOCK_DURATION_MS,
+    },
+  })
+  @ApiOperation({
+    summary: 'Verify an email OTP code',
+    description:
+      'Verifies the six-digit code. Existing active users receive a normal session (access token + HttpOnly refresh cookie, same as password login); a new email creates an account with a free subscription and starts a session.',
+  })
+  @ApiBody({ type: VerifyOtpDto })
+  @ApiOkResponse({
+    description: 'Code accepted and session started.',
+    schema: { example: AUTH_SESSION_EXAMPLE },
+  })
+  @ApiErrorResponse(
+    400,
+    'INVALID_REQUEST',
+    'validation failed',
+    'Invalid OTP payload.',
+    { validation: ['code must match /^[0-9]{6}$/'] },
+  )
+  @ApiErrorResponse(
+    401,
+    'INVALID_OTP',
+    'invalid or expired code',
+    'The code is wrong, expired, already used, or out of attempts.',
+  )
+  @ApiErrorResponse(
+    403,
+    'ACCOUNT_DISABLED',
+    'account is disabled',
+    'The account has been disabled by an administrator.',
+  )
+  async verifyOtp(
+    @Body() dto: VerifyOtpDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthSessionResponse> {
+    const session = await this.authService.verifyOtp(
+      dto.email,
+      dto.code,
       this.getUserAgent(request),
     );
     this.setRefreshCookie(response, session.refreshToken);

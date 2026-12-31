@@ -28,6 +28,7 @@ interface AuthContextValue {
   user: PublicUser | null;
   status: AuthStatus;
   login: (email: string, password: string) => Promise<void>;
+  loginWithOtp: (email: string, code: string) => Promise<void>;
   register: (email: string, password: string) => Promise<RegisterOutcome>;
   logout: () => Promise<void>;
   updateUser: (user: PublicUser) => void;
@@ -104,6 +105,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   );
 
+  const loginWithOtp = useCallback(
+    async (email: string, code: string) => {
+      const session = await apiFetch<AuthSessionResponse>("/auth/otp/verify", {
+        method: "POST",
+        body: JSON.stringify({ email, code }),
+        skipAuthRefresh: true,
+      });
+
+      applySession(session);
+    },
+    [applySession],
+  );
+
   const register = useCallback(
     async (email: string, password: string): Promise<RegisterOutcome> => {
       const response = await apiFetch<RegisterResponse>("/auth/register", {
@@ -153,12 +167,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       status,
       login,
+      loginWithOtp,
       register,
       logout,
       updateUser,
       clearSession,
     }),
-    [user, status, login, register, logout, updateUser, clearSession],
+    [user, status, login, loginWithOtp, register, logout, updateUser, clearSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

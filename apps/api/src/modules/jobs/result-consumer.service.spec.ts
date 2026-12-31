@@ -127,6 +127,7 @@ describe('ForecastResultConsumer', () => {
   let warn: jest.Mock;
   let error: jest.Mock;
   let releaseUsage: jest.Mock;
+  let settleUsage: jest.Mock;
 
   function createService(
     overrides: Partial<Record<string, unknown>> = {},
@@ -144,7 +145,7 @@ describe('ForecastResultConsumer', () => {
       redisService as unknown as RedisService,
       buildConfig(overrides),
       validator,
-      { releaseUsage } as unknown as MeteringService,
+      { releaseUsage, settleUsage } as unknown as MeteringService,
       logger,
     );
   }
@@ -195,6 +196,7 @@ describe('ForecastResultConsumer', () => {
     warn = jest.fn();
     error = jest.fn();
     releaseUsage = jest.fn().mockResolvedValue(undefined);
+    settleUsage = jest.fn().mockResolvedValue(undefined);
     logger = { warn, error } as unknown as Logger;
 
     service = createService();

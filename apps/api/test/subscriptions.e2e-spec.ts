@@ -106,11 +106,12 @@ describe('Plans and subscriptions (e2e, real Postgres)', () => {
 
     const plans = response.body.plans as PlanSummaryBody[];
     const free = plans.find((plan) => plan.id === 'free');
-    const pro = plans.find((plan) => plan.id === 'pro');
+    const pro = plans.find((plan) => plan.id === 'trader');
 
     expect(free).toEqual({
       id: 'free',
       name: 'Free',
+      monthlyCreditQuota: 2000,
       monthlyJobQuota: 20,
       dailyJobQuota: 5,
       maxCandles: 1000,
@@ -122,14 +123,15 @@ describe('Plans and subscriptions (e2e, real Postgres)', () => {
     });
     expect(pro).toEqual(
       expect.objectContaining({
-        id: 'pro',
-        priceToman: 190000,
+        id: 'trader',
+        monthlyCreditQuota: 40000,
+        priceToman: 1830000,
         currency: 'IRT',
       }),
     );
 
     const planIds = plans.map((plan) => plan.id);
-    expect(planIds.indexOf('free')).toBeLessThan(planIds.indexOf('pro'));
+    expect(planIds.indexOf('free')).toBeLessThan(planIds.indexOf('trader'));
 
     for (const plan of plans) {
       expect(plan).not.toHaveProperty('isActive');
@@ -227,7 +229,7 @@ describe('Plans and subscriptions (e2e, real Postgres)', () => {
     const response = await request(app.getHttpServer())
       .post('/api/subscriptions')
       .set('Authorization', `Bearer ${accessToken}`)
-      .send({ planId: 'pro' });
+      .send({ planId: 'trader' });
 
     responseBodies.push(response.body);
 

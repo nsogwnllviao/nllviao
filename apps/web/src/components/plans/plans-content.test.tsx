@@ -37,6 +37,7 @@ const user: PublicUser = {
 const freePlan: PlanSummary = {
   id: "free",
   name: "Free",
+  monthlyCreditQuota: 2000,
   monthlyJobQuota: 20,
   dailyJobQuota: 5,
   maxCandles: 1000,
@@ -50,6 +51,7 @@ const freePlan: PlanSummary = {
 const proPlan: PlanSummary = {
   id: "pro",
   name: "Pro",
+  monthlyCreditQuota: 2000,
   monthlyJobQuota: 500,
   dailyJobQuota: 50,
   maxCandles: 5000,
@@ -350,7 +352,7 @@ describe("PlansContent", () => {
     expect(checkoutCalls).toHaveLength(1);
     expect(checkoutCalls[0][1]).toMatchObject({
       method: "POST",
-      body: JSON.stringify({ planId: "pro" }),
+      body: JSON.stringify({ planId: "pro", durationMonths: 1 }),
     });
     expect(navigate).toHaveBeenCalledWith(
       "https://sandbox.zarinpal.com/pg/StartPay/S00000000000000000000000000000000001",

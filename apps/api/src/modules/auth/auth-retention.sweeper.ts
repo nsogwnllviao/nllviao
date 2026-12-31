@@ -63,9 +63,11 @@ export class AuthRetentionSweeper {
    * token. Do not set REFRESH_TOKEN_RETENTION_DAYS below
    * REFRESH_TOKEN_TTL_DAYS if reuse detection is planned.
    */
-  async sweepOnce(
-    now = new Date(),
-  ): Promise<{ deletedAuthTokens: number; deletedRefreshTokens: number }> {
+  async sweepOnce(now = new Date()): Promise<{
+    deletedAuthTokens: number;
+    deletedRefreshTokens: number;
+    deletedOtpChallenges: number;
+  }> {
     const retentionDays = this.config.getOrThrow<number>(
       'REFRESH_TOKEN_RETENTION_DAYS',
     );
@@ -121,12 +123,41 @@ export class AuthRetentionSweeper {
       }
     }
 
+    // OTP challenges are short-lived: drop consumed or long-expired rows.
+    let deletedOtpChallenges = 0;
+    let otpBatches = 0;
+
+    while (otpBatches < maxBatches) {
+      const rows = await this.prisma.otpChallenge.findMany({
+        where: {
+          OR: [{ consumedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }],
+        },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+        take: batchSize,
+      });
+
+      if (rows.length === 0) {
+        break;
+      }
+
+      otpBatches += 1;
+      const deleted = await this.prisma.otpChallenge.deleteMany({
+        where: { id: { in: rows.map((row) => row.id) } },
+      });
+      deletedOtpChallenges += deleted.count;
+
+      if (deleted.count < rows.length) {
+        break;
+      }
+    }
+
     this.logger.log(
-      `auth_retention_sweep deletedAuthTokens=${deletedAuthTokens} deletedRefreshTokens=${deletedRefreshTokens} batches=${batches} durationMs=${
+      `auth_retention_sweep deletedAuthTokens=${deletedAuthTokens} deletedRefreshTokens=${deletedRefreshTokens} deletedOtpChallenges=${deletedOtpChallenges} batches=${batches} durationMs=${
         Date.now() - startedAt
       } cutoff=${cutoff.toISOString()}`,
     );
 
-    return { deletedAuthTokens, deletedRefreshTokens };
+    return { deletedAuthTokens, deletedRefreshTokens, deletedOtpChallenges };
   }
 }

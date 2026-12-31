@@ -150,6 +150,7 @@ class WarningCode(str, Enum):
     MODEL_ERROR = "MODEL_ERROR"
     LEVERAGE_DATASET_MISSING = "LEVERAGE_DATASET_MISSING"
     LLM_UNAVAILABLE = "LLM_UNAVAILABLE"
+    CHART_IMAGE_UNAVAILABLE = "CHART_IMAGE_UNAVAILABLE"
 
 
 # ---------------------------------------------------------------------------
@@ -376,6 +377,24 @@ class StrategyEntryOrder(_ContractModel):
     orderType: str | None = Field(default=None, max_length=64)
 
 
+class SignalFinderSignal(_ContractModel):
+    """One ranked actionable signal from the signal_finder scan."""
+
+    rank: int = Field(ge=1)
+    symbol: str = Field(min_length=1, max_length=32)
+    timeframe: str = Field(min_length=1, max_length=8)
+    direction: str = Field(min_length=1, max_length=32)
+    status: str = Field(min_length=1, max_length=64)
+    entry: float | None = None
+    takeProfit: float | None = None
+    stopLoss: float | None = None
+    volatilityRank: int | None = Field(default=None, ge=1)
+    volumeRank: int | None = Field(default=None, ge=1)
+    volatility24hPct: float | None = None
+    quoteVolume24h: float | None = None
+    scanRank: int | None = Field(default=None, ge=1)
+
+
 class StrategyInfo(_ContractModel):
     id: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=128)
@@ -389,6 +408,7 @@ class StrategyInfo(_ContractModel):
     entryOrders: list[StrategyEntryOrder] = Field(default_factory=list, max_length=10)
     reasons: list[str] = Field(default_factory=list, max_length=10)
     warnings: list[str] = Field(default_factory=list, max_length=20)
+    signals: list[SignalFinderSignal] = Field(default_factory=list, max_length=10)
 
 
 class ChartPriceLine(_ContractModel):
@@ -564,6 +584,11 @@ class ForecastResult(_ContractModel):
     strategy: StrategyInfo | None = None
     chart: ChartOverlay | None = None
     llm: LlmAnalysis | None = None
+    chartImage: str | None = Field(
+        default=None,
+        max_length=700_000,
+        pattern=r"^data:image/png;base64,",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -577,6 +602,15 @@ class ResultError(_ContractModel):
     retryable: bool
 
 
+class MeteringInfo(_ContractModel):
+    """Credit metering measured around the main computation (not chart render)."""
+
+    featureId: str = Field(min_length=1, max_length=64)
+    elapsedMs: int = Field(ge=0)
+    complexity: float = Field(ge=0)
+    timeScore: float = Field(ge=0)
+
+
 class ResultEnvelope(_ContractModel):
     schemaVersion: Literal["result.v1"]
     jobId: str = Field(min_length=1, max_length=128)
@@ -586,6 +620,7 @@ class ResultEnvelope(_ContractModel):
     durationMs: int = Field(ge=0)
     result: ForecastResult | None = None
     error: ResultError | None = None
+    metering: MeteringInfo | None = None
 
     @model_validator(mode="after")
     def _validate_status_payload(self) -> "ResultEnvelope":

@@ -39,6 +39,11 @@ export class CreatePlanDto {
   @MaxLength(64)
   name!: string;
 
+  @ApiProperty({ type: 'integer', minimum: 0, example: 20000 })
+  @IsInt()
+  @Min(0)
+  monthlyCreditQuota!: number;
+
   @ApiProperty({ type: 'integer', minimum: 1, example: 1000 })
   @IsInt()
   @Min(1)
@@ -120,6 +125,12 @@ export class UpdatePlanDto {
   @IsString()
   @MaxLength(64)
   name?: string;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  monthlyCreditQuota?: number;
 
   @ApiPropertyOptional({ type: 'integer', minimum: 1 })
   @IsOptional()

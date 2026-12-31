@@ -11,6 +11,10 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, SubscriptionStatus, type Plan } from '@prisma/client';
 import type { BillingMode } from '../../config/env.validation';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import {
+  CARRY_WINDOW_MS,
+  carriedCreditAmount as computeCarriedCredits,
+} from '../credits/credits.formula';
 import { PlansService } from '../plans/plans.service';
 import {
   SubscriptionSummary,
@@ -59,13 +63,38 @@ function activeSubscriptionConflict(): ConflictException {
   });
 }
 
-function billingPeriod(now: Date): {
+function billingPeriod(
+  now: Date,
+  months = 1,
+): {
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
 } {
   return {
     currentPeriodStart: now,
-    currentPeriodEnd: new Date(now.getTime() + BILLING_PERIOD_DAYS * DAY_IN_MS),
+    currentPeriodEnd: new Date(
+      now.getTime() + BILLING_PERIOD_DAYS * Math.max(1, months) * DAY_IN_MS,
+    ),
+  };
+}
+
+function creditFields(
+  plan: Plan,
+  periodEnd: Date,
+  months = 1,
+  carried = 0,
+): {
+  creditBalance: number;
+  creditBalanceAtPurchase: number;
+  carriedCreditAmount: number;
+  renewalWindowEndsAt: Date;
+} {
+  const base = plan.monthlyCreditQuota * Math.max(1, months);
+  return {
+    creditBalance: base + carried,
+    creditBalanceAtPurchase: base,
+    carriedCreditAmount: carried,
+    renewalWindowEndsAt: new Date(periodEnd.getTime() - CARRY_WINDOW_MS),
   };
 }
 
@@ -98,13 +127,16 @@ export class SubscriptionsService {
       throw freePlanUnavailable();
     }
 
+    const period = billingPeriod(new Date());
+
     return tx.subscription.create({
       data: {
         userId,
         planId: FREE_PLAN_ID,
         planName: freePlan.name,
         status: SubscriptionStatus.ACTIVE,
-        ...billingPeriod(new Date()),
+        ...period,
+        ...creditFields(freePlan, period.currentPeriodEnd),
       },
       include: { plan: true },
     });
@@ -147,13 +179,16 @@ export class SubscriptionsService {
     }
 
     try {
+      const period = billingPeriod(now);
+
       return await this.prisma.subscription.create({
         data: {
           userId,
           planId: FREE_PLAN_ID,
           planName: freePlan.name,
           status: SubscriptionStatus.ACTIVE,
-          ...billingPeriod(now),
+          ...period,
+          ...creditFields(freePlan, period.currentPeriodEnd),
         },
         include: { plan: true },
       });
@@ -213,13 +248,16 @@ export class SubscriptionsService {
       throw freePlanUnavailable();
     }
 
+    const period = billingPeriod(now);
+
     return tx.subscription.create({
       data: {
         userId,
         planId: FREE_PLAN_ID,
         planName: freePlan.name,
         status: SubscriptionStatus.ACTIVE,
-        ...billingPeriod(now),
+        ...period,
+        ...creditFields(freePlan, period.currentPeriodEnd),
       },
       include: { plan: true },
     });
@@ -275,6 +313,7 @@ export class SubscriptionsService {
     userId: string,
     planId: string,
     renewalDays = 0,
+    durationMonths = 1,
   ): Promise<SubscriptionWithPlan> {
     await tx.$queryRaw`
       SELECT id FROM "plans" WHERE id = ${planId} FOR UPDATE
@@ -285,7 +324,13 @@ export class SubscriptionsService {
       throw planNotFound();
     }
 
-    return this.activatePlanInTransaction(tx, userId, plan, renewalDays);
+    return this.activatePlanInTransaction(
+      tx,
+      userId,
+      plan,
+      renewalDays,
+      durationMonths,
+    );
   }
 
   private async activatePlanInTransaction(
@@ -293,6 +338,7 @@ export class SubscriptionsService {
     userId: string,
     plan: Plan,
     renewalDays = 0,
+    durationMonths = 1,
   ): Promise<SubscriptionWithPlan> {
     const now = new Date();
     const planId = plan.id;
@@ -318,16 +364,29 @@ export class SubscriptionsService {
         // with the previous periodStart no longer counts: each paid period
         // gets a fresh monthly quota. Reservations made after this renewal
         // are stamped with the new currentPeriodStart (the previous end).
+        const carried = computeCarriedCredits(
+          active.creditBalance,
+          active.currentPeriodEnd,
+          now,
+        );
+
         return tx.subscription.update({
           where: { id: active.id },
           data: {
             currentPeriodStart: active.currentPeriodEnd,
             currentPeriodEnd: extendedEnd,
             planName: plan.name,
+            ...creditFields(plan, extendedEnd, durationMonths, carried),
           },
           include: { plan: true },
         });
       }
+
+      const carried = computeCarriedCredits(
+        active.creditBalance,
+        active.currentPeriodEnd,
+        now,
+      );
 
       await tx.subscription.update({
         where: { id: active.id },
@@ -337,7 +396,28 @@ export class SubscriptionsService {
             : SubscriptionStatus.CANCELED,
         },
       });
+
+      const period = billingPeriod(now, durationMonths);
+
+      return tx.subscription.create({
+        data: {
+          userId,
+          planId,
+          planName: plan.name,
+          status: SubscriptionStatus.ACTIVE,
+          ...period,
+          ...creditFields(
+            plan,
+            period.currentPeriodEnd,
+            durationMonths,
+            carried,
+          ),
+        },
+        include: { plan: true },
+      });
     }
+
+    const period = billingPeriod(now, durationMonths);
 
     return tx.subscription.create({
       data: {
@@ -345,7 +425,8 @@ export class SubscriptionsService {
         planId,
         planName: plan.name,
         status: SubscriptionStatus.ACTIVE,
-        ...billingPeriod(now),
+        ...period,
+        ...creditFields(plan, period.currentPeriodEnd, durationMonths),
       },
       include: { plan: true },
     });
@@ -397,6 +478,7 @@ export class SubscriptionsService {
         status: SubscriptionStatus.ACTIVE,
         currentPeriodStart: new Date(),
         currentPeriodEnd,
+        ...creditFields(plan, currentPeriodEnd),
       },
       include: { plan: true },
     });
@@ -420,6 +502,8 @@ export class SubscriptionsService {
         status: true,
         currentPeriodStart: true,
         currentPeriodEnd: true,
+        creditBalance: true,
+        plan: { select: { monthlyCreditQuota: true } },
       },
     });
 
@@ -449,6 +533,8 @@ export class SubscriptionsService {
       data: {
         currentPeriodStart: subscription.currentPeriodEnd,
         currentPeriodEnd,
+        creditBalance:
+          subscription.creditBalance + subscription.plan.monthlyCreditQuota,
       },
       include: { plan: true },
     });
@@ -482,13 +568,16 @@ export class SubscriptionsService {
       throw freePlanUnavailable();
     }
 
+    const period = billingPeriod(new Date());
+
     return tx.subscription.create({
       data: {
         userId,
         planId: FREE_PLAN_ID,
         planName: freePlan.name,
         status: SubscriptionStatus.ACTIVE,
-        ...billingPeriod(new Date()),
+        ...period,
+        ...creditFields(freePlan, period.currentPeriodEnd),
       },
       include: { plan: true },
     });
@@ -510,6 +599,10 @@ export class SubscriptionsService {
       currentPeriodStart: subscription.currentPeriodStart,
       currentPeriodEnd: subscription.currentPeriodEnd,
       planName: subscription.planName ?? subscription.plan.name,
+      creditBalance: subscription.creditBalance,
+      creditBalanceAtPurchase: subscription.creditBalanceAtPurchase,
+      carriedCreditAmount: subscription.carriedCreditAmount,
+      renewalWindowEndsAt: subscription.renewalWindowEndsAt,
       plan: this.plansService.toSummary(subscription.plan),
     };
   }

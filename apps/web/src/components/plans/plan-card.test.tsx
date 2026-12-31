@@ -10,6 +10,7 @@ import { PlanCard } from "./plan-card";
 const freePlan: PlanSummary = {
   id: "free",
   name: "Free",
+  monthlyCreditQuota: 2000,
   monthlyJobQuota: 20,
   dailyJobQuota: 5,
   maxCandles: 1000,
@@ -23,6 +24,7 @@ const freePlan: PlanSummary = {
 const proPlan: PlanSummary = {
   id: "pro",
   name: "Pro",
+  monthlyCreditQuota: 2000,
   monthlyJobQuota: 500,
   dailyJobQuota: 50,
   maxCandles: 5000,
@@ -135,9 +137,10 @@ describe("PlanCard", () => {
 
     expect(
       screen.getByText(
-        messages.plansPricePerMonth(
+        messages.plansPriceForDuration(
           formatNumber(proPlan.priceToman),
           messages.plansCurrencyToman,
+          messages.plansDurationMonths(formatNumber(1)),
         ),
       ),
     ).toBeInTheDocument();

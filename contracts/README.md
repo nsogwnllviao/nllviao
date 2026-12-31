@@ -30,6 +30,10 @@ Fixtureهای معتبر در [`v1/fixtures/`](v1/fixtures/) و fixtureهای ن
 - `schemaVersion` هر پیام/نتیجه ثابت و صریح است (`job.v1`، `result.v1`، `forecast.v1`، `dlq.v1`).
 - فیلد اختیاری `strategy` در `ForecastRequest` و بلوک‌های اختیاری `strategy`/`chart`/`llm` در `ForecastResult` افزوده شده‌اند؛ کلاینت‌های قدیمی که این فیلدها را نمی‌فرستند/نمی‌خوانند بدون تغییر کار می‌کنند. `12h` نیز به‌عنوان timeframe پشتیبانی‌شده (برای Alireza) اضافه شده است. فیلد `includeLlm` در `ForecastRequest` (پیش‌فرض `false`) بلوک مشاوره‌ای `llm` را فعال می‌کند؛ اعداد سیگنال/تارگت هرگز از LLM نمی‌آیند.
 - مقادیر `default` موجود در schema فقط annotation هستند؛ اعمال آن‌ها (مثل `session`) مسئولیت مصرف‌کننده است.
+- `ResultEnvelope.metering` (فیلد اختیاری) اندازه‌گیری کردیت worker را حمل می‌کند: `featureId`, `elapsedMs` (حول محاسبه اصلی، بدون رندر چارت)، `complexity` و `timeScore` از رجیستری فیچرها (`config/feature_registry.json`). نبود آن یعنی job قدیمی و مصرف‌کننده باید به برآورد رجیستری برگردد.
+- `ForecastResult.chartImage` (فیلد اختیاری) تصویر PNG چارت به‌صورت data URI (`data:image/png;base64,...`) است؛ نبود آن یعنی رندر fail-soft ناموفق بوده و کلاینت باید به چارت تعاملی برگردد.
+- `StrategyInfo.signals` (فیلد اختیاری) فهرست سیگنال‌های رتبه‌بندی‌شده Signal Finder است و فقط برای استراتژی `signal_finder` پر می‌شود.
+- مقدار جدید `CHART_IMAGE_UNAVAILABLE` در enum هشدارهای `ForecastResult` (استثنای مستند مانند T80): وقتی رندر تصویر چارت در worker ناموفق باشد اضافه می‌شود و Job شکست نمی‌خورد.
 
 ## سیاست نسخه‌دهی
 

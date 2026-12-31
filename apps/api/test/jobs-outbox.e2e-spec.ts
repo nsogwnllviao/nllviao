@@ -115,7 +115,7 @@ describe('Forecast jobs outbox with Redis down (e2e, real Postgres)', () => {
       userId,
       jobId,
       candles: 300,
-      costUnits: 1,
+      costUnits: 120,
     });
   });
 

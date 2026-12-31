@@ -68,6 +68,36 @@
           "type": "boolean"
         }
       }
+    },
+    "metering": {
+      "description": "Credit metering measured by the worker around the main computation (never chart rendering). Optional for backward compatibility.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "featureId",
+        "elapsedMs",
+        "complexity",
+        "timeScore"
+      ],
+      "properties": {
+        "featureId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "elapsedMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "complexity": {
+          "type": "number",
+          "minimum": 0
+        },
+        "timeScore": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
     }
   },
   "allOf": [

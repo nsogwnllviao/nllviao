@@ -1,4 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import {
+  createHash,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -17,6 +22,7 @@ import { MailService } from '../mail/mail.service';
 import {
   emailChangeEmail,
   emailChangedEmail,
+  otpEmail,
   passwordChangedEmail,
   passwordResetEmail,
   verificationEmail,
@@ -38,6 +44,20 @@ import { PasswordHasher } from './services/password-hasher.service';
 import { generateRefreshToken, hashRefreshToken } from './utils/refresh-token';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+
+function hashOtpCode(code: string): string {
+  return createHash('sha256').update(code, 'utf8').digest('hex');
+}
+
+function invalidOtp(): UnauthorizedException {
+  return new UnauthorizedException({
+    code: 'INVALID_OTP',
+    message: 'invalid or expired code',
+  });
+}
 
 /**
  * Result of the refresh transaction. The reuse case is returned (not thrown)
@@ -209,6 +229,164 @@ export class AuthService {
     });
 
     return this.issueSession(this.usersService.toPublicUser(user), userAgent);
+  }
+
+  /**
+   * Email OTP request. Always succeeds generically (202 at the controller):
+   * a code is created and mailed for any address, so the response never
+   * reveals whether an account exists. Only the SHA-256 hash of the code is
+   * stored; the raw code exists solely in the outgoing mail. A 60-second
+   * cooldown (tracked on the latest challenge row) suppresses re-sends.
+   */
+  async requestOtp(emailInput: string): Promise<void> {
+    const email = emailInput.trim().toLowerCase();
+    const now = new Date();
+
+    const latest = await this.prisma.otpChallenge.findFirst({
+      where: { email, consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+
+    if (
+      latest &&
+      now.getTime() - latest.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS
+    ) {
+      return;
+    }
+
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.otpChallenge.updateMany({
+        where: { email, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      await tx.otpChallenge.create({
+        data: {
+          email,
+          codeHash: hashOtpCode(code),
+          expiresAt: new Date(now.getTime() + OTP_TTL_MS),
+        },
+      });
+    });
+
+    if (!this.mailService.configured) {
+      this.logger.warn('otp_mail_not_configured');
+      return;
+    }
+
+    await this.mailService
+      .send(otpEmail(email, code))
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `otp_mail_failed errorName=${
+            error instanceof Error ? error.name : 'UnknownError'
+          }`,
+        );
+      });
+  }
+
+  /**
+   * Email OTP verification. On success an existing active user gets a normal
+   * session (same refresh-cookie path as password login); a new address gets
+   * an account with an unknowable random password plus its free subscription
+   * in the same transaction.
+   */
+  async verifyOtp(
+    emailInput: string,
+    codeInput: string,
+    userAgent?: string,
+  ): Promise<SessionResult> {
+    const email = emailInput.trim().toLowerCase();
+    const code = codeInput.trim();
+    const now = new Date();
+
+    const challenge = await this.prisma.otpChallenge.findFirst({
+      where: { email, consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!challenge || challenge.expiresAt.getTime() <= now.getTime()) {
+      throw invalidOtp();
+    }
+
+    if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
+      await this.prisma.otpChallenge.update({
+        where: { id: challenge.id },
+        data: { consumedAt: now },
+      });
+      throw invalidOtp();
+    }
+
+    const candidate = Buffer.from(hashOtpCode(code), 'hex');
+    const stored = Buffer.from(challenge.codeHash, 'hex');
+    const matches =
+      candidate.length === stored.length && timingSafeEqual(candidate, stored);
+
+    if (!matches) {
+      const attempts = challenge.attempts + 1;
+      await this.prisma.otpChallenge.update({
+        where: { id: challenge.id },
+        data: {
+          attempts,
+          ...(attempts >= OTP_MAX_ATTEMPTS ? { consumedAt: now } : {}),
+        },
+      });
+      throw invalidOtp();
+    }
+
+    await this.prisma.otpChallenge.update({
+      where: { id: challenge.id },
+      data: { consumedAt: now },
+    });
+
+    const existing = await this.prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (existing) {
+      if (existing.disabledAt !== null) {
+        throw accountDisabled();
+      }
+
+      await this.prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          lastLoginAt: now,
+          // A verified OTP proves ownership of the address.
+          ...(existing.emailVerifiedAt === null
+            ? { emailVerifiedAt: now }
+            : {}),
+        },
+      });
+
+      return this.issueSession(
+        this.usersService.toPublicUser(existing),
+        userAgent,
+      );
+    }
+
+    const passwordHash = await this.passwordHasher.hash(randomUUID());
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const user = await this.usersService.create({ email, passwordHash }, tx);
+      await this.subscriptionsService.createFreeForUser(tx, user.id);
+      await tx.user.update({
+        where: { id: user.id },
+        data: { emailVerifiedAt: now, lastLoginAt: now },
+      });
+      return user;
+    });
+
+    const fresh = await this.prisma.user.findUnique({
+      where: { id: created.id },
+    });
+
+    return this.issueSession(
+      this.usersService.toPublicUser(fresh ?? created),
+      userAgent,
+    );
   }
 
   async refresh(

@@ -56,6 +56,7 @@ export class AdminPlansService {
           data: {
             id: dto.id,
             name: dto.name,
+            monthlyCreditQuota: dto.monthlyCreditQuota,
             monthlyJobQuota: dto.monthlyJobQuota,
             dailyJobQuota: dto.dailyJobQuota,
             maxCandles: dto.maxCandles,
@@ -144,6 +145,17 @@ export class AdminPlansService {
       if (dto.name !== undefined && dto.name !== existing.name) {
         data.name = dto.name;
         changes.name = { from: existing.name, to: dto.name };
+      }
+
+      if (
+        dto.monthlyCreditQuota !== undefined &&
+        dto.monthlyCreditQuota !== existing.monthlyCreditQuota
+      ) {
+        data.monthlyCreditQuota = dto.monthlyCreditQuota;
+        changes.monthlyCreditQuota = {
+          from: existing.monthlyCreditQuota,
+          to: dto.monthlyCreditQuota,
+        };
       }
 
       if (

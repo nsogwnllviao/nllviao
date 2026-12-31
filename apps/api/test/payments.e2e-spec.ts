@@ -26,7 +26,7 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
     .toString(36)
     .slice(2, 8)}@example.com`;
 
-  async function checkout(planId = 'pro') {
+  async function checkout(planId = 'e2e_pro') {
     return request(app.getHttpServer())
       .post('/api/payments/checkout')
       .set('Authorization', `Bearer ${accessToken}`)
@@ -57,6 +57,27 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
     await app.init();
 
     prisma = app.get(PrismaService);
+
+    // The legacy seeded 'pro' plan is deactivated; use a dedicated e2e plan
+    // with the same price/quotas so checkout expectations stay stable.
+    await prisma.plan.upsert({
+      where: { id: 'e2e_pro' },
+      create: {
+        id: 'e2e_pro',
+        name: 'Pro',
+        monthlyCreditQuota: 60000,
+        monthlyJobQuota: 500,
+        dailyJobQuota: 50,
+        maxCandles: 5000,
+        maxConcurrentJobs: 5,
+        allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
+        allowedMethods: ['ml', 'dl'],
+        priceToman: 190000,
+        currency: 'IRT',
+        isActive: true,
+      },
+      update: { isActive: true, priceToman: 190000 },
+    });
 
     await prisma.user.deleteMany({
       where: { email: { startsWith: TEST_EMAIL_PREFIX } },
@@ -104,6 +125,7 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
       await prisma.user.deleteMany({
         where: { email: { startsWith: TEST_EMAIL_PREFIX } },
       });
+      await prisma.plan.deleteMany({ where: { id: 'e2e_pro' } });
     }
 
     if (app) {
@@ -129,7 +151,7 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
     });
 
     expect(payment).toMatchObject({
-      planId: 'pro',
+      planId: 'e2e_pro',
       provider: 'zarinpal',
       amountToman: 190000,
       currency: 'IRT',
@@ -179,7 +201,7 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
       include: { plan: true },
     });
     expect(active).toHaveLength(1);
-    expect(active[0]?.planId).toBe('pro');
+    expect(active[0]?.planId).toBe('e2e_pro');
 
     const receipt = await request(app.getHttpServer())
       .get(`/api/payments/${payment.id}`)
@@ -192,7 +214,7 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
       refId: `ref-${authorityCounter}`,
       amountToman: 190000,
       currency: 'IRT',
-      plan: { id: 'pro', priceToman: 190000, currency: 'IRT' },
+      plan: { id: 'e2e_pro', priceToman: 190000, currency: 'IRT' },
     });
   });
 
@@ -304,7 +326,7 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
       where: { userId, status: SubscriptionStatus.ACTIVE },
     });
     expect(active).toHaveLength(1);
-    expect(active[0]?.planId).toBe('pro');
+    expect(active[0]?.planId).toBe('e2e_pro');
 
     // One payment grants one 30-day period: without per-payment
     // serialization each concurrent callback would add another 30 days.
@@ -409,7 +431,7 @@ describe('Zarinpal payments (e2e, real Postgres)', () => {
 
     const anonymous = await request(app.getHttpServer())
       .post('/api/payments/checkout')
-      .send({ planId: 'pro' });
+      .send({ planId: 'e2e_pro' });
 
     expect(anonymous.status).toBe(401);
     expect(anonymous.body.error.code).toBe('UNAUTHORIZED');

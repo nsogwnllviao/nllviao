@@ -19,9 +19,40 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+vi.mock("@/lib/plans-api", () => ({
+  fetchPlansServer: vi.fn().mockResolvedValue([
+    {
+      id: "free",
+      name: "Free",
+      monthlyCreditQuota: 2000,
+      monthlyJobQuota: 20,
+      dailyJobQuota: 5,
+      maxCandles: 1000,
+      maxConcurrentJobs: 2,
+      allowedAnalyses: ["technical"],
+      allowedMethods: ["ml"],
+      priceToman: 0,
+      currency: "IRT",
+    },
+    {
+      id: "trader",
+      name: "Trader",
+      monthlyCreditQuota: 40000,
+      monthlyJobQuota: 10000,
+      dailyJobQuota: 1000,
+      maxCandles: 5000,
+      maxConcurrentJobs: 10,
+      allowedAnalyses: ["technical"],
+      allowedMethods: ["ml"],
+      priceToman: 1830000,
+      currency: "IRT",
+    },
+  ]),
+}));
+
 describe("PricingPage", () => {
-  it("exposes the plan comparison table as a named keyboard-scrollable region", () => {
-    render(<PricingPage />);
+  it("exposes the plan comparison table as a named keyboard-scrollable region", async () => {
+    render(await PricingPage());
 
     const region = screen.getByRole("region", {
       name: messages.pricingComparisonTableLabel,
@@ -29,5 +60,6 @@ describe("PricingPage", () => {
 
     expect(region).toHaveAttribute("tabindex", "0");
     expect(within(region).getByRole("table")).toBeInTheDocument();
+    expect(screen.getAllByText("تریدر").length).toBeGreaterThan(0);
   });
 });

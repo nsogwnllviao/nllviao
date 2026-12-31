@@ -245,6 +245,10 @@ describe('Auth (e2e, real Postgres)', () => {
       id: expect.any(String),
       planName: 'Free',
       status: 'ACTIVE',
+      creditBalance: 2000,
+      creditBalanceAtPurchase: 2000,
+      carriedCreditAmount: 0,
+      renewalWindowEndsAt: expect.any(String),
       currentPeriodStart: expect.any(String),
       currentPeriodEnd: expect.any(String),
       plan: expect.objectContaining({

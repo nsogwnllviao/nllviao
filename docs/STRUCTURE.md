@@ -18,7 +18,8 @@
 | `robustness` | امتیاز پایداری و دسته‌بندی متریک‌ها |
 | `ranking` | رتبه‌بندی نتایج استراتژی‌ها |
 | `strategy_registry` | رجیستری استراتژی‌های بک‌تست |
-| `strategy_catalog` | کاتالوگ واحد ۱۵ استراتژی اجرایی، timeframe و preset |
+| `strategy_catalog` | کاتالوگ واحد ۱۶ استراتژی اجرایی (spot* + signal_finder)، timeframe و preset |
+| `feature_registry` | رجیستری واحد کردیت فیچرها (C/D)؛ مصرف مشترک worker و API — راهنما: [`guides/SAAS_CREDITS_SPOT_OTP_FA.md`](guides/SAAS_CREDITS_SPOT_OTP_FA.md) |
 | `strategy_charts` | چارت‌های اختیاری price/equity/drawdown برای بک‌تست legacy |
 | `timeframe_registry` | تایم‌فریم‌های استاندارد Binance |
 | `chart_artifacts` | یافتن امن چارت‌های PNG تولیدشده |
@@ -51,7 +52,7 @@
 
 | مسیر | مسئولیت |
 |---|---|
-| `apps/api` | NestJS؛ auth/JWT و refresh، API Key و guard ترکیبی JWT/API Key، rate limit سراسری، پلن‌ها و subscription، metering/quota، ساخت job و outbox، consumer نتیجه، sweeperهای publish و timeout، پرداخت زرین‌پال |
+| `apps/api` | NestJS؛ auth/JWT و refresh، API Key و guard ترکیبی JWT/API Key، rate limit سراسری، پلن‌ها و subscription، metering/quota کردیتی و رزرو/تسویه (`credits`)، ورود OTP ایمیلی، ساخت job و outbox، consumer نتیجه، sweeperهای publish و timeout، پرداخت زرین‌پال |
 | `apps/api/src/modules/payments` | `PaymentProvider`، پیاده‌سازی Zarinpal sandbox/production، checkout امن، callback عمومی با verify سمت سرور، فعال‌سازی idempotent و رسید `payments` (T70)، sweeper آشتی‌دادن پرداخت‌های `PAID` بدون اشتراک (issue #31) |
 | `apps/api/src/swagger.ts` | setup اختیاری OpenAPI با `ENABLE_SWAGGER=true`؛ `/api/docs`، `/api/docs-json` و schemeهای bearer/api-key/refresh-cookie (T67) |
 | `apps/api/src/common/swagger/` | decoratorهای مشترک `ApiAuth`، `ApiJwtAuth` و `ApiStandardErrors` برای security و envelope خطا در spec |

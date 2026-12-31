@@ -44,7 +44,8 @@ def fixture_market(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(CandleCrawler, "get_crypto_klines", fake_crypto)
 
 
-@pytest.mark.parametrize("model", list(MODEL_TIMEFRAMES))
+# signal_finder is a SaaS scan entry, not a personal-runner model.
+@pytest.mark.parametrize("model", [m for m in MODEL_TIMEFRAMES if m != "signal_finder"])
 def test_all_personal_runner_models_execute(model: str, fixture_market: None,
                                             tmp_path: Path) -> None:
     timeframe = MODEL_TIMEFRAMES[model][0]
@@ -68,7 +69,7 @@ def test_all_personal_runner_models_execute(model: str, fixture_market: None,
         ("technicalview_no_ai", "4h"),
         ("candlepattern_no_ml", "1h"),
         ("scalp_vwap_pullback", "5m"),
-        ("alirezastrategy", "4h"),
+        ("spot", "4h"),
     ],
 )
 def test_each_strategy_family_draws_a_png(model: str, timeframe: str,

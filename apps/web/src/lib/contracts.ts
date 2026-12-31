@@ -41,6 +41,14 @@ export interface UsageWindow {
   limit: number;
 }
 
+export interface CreditsSummary {
+  balance: number;
+  monthlyQuota: number;
+  usedThisPeriod: number;
+  carriedCreditAmount: number;
+  creditBalanceAtPurchase: number;
+}
+
 export interface UsageSummary {
   planId: string;
   periodStart: string;
@@ -49,6 +57,7 @@ export interface UsageSummary {
   monthly: UsageWindow;
   concurrent: UsageWindow;
   maxCandles: number;
+  credits?: CreditsSummary;
 }
 
 export interface JobListItem {
@@ -95,6 +104,7 @@ export type SubscriptionStatus =
 export interface PlanSummary {
   id: string;
   name: string;
+  monthlyCreditQuota: number;
   monthlyJobQuota: number;
   dailyJobQuota: number;
   maxCandles: number;
@@ -116,6 +126,7 @@ export interface CheckoutPayment {
   id: string;
   status: PaymentStatus;
   amountToman: number;
+  durationMonths: number;
   currency: string;
   redirectUrl: string;
 }
@@ -135,6 +146,7 @@ export interface PaymentSummary {
   createdAt: string;
   planName: string;
   subscriptionId: string | null;
+  durationMonths: number;
   plan: PlanSummary;
 }
 
@@ -144,6 +156,10 @@ export interface SubscriptionSummary {
   currentPeriodStart: string;
   currentPeriodEnd: string;
   planName: string;
+  creditBalance?: number;
+  creditBalanceAtPurchase?: number;
+  carriedCreditAmount?: number;
+  renewalWindowEndsAt?: string | null;
   plan: PlanSummary;
 }
 
@@ -214,7 +230,8 @@ export type ForecastWarningCode =
   | "DATA_SOURCE_UNKNOWN"
   | "MODEL_ERROR"
   | "LEVERAGE_DATASET_MISSING"
-  | "LLM_UNAVAILABLE";
+  | "LLM_UNAVAILABLE"
+  | "CHART_IMAGE_UNAVAILABLE";
 
 export interface ForecastCandle {
   time: number;
@@ -361,6 +378,22 @@ export interface StrategyEntryOrder {
   orderType?: string | null;
 }
 
+export interface SignalFinderSignal {
+  rank: number;
+  symbol: string;
+  timeframe: string;
+  direction: string;
+  status: string;
+  entry?: number | null;
+  takeProfit?: number | null;
+  stopLoss?: number | null;
+  volatilityRank?: number | null;
+  volumeRank?: number | null;
+  volatility24hPct?: number | null;
+  quoteVolume24h?: number | null;
+  scanRank?: number | null;
+}
+
 export interface ForecastStrategyInfo {
   id: string;
   name: string;
@@ -374,6 +407,7 @@ export interface ForecastStrategyInfo {
   entryOrders?: StrategyEntryOrder[];
   reasons?: string[];
   warnings?: string[];
+  signals?: SignalFinderSignal[];
 }
 
 export interface ChartPriceLine {
@@ -544,6 +578,7 @@ export interface ForecastResult {
   strategy?: ForecastStrategyInfo | null;
   chart?: ChartOverlay | null;
   llm?: ForecastLlmAnalysis | null;
+  chartImage?: string | null;
 }
 
 export interface ForecastRequestSummary {

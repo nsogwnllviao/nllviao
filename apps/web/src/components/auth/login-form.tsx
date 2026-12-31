@@ -12,7 +12,7 @@ import { FormField } from "@/components/auth/form-field";
 import { Alert } from "@/components/ui/alert";
 import { Loading } from "@/components/ui/loading";
 import { useFocusFirstError } from "@/hooks/use-focus-first-error";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, apiFetch } from "@/lib/api-client";
 import { revalidateField, setFieldError } from "@/lib/form-errors";
 import { messages } from "@/lib/messages";
 import { useAuth } from "@/providers/auth-provider";
@@ -23,7 +23,10 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 interface FieldErrors {
   email?: string;
   password?: string;
+  code?: string;
 }
+
+const OTP_CODE_PATTERN = /^[0-9]{6}$/;
 
 function validateEmail(value: string): string | undefined {
   const email = value.trim();
@@ -45,6 +48,10 @@ function validateEmail(value: string): string | undefined {
 
 function validatePassword(value: string): string | undefined {
   return value ? undefined : messages.passwordRequired;
+}
+
+function validateOtpCode(value: string): string | undefined {
+  return OTP_CODE_PATTERN.test(value.trim()) ? undefined : messages.otpInvalidCode;
 }
 
 function getLoginErrorMessage(error: unknown): string {
@@ -70,7 +77,7 @@ function getLoginErrorMessage(error: unknown): string {
 }
 
 export function LoginForm() {
-  const { status, login } = useAuth();
+  const { status, login, loginWithOtp } = useAuth();
   const router = useRouter();
   const redirected = useRef(false);
   const submitting = useRef(false);
@@ -78,6 +85,10 @@ export function LoginForm() {
   const focusFirstError = useFocusFirstError(formRef);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mode, setMode] = useState<"password" | "otp">("password");
+  const [otpStep, setOtpStep] = useState<"request" | "verify">("request");
+  const [code, setCode] = useState("");
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -129,6 +140,12 @@ export function LoginForm() {
     }
 
     setFormError(null);
+    setOtpNotice(null);
+
+    if (mode === "otp") {
+      await handleOtpSubmit();
+      return;
+    }
 
     const nextErrors: FieldErrors = {};
     const emailError = validateEmail(email);
@@ -167,6 +184,71 @@ export function LoginForm() {
     }
   }
 
+  async function handleOtpSubmit() {
+    const emailError = validateEmail(email);
+
+    if (emailError) {
+      setErrors({ email: emailError });
+      focusFirstError();
+      return;
+    }
+
+    if (otpStep === "request") {
+      submitting.current = true;
+      setIsSubmitting(true);
+
+      try {
+        await apiFetch("/auth/otp/request", {
+          method: "POST",
+          body: JSON.stringify({ email: email.trim() }),
+          skipAuthRefresh: true,
+        });
+        setOtpStep("verify");
+        setOtpNotice(messages.otpCodeSent);
+      } catch (error) {
+        setFormError(
+          error instanceof ApiError &&
+            (error.status === 0 || error.code === "NETWORK_ERROR")
+            ? messages.networkError
+            : messages.otpRequestFailed,
+        );
+      } finally {
+        submitting.current = false;
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    const codeError = validateOtpCode(code);
+
+    if (codeError) {
+      setErrors({ code: codeError });
+      focusFirstError();
+      return;
+    }
+
+    submitting.current = true;
+    setIsSubmitting(true);
+
+    try {
+      await loginWithOtp(email.trim(), code.trim());
+
+      if (!redirected.current) {
+        redirected.current = true;
+        router.replace("/dashboard");
+      }
+    } catch (error) {
+      setFormError(
+        error instanceof ApiError && error.status === 401
+          ? messages.otpInvalidCode
+          : getLoginErrorMessage(error),
+      );
+    } finally {
+      submitting.current = false;
+      setIsSubmitting(false);
+    }
+  }
+
   if (status === "loading") {
     return <Loading />;
   }
@@ -186,6 +268,39 @@ export function LoginForm() {
         <Alert>{formError}</Alert>
       ) : null}
 
+      {otpNotice ? (
+        <Alert tone="success" role="status">
+          {otpNotice}
+        </Alert>
+      ) : null}
+
+      <div className="flex gap-2" role="group" aria-label={messages.login}>
+        <button
+          type="button"
+          aria-pressed={mode === "password"}
+          onClick={() => {
+            setMode("password");
+            setFormError(null);
+            setOtpNotice(null);
+          }}
+          className="btn-secondary flex-1 py-2.5"
+        >
+          {messages.otpModePassword}
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "otp"}
+          onClick={() => {
+            setMode("otp");
+            setFormError(null);
+            setOtpNotice(null);
+          }}
+          className="btn-secondary flex-1 py-2.5"
+        >
+          {messages.otpModeCode}
+        </button>
+      </div>
+
       <FormField
         label={messages.email}
         name="email"
@@ -199,18 +314,46 @@ export function LoginForm() {
         error={errors.email}
       />
 
-      <FormField
-        label={messages.password}
-        name="password"
-        type="password"
-        dir="ltr"
-        autoComplete="current-password"
-        required
-        value={password}
-        onChange={handlePasswordChange}
-        onBlur={handlePasswordBlur}
-        error={errors.password}
-      />
+      {mode === "password" ? (
+        <FormField
+          label={messages.password}
+          name="password"
+          type="password"
+          dir="ltr"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={handlePasswordChange}
+          onBlur={handlePasswordBlur}
+          error={errors.password}
+        />
+      ) : otpStep === "verify" ? (
+        <FormField
+          label={messages.otpCodeLabel}
+          name="code"
+          type="text"
+          dir="ltr"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          required
+          maxLength={6}
+          value={code}
+          onChange={(event) => {
+            const value = event.target.value.replace(/[^0-9]/g, "");
+            setCode(value);
+            setErrors((current) =>
+              revalidateField(current, "code", () => validateOtpCode(value)),
+            );
+            setFormError(null);
+          }}
+          onBlur={() => {
+            setErrors((current) =>
+              setFieldError(current, "code", validateOtpCode(code)),
+            );
+          }}
+          error={errors.code}
+        />
+      ) : null}
 
       <button
         type="submit"
@@ -218,7 +361,17 @@ export function LoginForm() {
         aria-busy={isSubmitting}
         className="btn-primary w-full py-3"
       >
-        {isSubmitting ? messages.loggingIn : messages.login}
+        {isSubmitting
+          ? mode === "otp"
+            ? otpStep === "request"
+              ? messages.otpSendingCode
+              : messages.otpVerifying
+            : messages.loggingIn
+          : mode === "otp"
+            ? otpStep === "request"
+              ? messages.otpSendCode
+              : messages.otpVerify
+            : messages.login}
       </button>
     </form>
   );

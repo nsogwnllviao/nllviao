@@ -12,6 +12,8 @@ export const RATE_LIMITS = {
   emailChange: 3,
   emailVerify: 10,
   emailVerifyResend: 3,
+  otpRequest: 5,
+  otpVerify: 10,
 } as const;
 
 /**

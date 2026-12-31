@@ -16,6 +16,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
   return {
     id: 'pro',
     name: 'Pro',
+    monthlyCreditQuota: 60000,
     monthlyJobQuota: 500,
     dailyJobQuota: 50,
     maxCandles: 5000,
@@ -42,6 +43,7 @@ function makePayment(overrides: Partial<Payment> = {}): Payment {
     authority: AUTHORITY,
     refId: null,
     amountToman: 190000,
+    durationMonths: 1,
     currency: 'IRT',
     status: PaymentStatus.PENDING,
     paidAt: null,
@@ -263,7 +265,11 @@ describe('PaymentsService', () => {
       await expect(
         service.createCheckout(USER_ID, 'pro'),
       ).resolves.toMatchObject({
-        payment: { status: PaymentStatus.PENDING, amountToman: 190000 },
+        payment: {
+          status: PaymentStatus.PENDING,
+          amountToman: 190000,
+          durationMonths: 1,
+        },
       });
 
       expect(prisma.payment.create).toHaveBeenCalled();
@@ -282,6 +288,7 @@ describe('PaymentsService', () => {
           id: PAYMENT_ID,
           status: PaymentStatus.PENDING,
           amountToman: 190000,
+          durationMonths: 1,
           currency: 'IRT',
           redirectUrl: `https://sandbox.zarinpal.com/pg/StartPay/${AUTHORITY}`,
         },
@@ -302,6 +309,7 @@ describe('PaymentsService', () => {
           planName: 'Pro',
           provider: 'zarinpal',
           amountToman: 190000,
+          durationMonths: 1,
           currency: 'IRT',
           status: PaymentStatus.PENDING,
         },
@@ -464,7 +472,7 @@ describe('PaymentsService', () => {
       });
       expect(
         subscriptionsService.activatePaidPlanInTransaction,
-      ).toHaveBeenCalledWith(tx, USER_ID, 'pro', 30);
+      ).toHaveBeenCalledWith(tx, USER_ID, 'pro', 30, 1);
       expect(tx.payment.update).toHaveBeenCalledWith({
         where: { id: PAYMENT_ID },
         data: { subscriptionId: 'subscription-1' },

@@ -5,6 +5,7 @@ import { messages } from "@/lib/messages";
 import { ForecastResultView } from "./forecast-result-view";
 import resultFixture from "../../../../../contracts/v1/fixtures/forecast-result.valid.json";
 import strategyFixture from "../../../../../contracts/v1/fixtures/forecast-result.strategy.json";
+import signalFinderFixture from "../../../../../contracts/v1/fixtures/forecast-result.signal-finder.json";
 
 vi.mock("@/components/charts/price-chart", () => ({
   PriceChart: () => <div data-testid="price-chart" />,
@@ -180,6 +181,22 @@ describe("ForecastResultView", () => {
       screen.queryByText(messages.forecastStrategyCardTitle),
     ).not.toBeInTheDocument();
     expect(await screen.findByTestId("price-chart")).toBeInTheDocument();
+  });
+
+  it("renders the static chart image first and the Signal Finder table", () => {
+    const finderResult = signalFinderFixture as ForecastResult;
+
+    render(<ForecastResultView result={finderResult} />);
+
+    const image = screen.getByAltText(messages.forecastChartImageAlt);
+    expect(image).toBeInTheDocument();
+    expect(image.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+    expect(screen.queryByTestId("price-chart")).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("heading", { name: messages.signalFinderTitle })
+        .length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("BTCUSDT").length).toBeGreaterThan(0);
   });
 
   it("shows an unknown warning code as-is", () => {

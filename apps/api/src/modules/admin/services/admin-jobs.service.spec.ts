@@ -41,6 +41,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
   return {
     id: 'free',
     name: 'Free',
+    monthlyCreditQuota: 2000,
     monthlyJobQuota: 20,
     dailyJobQuota: 5,
     maxCandles: 1000,
@@ -67,6 +68,10 @@ function makeSubscription(plan: Plan): SubscriptionWithPlan {
     status: SubscriptionStatus.ACTIVE,
     currentPeriodStart: PERIOD_START,
     currentPeriodEnd: PERIOD_END,
+    creditBalance: 2000,
+    creditBalanceAtPurchase: 2000,
+    renewalWindowEndsAt: PERIOD_END,
+    carriedCreditAmount: 0,
     createdAt: now,
     updatedAt: now,
     plan,

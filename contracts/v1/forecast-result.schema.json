@@ -765,7 +765,8 @@
               "DATA_SOURCE_UNKNOWN",
               "MODEL_ERROR",
               "LEVERAGE_DATASET_MISSING",
-              "LLM_UNAVAILABLE"
+              "LLM_UNAVAILABLE",
+              "CHART_IMAGE_UNAVAILABLE"
             ]
           },
           "message": {
@@ -800,6 +801,20 @@
       "anyOf": [
         {
           "$ref": "#/$defs/LlmAnalysis"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "chartImage": {
+      "description": "Optional PNG chart image as a data URI (data:image/png;base64,...); rendered fail-soft by the worker outside metering time.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 700000,
+          "pattern": "^data:image/png;base64,"
         },
         {
           "type": "null"
@@ -1753,6 +1768,14 @@
           "maxItems": 20,
           "title": "Warnings",
           "type": "array"
+        },
+        "signals": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/SignalFinderSignal"
+          },
+          "description": "Ranked actionable signals; only present for the signal_finder strategy."
         }
       },
       "required": [
@@ -1808,11 +1831,22 @@
       "properties": {
         "status": {
           "type": "string",
-          "enum": ["ok", "disabled", "offline", "insufficient_data", "invalid"]
+          "enum": [
+            "ok",
+            "disabled",
+            "offline",
+            "insufficient_data",
+            "invalid"
+          ]
         },
         "direction": {
           "type": "string",
-          "enum": ["long", "short", "stayout", "unknown"]
+          "enum": [
+            "long",
+            "short",
+            "stayout",
+            "unknown"
+          ]
         },
         "confidencePct": {
           "type": "number",
@@ -1827,17 +1861,41 @@
         "reasons": {
           "type": "array",
           "maxItems": 5,
-          "items": {"type": "string", "maxLength": 200}
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
         },
         "risks": {
           "type": "array",
           "maxItems": 5,
-          "items": {"type": "string", "maxLength": 200}
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
         },
-        "model": {"type": "string", "minLength": 1, "maxLength": 64},
-        "promptVersion": {"type": "string", "minLength": 1, "maxLength": 32},
-        "inputHash": {"type": ["string", "null"], "minLength": 1, "maxLength": 64},
-        "latencyMs": {"type": "integer", "minimum": 0}
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "promptVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "inputHash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "latencyMs": {
+          "type": "integer",
+          "minimum": 0
+        }
       },
       "required": [
         "status",
@@ -1852,6 +1910,134 @@
       ],
       "title": "LlmAnalysis",
       "type": "object"
+    },
+    "SignalFinderSignal": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "rank",
+        "symbol",
+        "timeframe",
+        "direction",
+        "status"
+      ],
+      "properties": {
+        "rank": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "timeframe": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "direction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "entry": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "takeProfit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stopLoss": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "volatilityRank": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "volumeRank": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "volatility24hPct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "quoteVolume24h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scanRank": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      }
     }
   }
 }

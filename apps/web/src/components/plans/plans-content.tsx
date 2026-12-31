@@ -17,6 +17,7 @@ import type {
   UsageSummary,
 } from "@/lib/contracts";
 import { messages } from "@/lib/messages";
+import { DURATION_OPTIONS, type DurationMonths } from "@/lib/pricing";
 
 function getCallbackNotice(search: string): {
   success: string | null;
@@ -116,6 +117,7 @@ export function PlansContent({
   const [isRetrying, setIsRetrying] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activatingPlanId, setActivatingPlanId] = useState<string | null>(null);
+  const [durationMonths, setDurationMonths] = useState<DurationMonths>(1);
   const [activationError, setActivationError] = useState<string | null>(
     initialNotice.error,
   );
@@ -265,7 +267,7 @@ export function PlansContent({
       } else {
         const response = await apiFetch<CheckoutResponse>("/payments/checkout", {
           method: "POST",
-          body: JSON.stringify({ planId: plan.id }),
+          body: JSON.stringify({ planId: plan.id, durationMonths }),
           signal: controller.signal,
         });
 
@@ -406,6 +408,40 @@ export function PlansContent({
               </span>
             </div>
 
+            <fieldset className="rounded-2xl border border-line bg-paper px-4 py-3.5 shadow-card">
+              <legend className="px-1 text-sm font-bold text-ink">
+                {messages.plansDurationLegend}
+              </legend>
+              <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label={messages.plansDurationLegend}>
+                {DURATION_OPTIONS.map((option) => (
+                  <label
+                    key={option.months}
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-bold transition-colors ${
+                      durationMonths === option.months
+                        ? "border-mint-500 bg-mint-50 text-mint-900"
+                        : "border-line bg-canvas/60 text-ink-soft hover:border-mint-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="plan-duration"
+                      value={option.months}
+                      checked={durationMonths === option.months}
+                      onChange={() => setDurationMonths(option.months)}
+                      className="accent-mint-600"
+                    />
+                    {messages.plansDurationMonths(String(option.months))}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-2.5 text-xs leading-6 text-muted">
+                {messages.plansDurationNote}
+              </p>
+              <p className="mt-1 text-xs leading-6 text-muted">
+                {messages.plansCarryNote}
+              </p>
+            </fieldset>
+
             {plans.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-line-strong bg-paper p-10 text-center shadow-card">
                 <p className="text-sm text-muted">{messages.plansEmpty}</p>
@@ -428,6 +464,7 @@ export function PlansContent({
                       currentPeriodEnd={
                         isCurrent ? subscription?.currentPeriodEnd : null
                       }
+                      durationMonths={durationMonths}
                       onActivate={(selected) => {
                         void handleActivate(selected);
                       }}

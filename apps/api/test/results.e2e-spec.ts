@@ -261,7 +261,7 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
     expect(detail.body.result).toEqual(okEnvelope.result);
     await expect(usageFor(jobId)).resolves.toMatchObject({
       candles: VALID_REQUEST.candles,
-      costUnits: 1,
+      costUnits: 120,
     });
 
     await expect(pendingCount()).resolves.toBe(0);

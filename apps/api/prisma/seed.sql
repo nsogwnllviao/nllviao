@@ -12,6 +12,7 @@
 INSERT INTO "plans" (
   "id",
   "name",
+  "monthly_credit_quota",
   "monthly_job_quota",
   "daily_job_quota",
   "max_candles",
@@ -26,6 +27,7 @@ VALUES
   (
     'free',
     'Free',
+    2000,
     20,
     5,
     1000,
@@ -39,6 +41,7 @@ VALUES
   (
     'pro',
     'Pro',
+    0,
     500,
     50,
     5000,
@@ -46,6 +49,62 @@ VALUES
     ARRAY['technical', 'fundamental', 'candle', 'indicator'],
     ARRAY['ml', 'dl'],
     190000,
+    'IRT',
+    false
+  ),
+  (
+    'trader_beginner',
+    'Trader Beginner',
+    20000,
+    5000,
+    500,
+    5000,
+    5,
+    ARRAY['technical', 'fundamental', 'candle', 'indicator'],
+    ARRAY['ml', 'dl'],
+    1470000,
+    'IRT',
+    true
+  ),
+  (
+    'trader',
+    'Trader',
+    40000,
+    10000,
+    1000,
+    5000,
+    10,
+    ARRAY['technical', 'fundamental', 'candle', 'indicator'],
+    ARRAY['ml', 'dl'],
+    1830000,
+    'IRT',
+    true
+  ),
+  (
+    'trader_plus',
+    'Trader Plus',
+    48000,
+    12000,
+    1200,
+    5000,
+    15,
+    ARRAY['technical', 'fundamental', 'candle', 'indicator'],
+    ARRAY['ml', 'dl'],
+    2160000,
+    'IRT',
+    true
+  ),
+  (
+    'trader_pro',
+    'Trader Pro',
+    60000,
+    15000,
+    1500,
+    5000,
+    20,
+    ARRAY['technical', 'fundamental', 'candle', 'indicator'],
+    ARRAY['ml', 'dl'],
+    3240000,
     'IRT',
     true
   )

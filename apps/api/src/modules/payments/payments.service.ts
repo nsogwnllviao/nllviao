@@ -9,6 +9,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PaymentStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { isDurationMonths, priceForMonths } from '../credits/credits.formula';
+import type { DurationMonths } from '../credits/credits.types';
 import { PlansService } from '../plans/plans.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import {
@@ -92,6 +94,7 @@ export class PaymentsService {
     userId: string,
     planId: string,
     email?: string,
+    durationMonths: DurationMonths = 1,
   ): Promise<CheckoutResponse> {
     if (!this.provider.configured) {
       throw paymentProviderNotConfigured();
@@ -106,6 +109,13 @@ export class PaymentsService {
     if (plan.priceToman <= 0 || plan.currency !== 'IRT') {
       throw planNotPayable();
     }
+
+    const months: DurationMonths = isDurationMonths(durationMonths)
+      ? durationMonths
+      : 1;
+    // Server-side price: monthly plan price x months with the duration
+    // discount (6mo -5%/month, 12mo -25%/month). Prices are final payable.
+    const amountToman = priceForMonths(plan.priceToman, months);
 
     // A checkout for the currently active paid plan is a renewal: the
     // callback extends the same subscription by one billing period. There is
@@ -128,7 +138,8 @@ export class PaymentsService {
         planId,
         planName: plan.name,
         provider: this.provider.name,
-        amountToman: plan.priceToman,
+        amountToman,
+        durationMonths: months,
         currency: plan.currency,
         status: PaymentStatus.PENDING,
       },
@@ -136,7 +147,7 @@ export class PaymentsService {
 
     try {
       const initiation = await this.provider.initiate({
-        amountToman: plan.priceToman,
+        amountToman,
         description: `خرید پلن ${plan.name}`,
         callbackUrl: this.callbackUrl,
         orderId: payment.id,
@@ -152,7 +163,8 @@ export class PaymentsService {
         payment: {
           id: payment.id,
           status: PaymentStatus.PENDING,
-          amountToman: plan.priceToman,
+          amountToman,
+          durationMonths: months,
           currency: plan.currency,
           redirectUrl: initiation.redirectUrl,
         },
@@ -344,6 +356,7 @@ export class PaymentsService {
           planId: true,
           status: true,
           subscriptionId: true,
+          durationMonths: true,
         },
       });
 
@@ -362,12 +375,19 @@ export class PaymentsService {
         }
       }
 
+      const durationMonths: DurationMonths = isDurationMonths(
+        payment.durationMonths,
+      )
+        ? payment.durationMonths
+        : 1;
+
       const subscription =
         await this.subscriptionsService.activatePaidPlanInTransaction(
           tx,
           payment.userId,
           payment.planId,
-          30,
+          30 * durationMonths,
+          durationMonths,
         );
 
       await tx.payment.update({
@@ -474,6 +494,7 @@ export class PaymentsService {
       createdAt: payment.createdAt,
       planName: payment.planName ?? payment.plan.name,
       subscriptionId: payment.subscriptionId,
+      durationMonths: payment.durationMonths,
       plan: this.plansService.toSummary(payment.plan),
     };
   }

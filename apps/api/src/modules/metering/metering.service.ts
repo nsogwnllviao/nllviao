@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { JobStatus, Plan, Prisma, SubscriptionStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { CreditsService } from '../credits/credits.service';
+import type { MeteringPayload } from '../credits/credits.types';
 import type { SubscriptionWithPlan } from '../subscriptions/subscriptions.types';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { QuotaContext, QuotaRequest, UsageSummary } from './metering.types';
@@ -57,11 +59,23 @@ function concurrencyLimit(details: Record<string, unknown>): HttpException {
   );
 }
 
+function insufficientCredits(details: Record<string, unknown>): HttpException {
+  return new HttpException(
+    {
+      code: 'INSUFFICIENT_CREDITS',
+      message: 'insufficient credit balance',
+      details,
+    },
+    HttpStatus.UNPROCESSABLE_ENTITY,
+  );
+}
+
 @Injectable()
 export class MeteringService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly subscriptionsService: SubscriptionsService,
+    private readonly credits: CreditsService,
   ) {}
 
   async assertQuota(
@@ -101,40 +115,55 @@ export class MeteringService {
 
     const now = new Date();
     const dayStart = startOfUtcDay(now);
+    // Paid plans are governed by the credit balance; the daily/monthly job
+    // quotas remain only as a hard anti-abuse ceiling for the free trial.
+    const isPaidPlan = plan.priceToman > 0;
 
-    const dailyUsed = await tx.usageLedger.count({
-      where: {
-        userId,
-        createdAt: { gte: dayStart },
-      },
-    });
-
-    if (dailyUsed >= plan.dailyJobQuota) {
-      throw quotaExceeded({
-        period: 'daily',
-        used: dailyUsed,
-        limit: plan.dailyJobQuota,
+    if (!isPaidPlan) {
+      const dailyUsed = await tx.usageLedger.count({
+        where: {
+          userId,
+          createdAt: { gte: dayStart },
+        },
       });
+
+      if (dailyUsed >= plan.dailyJobQuota) {
+        throw quotaExceeded({
+          period: 'daily',
+          used: dailyUsed,
+          limit: plan.dailyJobQuota,
+        });
+      }
+
+      // Monthly usage is counted by the stored periodStart stamped at
+      // reservation time, not by createdAt: after a chained early renewal the
+      // previous period's rows keep their old periodStart and stop counting.
+      const monthlyUsed = await tx.usageLedger.count({
+        where: {
+          userId,
+          periodStart: {
+            gte: subscription.currentPeriodStart,
+            lt: subscription.currentPeriodEnd,
+          },
+        },
+      });
+
+      if (monthlyUsed >= plan.monthlyJobQuota) {
+        throw quotaExceeded({
+          period: 'monthly',
+          used: monthlyUsed,
+          limit: plan.monthlyJobQuota,
+        });
+      }
     }
 
-    // Monthly usage is counted by the stored periodStart stamped at
-    // reservation time, not by createdAt: after a chained early renewal the
-    // previous period's rows keep their old periodStart and stop counting.
-    const monthlyUsed = await tx.usageLedger.count({
-      where: {
-        userId,
-        periodStart: {
-          gte: subscription.currentPeriodStart,
-          lt: subscription.currentPeriodEnd,
-        },
-      },
-    });
+    const estimate = this.credits.estimateCharge(request.featureId);
 
-    if (monthlyUsed >= plan.monthlyJobQuota) {
-      throw quotaExceeded({
-        period: 'monthly',
-        used: monthlyUsed,
-        limit: plan.monthlyJobQuota,
+    if (subscription.creditBalance < estimate.chargedCredits) {
+      throw insufficientCredits({
+        featureId: estimate.featureId,
+        required: estimate.chargedCredits,
+        balance: subscription.creditBalance,
       });
     }
 
@@ -157,6 +186,7 @@ export class MeteringService {
       subscription,
       periodStart: subscription.currentPeriodStart,
       periodEnd: subscription.currentPeriodEnd,
+      estimate,
     };
   }
 
@@ -170,15 +200,84 @@ export class MeteringService {
     userId: string,
     jobId: string,
     request: QuotaRequest,
-    periodStart: Date,
+    context: QuotaContext,
   ): Promise<void> {
+    const estimate = context.estimate;
+    // Reserve the estimated charge against the credit balance; settlement
+    // on DONE refunds/extra-debits the difference vs the actual charge.
+    await tx.subscription.update({
+      where: { id: context.subscription.id },
+      data: { creditBalance: { decrement: estimate.chargedCredits } },
+    });
     await tx.usageLedger.create({
       data: {
         userId,
         jobId,
         candles: request.candles,
-        costUnits: 1,
-        periodStart,
+        costUnits: estimate.chargedCredits,
+        featureId: estimate.featureId,
+        elapsedMs: estimate.elapsedMs,
+        baseCredits: estimate.baseCredits,
+        complexityLevel: estimate.complexity,
+        timeScore: estimate.timeScore,
+        timeMultiplier: estimate.timeMultiplier,
+        periodStart: context.periodStart,
+      },
+    });
+  }
+
+  /**
+   * Settles a reserved charge against the actual metering reported by the
+   * worker (charged from its featureId/elapsedMs/complexity/timeScore).
+   * The delta between the estimate reserved in costUnits and the actual
+   * charge is refunded to / debited from the user's active subscription in
+   * the same transaction. Without metering (legacy jobs) the estimate is
+   * kept as the final charge. Idempotent per job via UsageLedger.jobId.
+   */
+  async settleUsage(
+    tx: Prisma.TransactionClient,
+    jobId: string,
+    metering: MeteringPayload | undefined | null,
+  ): Promise<void> {
+    const ledger = await tx.usageLedger.findUnique({ where: { jobId } });
+
+    if (!ledger) {
+      return;
+    }
+
+    const actual = this.credits.chargeFromMetering(metering);
+    const chargedCredits = actual?.chargedCredits ?? ledger.costUnits;
+    const delta = ledger.costUnits - chargedCredits;
+
+    if (delta !== 0) {
+      const active = await tx.subscription.findFirst({
+        where: { userId: ledger.userId, status: SubscriptionStatus.ACTIVE },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      });
+
+      if (active) {
+        await tx.subscription.update({
+          where: { id: active.id },
+          data: { creditBalance: { increment: delta } },
+        });
+      }
+    }
+
+    await tx.usageLedger.update({
+      where: { id: ledger.id },
+      data: {
+        chargedCredits,
+        ...(actual
+          ? {
+              featureId: actual.featureId,
+              elapsedMs: actual.elapsedMs,
+              baseCredits: actual.baseCredits,
+              complexityLevel: actual.complexity,
+              timeScore: actual.timeScore,
+              timeMultiplier: actual.timeMultiplier,
+            }
+          : {}),
       },
     });
   }
@@ -186,12 +285,30 @@ export class MeteringService {
   /**
    * Releases the quota reserved at job creation when the job reaches a final
    * failure. Retries keep the reservation until the last attempt succeeds or
-   * fails, so a job is charged at most once.
+   * fails, so a job is charged at most once. The reserved credits are
+   * refunded to the user's active subscription before the row is deleted.
    */
   async releaseUsage(
     tx: Prisma.TransactionClient,
     jobId: string,
   ): Promise<void> {
+    const ledger = await tx.usageLedger.findUnique({ where: { jobId } });
+
+    if (ledger && ledger.costUnits > 0) {
+      const active = await tx.subscription.findFirst({
+        where: { userId: ledger.userId, status: SubscriptionStatus.ACTIVE },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      });
+
+      if (active) {
+        await tx.subscription.update({
+          where: { id: active.id },
+          data: { creditBalance: { increment: ledger.costUnits } },
+        });
+      }
+    }
+
     await tx.usageLedger.deleteMany({ where: { jobId } });
   }
 
@@ -249,29 +366,43 @@ export class MeteringService {
     const now = new Date();
     const dayStart = startOfUtcDay(now);
 
-    const [dailyUsed, monthlyUsed, concurrentUsed] = await Promise.all([
-      this.prisma.usageLedger.count({
-        where: {
-          userId,
-          createdAt: { gte: dayStart },
-        },
-      }),
-      this.prisma.usageLedger.count({
-        where: {
-          userId,
-          periodStart: {
-            gte: subscription.currentPeriodStart,
-            lt: subscription.currentPeriodEnd,
+    const periodWhere = {
+      userId,
+      periodStart: {
+        gte: subscription.currentPeriodStart,
+        lt: subscription.currentPeriodEnd,
+      },
+    };
+
+    const [dailyUsed, settledSum, reservedSum, concurrentUsed] =
+      await Promise.all([
+        this.prisma.usageLedger.count({
+          where: {
+            userId,
+            createdAt: { gte: dayStart },
           },
-        },
-      }),
-      this.prisma.job.count({
-        where: {
-          userId,
-          status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
-        },
-      }),
-    ]);
+        }),
+        // Monthly consumption is the SUM of settled charges (falling back to
+        // the reserved costUnits for unsettled/legacy rows), not a row count.
+        this.prisma.usageLedger.aggregate({
+          where: { ...periodWhere, chargedCredits: { not: null } },
+          _sum: { chargedCredits: true },
+        }),
+        this.prisma.usageLedger.aggregate({
+          where: { ...periodWhere, chargedCredits: null },
+          _sum: { costUnits: true },
+        }),
+        this.prisma.job.count({
+          where: {
+            userId,
+            status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] },
+          },
+        }),
+      ]);
+
+    const monthlyUsed =
+      (settledSum._sum.chargedCredits ?? 0) + (reservedSum._sum.costUnits ?? 0);
+    const monthlyCreditQuota = subscription.plan.monthlyCreditQuota;
 
     return {
       planId: subscription.planId,
@@ -284,13 +415,23 @@ export class MeteringService {
       },
       monthly: {
         used: monthlyUsed,
-        limit: subscription.plan.monthlyJobQuota,
+        limit:
+          monthlyCreditQuota > 0
+            ? monthlyCreditQuota
+            : subscription.plan.monthlyJobQuota,
       },
       concurrent: {
         used: concurrentUsed,
         limit: subscription.plan.maxConcurrentJobs,
       },
       maxCandles: subscription.plan.maxCandles,
+      credits: {
+        balance: subscription.creditBalance,
+        monthlyQuota: monthlyCreditQuota,
+        usedThisPeriod: monthlyUsed,
+        carriedCreditAmount: subscription.carriedCreditAmount,
+        creditBalanceAtPurchase: subscription.creditBalanceAtPurchase,
+      },
     };
   }
 

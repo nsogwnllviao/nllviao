@@ -189,7 +189,7 @@ describe('Forecast jobs (e2e, real Postgres and Redis)', () => {
       userId: userIdA,
       jobId,
       candles: 300,
-      costUnits: 1,
+      costUnits: 120,
     });
 
     const entries = await redis.getClient().xrange(streamName, '-', '+');
