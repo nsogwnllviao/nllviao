@@ -694,7 +694,7 @@ describe('Admin API (e2e, real Postgres)', () => {
         .post(`/api/admin/users/${userGrant.id}/subscription/grant`)
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          planId: 'pro',
+          planId: 'trader',
           currentPeriodEnd: new Date(Date.now() - DAY_IN_MS).toISOString(),
           reason: 'past date must fail',
         });
@@ -707,7 +707,7 @@ describe('Admin API (e2e, real Postgres)', () => {
         .post(`/api/admin/users/${userGrant.id}/subscription/grant`)
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          planId: 'pro',
+          planId: 'trader',
           currentPeriodEnd: isoInDays(400),
           reason: 'too far date must fail',
         });
@@ -727,7 +727,7 @@ describe('Admin API (e2e, real Postgres)', () => {
         .post(`/api/admin/users/${userGrant.id}/subscription/grant`)
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          planId: 'pro',
+          planId: 'trader',
           currentPeriodEnd: firstEnd,
           reason: 'manual support upgrade',
         });
@@ -735,9 +735,9 @@ describe('Admin API (e2e, real Postgres)', () => {
       expect(granted.status).toBe(201);
       expect(granted.body.subscription).toMatchObject({
         userId: userGrant.id,
-        planId: 'pro',
+        planId: 'trader',
         status: SubscriptionStatus.ACTIVE,
-        plan: expect.objectContaining({ id: 'pro', name: 'Pro' }),
+        plan: expect.objectContaining({ id: 'trader', name: 'Trader' }),
       });
       expect(granted.body.subscription.currentPeriodEnd).toEqual(firstEnd);
       const grantedId = granted.body.subscription.id as string;
@@ -747,7 +747,7 @@ describe('Admin API (e2e, real Postgres)', () => {
         select: { id: true, planId: true },
       });
       expect(activeAfterGrant).toHaveLength(1);
-      expect(activeAfterGrant[0].planId).toBe('pro');
+      expect(activeAfterGrant[0].planId).toBe('trader');
 
       const historyAfterGrant = await request(app.getHttpServer())
         .get(`/api/admin/users/${userGrant.id}/subscriptions`)
@@ -764,7 +764,7 @@ describe('Admin API (e2e, real Postgres)', () => {
       ).toEqual(
         expect.arrayContaining([
           { planId: 'free', status: SubscriptionStatus.CANCELED },
-          { planId: 'pro', status: SubscriptionStatus.ACTIVE },
+          { planId: 'trader', status: SubscriptionStatus.ACTIVE },
         ]),
       );
 
@@ -986,6 +986,7 @@ describe('Admin API (e2e, real Postgres)', () => {
         .send({
           id: tempPlanId,
           name: 'Admin E2E Temp',
+          monthlyCreditQuota: 1000,
           monthlyJobQuota: 10,
           dailyJobQuota: 5,
           maxCandles: 1200,

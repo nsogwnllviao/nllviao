@@ -72,6 +72,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
       data: {
         id: `${TEST_PLAN_PREFIX}${suffix}`,
         name: `T24 ${suffix}`,
+        monthlyCreditQuota: 1_000_000,
         monthlyJobQuota: 100,
         dailyJobQuota: 100,
         maxCandles: 1000,
@@ -105,6 +106,8 @@ describe('Metering and quota (e2e, real Postgres)', () => {
         status: SubscriptionStatus.ACTIVE,
         currentPeriodStart: periodStart,
         currentPeriodEnd: new Date(periodStart.getTime() + 30 * DAY_IN_MS),
+        creditBalance: 1_000_000,
+        creditBalanceAtPurchase: 1_000_000,
       },
     });
 
@@ -124,13 +127,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
         },
       });
 
-      await metering.recordUsage(
-        tx,
-        userId,
-        job.id,
-        quotaRequest,
-        quota.periodStart,
-      );
+      await metering.recordUsage(tx, userId, job.id, quotaRequest, quota);
 
       return job;
     });
@@ -202,7 +199,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     expect(response.body).toMatchObject({
       planId: 'free',
       daily: { used: 0, limit: 5 },
-      monthly: { used: 0, limit: 20 },
+      monthly: { used: 0, limit: 2000 },
       concurrent: { used: 0, limit: 2 },
       maxCandles: 1000,
     });
@@ -234,7 +231,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     expect(afterCreate.status).toBe(200);
     expect(afterCreate.body).toMatchObject({
       daily: { used: 1, limit: 5 },
-      monthly: { used: 1, limit: 20 },
+      monthly: { used: 120, limit: 2000 },
       concurrent: { used: 1, limit: 2 },
     });
 
@@ -251,7 +248,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     expect(afterFailure.status).toBe(200);
     expect(afterFailure.body).toMatchObject({
       daily: { used: 0, limit: 5 },
-      monthly: { used: 0, limit: 20 },
+      monthly: { used: 0, limit: 2000 },
       concurrent: { used: 0, limit: 2 },
     });
   });
@@ -396,7 +393,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
           user.id,
           job.id,
           validRequest({ candles: 100 }),
-          quota.periodStart,
+          quota,
         );
 
         throw new Error('forced rollback');
@@ -414,19 +411,20 @@ describe('Metering and quota (e2e, real Postgres)', () => {
   it('rejects a duplicate ledger entry for the same job with P2002', async () => {
     const user = await createUserWithPlan('unique-ledger', 'free');
     const job = await createJob(user.id, validRequest({ candles: 100 }));
-    const subscription = await prisma.subscription.findFirstOrThrow({
-      where: { userId: user.id, status: SubscriptionStatus.ACTIVE },
-    });
-
     let caught: unknown;
     try {
       await prisma.$transaction(async (tx) => {
+        const quotaContext = await metering.assertQuota(
+          tx,
+          user.id,
+          validRequest({ candles: 100 }),
+        );
         await metering.recordUsage(
           tx,
           user.id,
           job.id,
           validRequest({ candles: 100 }),
-          subscription.currentPeriodStart,
+          quotaContext,
         );
       });
     } catch (error) {
@@ -523,7 +521,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     ).rejects.toMatchObject({
       response: { code: 'QUOTA_EXCEEDED' },
     });
-    expect((await metering.getUsage(user.id)).monthly.used).toBe(2);
+    expect((await metering.getUsage(user.id)).monthly.used).toBe(240);
 
     const renewed = await prisma.$transaction((tx) =>
       subscriptions.activatePaidPlanInTransaction(tx, user.id, plan.id, 30),
@@ -550,7 +548,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     expect(ledger.periodStart.getTime()).toBe(
       before.currentPeriodEnd.getTime(),
     );
-    expect((await metering.getUsage(user.id)).monthly.used).toBe(1);
+    expect((await metering.getUsage(user.id)).monthly.used).toBe(120);
   });
 
   it('GET /api/me/usage monthly.used resets after early renewal', async () => {
@@ -611,7 +609,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     });
 
     await createJob(user.id, validRequest({ candles: 100 }));
-    expect((await metering.getUsage(user.id)).monthly.used).toBe(1);
+    expect((await metering.getUsage(user.id)).monthly.used).toBe(120);
 
     const newEnd = new Date(before.currentPeriodEnd.getTime() + 30 * DAY_IN_MS);
     const extended = await prisma.$transaction((tx) =>
@@ -632,7 +630,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     expect(ledger.periodStart.getTime()).toBe(
       before.currentPeriodEnd.getTime(),
     );
-    expect((await metering.getUsage(user.id)).monthly.used).toBe(1);
+    expect((await metering.getUsage(user.id)).monthly.used).toBe(120);
   });
 
   it('creates a distinct new period after expiry instead of chaining', async () => {
