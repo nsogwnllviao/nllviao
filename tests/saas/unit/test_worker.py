@@ -260,6 +260,8 @@ def test_strategy_job_publishes_running_and_strategy_result(
     # matplotlib stays out of the happy path.
     worker = Worker(_settings(), streams=streams, chart_renderer=lambda result: None)
 
+    matplotlib_loaded_before = "matplotlib" in sys.modules
+
     assert worker.process_message(_message(json.dumps(payload))) is True
 
     assert _statuses(streams) == ["RUNNING", "OK"]
@@ -268,7 +270,9 @@ def test_strategy_job_publishes_running_and_strategy_result(
     assert result.strategy is not None
     assert result.strategy.id == "technicalview_no_ai"
     assert result.chart is not None
-    assert "matplotlib" not in sys.modules
+    # The compute path must not newly import matplotlib (the static chart
+    # renderer is injected above); other tests may have loaded it already.
+    assert ("matplotlib" in sys.modules) == matplotlib_loaded_before
 
 
 def test_strategy_success_duration_includes_compute_time(
