@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, SubscriptionStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
-import { AuthService } from '../../auth/auth.service';
+import { AuthService, passwordNotSet } from '../../auth/auth.service';
 import type { SessionSummary } from '../../auth/auth.types';
 import { MeteringService } from '../../metering/metering.service';
 import type { UsageSummary } from '../../metering/metering.types';
@@ -487,6 +487,19 @@ export class AdminUsersService {
     requestId?: string,
   ): Promise<void> {
     const target = await this.requireUser(userId);
+
+    // Phone-only (OTP) accounts have no password to reset; never mail their
+    // synthetic address and never record a reset intent for them. The
+    // password hash is read with a targeted select (not ADMIN_USER_SELECT)
+    // so it never leaks into admin profile responses.
+    const credential = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { passwordHash: true },
+    });
+
+    if (credential?.passwordHash === null) {
+      throw passwordNotSet();
+    }
 
     if (!this.authService.canDeliverEmail()) {
       throw emailNotConfigured();

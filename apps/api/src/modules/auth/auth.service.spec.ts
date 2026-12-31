@@ -1,10 +1,14 @@
 import {
+  ConflictException,
   ForbiddenException,
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
-import { AuthTokenPurpose } from '@prisma/client';
-import { AuthService } from './auth.service';
+
+import { HttpException } from '@nestjs/common';
+import { AuthTokenPurpose, Prisma } from '@prisma/client';
+import { AuthService, normalizeIranianPhone } from './auth.service';
+import { hashAuthToken } from './services/auth-token.service';
 import { hashRefreshToken } from './utils/refresh-token';
 
 function makeService(options: {
@@ -887,7 +891,12 @@ describe('AuthService login timing', () => {
 });
 
 function makeForgotPasswordService(options: {
-  user: { id: string; email: string; disabledAt: Date | null } | null;
+  user: {
+    id: string;
+    email: string;
+    disabledAt: Date | null;
+    passwordHash?: string | null;
+  } | null;
   send: jest.Mock;
   issue?: jest.Mock;
 }) {
@@ -970,5 +979,479 @@ describe('AuthService password reset request timing', () => {
       expect(issue).not.toHaveBeenCalled();
       expect(send).not.toHaveBeenCalled();
     }
+  });
+
+  it('throws 409 PASSWORD_NOT_SET for a phone-only account without mailing it', async () => {
+    const send = jest.fn();
+    const { service, issue } = makeForgotPasswordService({
+      user: {
+        id: 'user-otp',
+        email: 'otp+09123456789@phone.signalo.invalid',
+        disabledAt: null,
+        passwordHash: null,
+      },
+      send,
+    });
+
+    const error = (await service
+      .requestPasswordReset('otp+09123456789@phone.signalo.invalid')
+      .catch((caught: unknown) => caught)) as ConflictException;
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(error.getStatus()).toBe(409);
+    expect(error.getResponse()).toMatchObject({
+      code: 'PASSWORD_NOT_SET',
+      message:
+        'account uses OTP login; set a password after OTP verification is not available yet',
+    });
+    expect(issue).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('normalizeIranianPhone', () => {
+  it.each([
+    ['09123456789', '09123456789'],
+    ['+989123456789', '09123456789'],
+    ['989123456789', '09123456789'],
+    ['00989123456789', '09123456789'],
+    ['+98 912-345 6789', '09123456789'],
+    ['۰۹۱۲۳۴۵۶۷۸۹', '09123456789'],
+  ])('normalizes %s to %s', (input, expected) => {
+    expect(normalizeIranianPhone(input)).toBe(expected);
+  });
+
+  it.each(['8123456789', '0912345678', '091234567890', 'abc', ''])(
+    'rejects %s',
+    (input) => {
+      expect(normalizeIranianPhone(input)).toBeNull();
+    },
+  );
+});
+
+const OTP_USER = {
+  id: 'user-otp',
+  email: 'otp+09123456789@phone.signalo.invalid',
+  phone: '09123456789',
+  displayName: null,
+  role: 'USER' as const,
+  emailVerifiedAt: new Date('2026-01-01T00:00:00.000Z'),
+  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  passwordHash: null,
+  disabledAt: null,
+  deletionRequestedAt: null,
+};
+
+function makeOtpHarness(options: {
+  existingUser?: typeof OTP_USER | null;
+  token?: Record<string, unknown> | null;
+  smsConfigured?: boolean;
+}) {
+  const txUserFindUnique = jest
+    .fn()
+    .mockResolvedValue(options.existingUser ?? null);
+  const txUserCreate = jest.fn().mockResolvedValue(OTP_USER);
+  const txUserUpdate = jest.fn().mockResolvedValue({});
+  const txAuthUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+  const txAuthCreate = jest.fn().mockResolvedValue({});
+  const txAuthFindFirst = jest.fn().mockResolvedValue(options.token ?? null);
+  const txAuthUpdate = jest.fn().mockResolvedValue({});
+  // Locked-row read: mirrors the snake_case columns of the raw SELECT.
+  const txQueryRaw = jest.fn().mockImplementation(() =>
+    Promise.resolve(
+      options.token
+        ? [
+            {
+              id: options.token['id'] ?? 'token-1',
+              token_hash: options.token['tokenHash'] ?? '',
+              attempts: options.token['attempts'] ?? 0,
+              expires_at: options.token['expiresAt'] ?? new Date(),
+              used_at: options.token['usedAt'] ?? null,
+            },
+          ]
+        : [],
+    ),
+  );
+
+  const tx = {
+    $queryRaw: txQueryRaw,
+    user: {
+      findUnique: txUserFindUnique,
+      create: txUserCreate,
+      update: txUserUpdate,
+    },
+    authToken: {
+      updateMany: txAuthUpdateMany,
+      create: txAuthCreate,
+      findFirst: txAuthFindFirst,
+      update: txAuthUpdate,
+    },
+  };
+
+  const createFreeForUser = jest.fn().mockResolvedValue({});
+  const ensureActiveSubscriptionInTransaction = jest.fn().mockResolvedValue({});
+  const sendOtpCode = jest.fn().mockResolvedValue(undefined);
+  const signAsync = jest.fn().mockResolvedValue('access-token');
+
+  const service = new AuthService(
+    {
+      $transaction: (callback: (client: typeof tx) => unknown) =>
+        Promise.resolve(callback(tx)),
+      user: { update: jest.fn().mockResolvedValue({}) },
+      refreshToken: { create: jest.fn().mockResolvedValue({}) },
+    } as never,
+    {
+      toPublicUser: (record: typeof OTP_USER) => ({
+        id: record.id,
+        email: record.email,
+        displayName: record.displayName,
+        role: record.role,
+        emailVerifiedAt: record.emailVerifiedAt,
+        createdAt: record.createdAt,
+      }),
+    } as never,
+    { createFreeForUser, ensureActiveSubscriptionInTransaction } as never,
+    {
+      hash: jest.fn(),
+      verify: jest.fn(),
+      verifyDummy: jest.fn().mockResolvedValue(undefined),
+    },
+    { signAsync } as never,
+    { configured: false } as never,
+    {} as never,
+    { getOrThrow: (key: string) => TIMING_CONFIG[key] } as never,
+    {
+      configured: options.smsConfigured ?? true,
+      sendOtpCode,
+    } as never,
+  );
+
+  return {
+    service,
+    txUserFindUnique,
+    txUserCreate,
+    txUserUpdate,
+    txAuthUpdateMany,
+    txAuthCreate,
+    txAuthFindFirst,
+    txAuthUpdate,
+    txQueryRaw,
+    createFreeForUser,
+    ensureActiveSubscriptionInTransaction,
+    sendOtpCode,
+    signAsync,
+  };
+}
+
+async function captureOtpError(
+  promise: Promise<unknown>,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  try {
+    await promise;
+  } catch (error) {
+    expect(error).toBeInstanceOf(HttpException);
+    const httpError = error as HttpException;
+    return {
+      status: httpError.getStatus(),
+      body: httpError.getResponse() as Record<string, unknown>,
+    };
+  }
+  throw new Error('expected promise to reject');
+}
+
+function makeOtpToken(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'token-1',
+    userId: OTP_USER.id,
+    purpose: AuthTokenPurpose.OTP_LOGIN,
+    tokenHash: hashAuthToken('123456'),
+    attempts: 0,
+    expiresAt: new Date(Date.now() + 5 * 60_000),
+    usedAt: null,
+    createdAt: new Date(),
+    ...overrides,
+  };
+}
+
+describe('AuthService phone OTP', () => {
+  it('creates a phone-only account with a free subscription for an unknown number', async () => {
+    const harness = makeOtpHarness({ existingUser: null });
+
+    await harness.service.requestOtp('+989123456789');
+
+    expect(harness.txUserCreate).toHaveBeenCalledWith({
+      data: {
+        phone: '09123456789',
+        email: 'otp+09123456789@phone.signalo.invalid',
+        passwordHash: null,
+        emailVerifiedAt: expect.any(Date),
+      },
+    });
+    expect(harness.createFreeForUser).toHaveBeenCalledWith(
+      expect.anything(),
+      OTP_USER.id,
+    );
+    expect(harness.txAuthUpdateMany).toHaveBeenCalledWith({
+      where: {
+        userId: OTP_USER.id,
+        purpose: AuthTokenPurpose.OTP_LOGIN,
+        usedAt: null,
+      },
+      data: { usedAt: expect.any(Date) },
+    });
+
+    expect(harness.sendOtpCode).toHaveBeenCalledTimes(1);
+    const [phone, code] = harness.sendOtpCode.mock.calls[0] as [string, string];
+    expect(phone).toBe('09123456789');
+    expect(code).toMatch(/^\d{6}$/);
+
+    const createData = harness.txAuthCreate.mock.calls[0][0].data as {
+      tokenHash: string;
+      purpose: AuthTokenPurpose;
+      attempts: number;
+      expiresAt: Date;
+    };
+    expect(createData.tokenHash).toBe(hashAuthToken(code));
+    expect(createData.purpose).toBe(AuthTokenPurpose.OTP_LOGIN);
+    expect(createData.attempts).toBe(0);
+    const ttlMs = createData.expiresAt.getTime() - Date.now();
+    expect(ttlMs).toBeGreaterThan(4 * 60_000);
+    expect(ttlMs).toBeLessThanOrEqual(5 * 60_000);
+  });
+
+  it('reuses the existing account without creating a subscription again', async () => {
+    const harness = makeOtpHarness({ existingUser: OTP_USER });
+
+    await harness.service.requestOtp('09123456789');
+
+    expect(harness.txUserCreate).not.toHaveBeenCalled();
+    expect(harness.createFreeForUser).not.toHaveBeenCalled();
+    expect(harness.sendOtpCode).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries with a regenerated code when the token hash collides (P2002)', async () => {
+    const harness = makeOtpHarness({ existingUser: OTP_USER });
+    harness.txAuthCreate
+      .mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('unique constraint', {
+          code: 'P2002',
+          clientVersion: 'test',
+          meta: { target: ['token_hash'] },
+        }),
+      )
+      .mockResolvedValueOnce({});
+
+    await harness.service.requestOtp('09123456789');
+
+    expect(harness.txAuthCreate).toHaveBeenCalledTimes(2);
+    const firstHash = (
+      harness.txAuthCreate.mock.calls[0][0] as { data: { tokenHash: string } }
+    ).data.tokenHash;
+    const secondHash = (
+      harness.txAuthCreate.mock.calls[1][0] as { data: { tokenHash: string } }
+    ).data.tokenHash;
+    expect(secondHash).not.toBe(firstHash);
+    expect(harness.sendOtpCode).toHaveBeenCalledTimes(1);
+    const [, sentCode] = harness.sendOtpCode.mock.calls[0] as [string, string];
+    expect(hashAuthToken(sentCode)).toBe(secondHash);
+  });
+
+  it('re-fetches the existing user when find-or-create loses the race (P2002)', async () => {
+    const harness = makeOtpHarness({ existingUser: null });
+    harness.txUserFindUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(OTP_USER);
+    harness.txUserCreate.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('unique constraint', {
+        code: 'P2002',
+        clientVersion: 'test',
+        meta: { target: ['phone'] },
+      }),
+    );
+
+    await harness.service.requestOtp('09123456789');
+
+    // The winner created the account (and its free subscription); the retry
+    // reuses it and ensures the subscription idempotently, without creating
+    // a second free subscription.
+    expect(harness.createFreeForUser).not.toHaveBeenCalled();
+    expect(harness.ensureActiveSubscriptionInTransaction).toHaveBeenCalledWith(
+      expect.anything(),
+      OTP_USER.id,
+    );
+    expect(harness.txAuthCreate).toHaveBeenCalledTimes(1);
+    expect(harness.sendOtpCode).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects with 503 SMS_NOT_CONFIGURED when SMS delivery is disabled', async () => {
+    const harness = makeOtpHarness({
+      existingUser: null,
+      smsConfigured: false,
+    });
+
+    const error = await captureOtpError(
+      harness.service.requestOtp('09123456789'),
+    );
+
+    expect(error.status).toBe(503);
+    expect(error.body).toMatchObject({ code: 'SMS_NOT_CONFIGURED' });
+    expect(harness.txUserCreate).not.toHaveBeenCalled();
+    expect(harness.sendOtpCode).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid phone number with 400', async () => {
+    const harness = makeOtpHarness({ existingUser: null });
+
+    const error = await captureOtpError(
+      harness.service.requestOtp('8123456789'),
+    );
+
+    expect(error.status).toBe(400);
+    expect(error.body).toMatchObject({ code: 'INVALID_PHONE' });
+  });
+
+  it('verifies a correct code, consumes the token and starts a session', async () => {
+    const harness = makeOtpHarness({
+      existingUser: OTP_USER,
+      token: makeOtpToken(),
+    });
+
+    const session = await harness.service.verifyOtp(
+      '+989123456789',
+      '123456',
+      'agent/1',
+    );
+
+    expect(session.accessToken).toBe('access-token');
+    expect(session.user.id).toBe(OTP_USER.id);
+    // The AuthToken row is locked (SELECT ... FOR UPDATE) before the
+    // single-use consume via updateMany guarded on usedAt being null.
+    const [lockStrings] = harness.txQueryRaw.mock.calls[0] as [
+      string[],
+      ...unknown[],
+    ];
+    expect(lockStrings.join('')).toContain('"auth_tokens"');
+    expect(lockStrings.join('')).toContain('FOR UPDATE');
+    expect(harness.txQueryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      harness.txAuthUpdateMany.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(harness.txAuthUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'token-1', usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
+    expect(harness.txAuthUpdate).not.toHaveBeenCalled();
+    expect(harness.txUserUpdate).toHaveBeenCalledWith({
+      where: { id: OTP_USER.id },
+      data: { lastLoginAt: expect.any(Date) },
+    });
+  });
+
+  it('rejects with 401 when the token was already consumed by a concurrent verify', async () => {
+    const harness = makeOtpHarness({
+      existingUser: OTP_USER,
+      token: makeOtpToken(),
+    });
+    harness.txAuthUpdateMany.mockResolvedValueOnce({ count: 0 });
+
+    const error = await captureOtpError(
+      harness.service.verifyOtp('09123456789', '123456'),
+    );
+
+    expect(error.status).toBe(401);
+    expect(error.body).toMatchObject({ code: 'INVALID_OTP' });
+    expect(harness.signAsync).not.toHaveBeenCalled();
+    expect(harness.txUserUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects a wrong code with 401 and increments attempts', async () => {
+    const harness = makeOtpHarness({
+      existingUser: OTP_USER,
+      token: makeOtpToken({ attempts: 0 }),
+    });
+
+    const error = await captureOtpError(
+      harness.service.verifyOtp('09123456789', '000000'),
+    );
+
+    expect(error.status).toBe(401);
+    expect(error.body).toMatchObject({ code: 'INVALID_OTP' });
+    // The increment happens under the FOR UPDATE lock taken before it.
+    expect(harness.txQueryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      harness.txAuthUpdate.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(harness.txAuthUpdate).toHaveBeenCalledWith({
+      where: { id: 'token-1' },
+      data: { attempts: 1 },
+    });
+  });
+
+  it('invalidates the token after the fifth wrong attempt', async () => {
+    const harness = makeOtpHarness({
+      existingUser: OTP_USER,
+      token: makeOtpToken({ attempts: 4 }),
+    });
+
+    const error = await captureOtpError(
+      harness.service.verifyOtp('09123456789', '000000'),
+    );
+
+    expect(error.status).toBe(401);
+    expect(harness.txAuthUpdate).toHaveBeenCalledWith({
+      where: { id: 'token-1' },
+      data: { attempts: 5, usedAt: expect.any(Date) },
+    });
+  });
+
+  it('rejects an expired code with 401 without counting an attempt', async () => {
+    const harness = makeOtpHarness({
+      existingUser: OTP_USER,
+      token: makeOtpToken({
+        expiresAt: new Date(Date.now() - 1000),
+      }),
+    });
+
+    const error = await captureOtpError(
+      harness.service.verifyOtp('09123456789', '123456'),
+    );
+
+    expect(error.status).toBe(401);
+    expect(error.body).toMatchObject({ code: 'INVALID_OTP' });
+    expect(harness.txAuthUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects password login for a phone-only account (null passwordHash)', async () => {
+    const verify = jest.fn().mockResolvedValue(false);
+    const verifyDummy = jest.fn().mockResolvedValue(undefined);
+    const service = new AuthService(
+      {
+        user: { update: jest.fn().mockResolvedValue({}) },
+        refreshToken: { create: jest.fn().mockResolvedValue({}) },
+      } as never,
+      {
+        findAuthByEmail: jest.fn().mockResolvedValue(OTP_USER),
+        toPublicUser: (record: unknown) => record,
+      } as never,
+      {} as never,
+      { verify, verifyDummy } as never,
+      { signAsync: jest.fn().mockResolvedValue('access-token') } as never,
+      { configured: false } as never,
+      {} as never,
+      { getOrThrow: (key: string) => TIMING_CONFIG[key] } as never,
+    );
+
+    const error = await captureOtpError(
+      service.login({
+        email: OTP_USER.email,
+        password: 'secret-password',
+      }),
+    );
+
+    expect(error.status).toBe(401);
+    expect(error.body).toMatchObject({
+      code: 'UNAUTHORIZED',
+      message: 'invalid email or password',
+    });
+    expect(verify).not.toHaveBeenCalled();
+    expect(verifyDummy).toHaveBeenCalledWith('secret-password');
   });
 });

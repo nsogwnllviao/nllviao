@@ -47,6 +47,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
     maxConcurrentJobs: 2,
     allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
     allowedMethods: ['ml', 'dl'],
+    monthlyCredits: 0,
     priceToman: 0,
     currency: 'IRT',
     isActive: true,
@@ -117,7 +118,7 @@ interface TxMock {
     findUniqueOrThrow: jest.Mock;
   };
   usageLedger: {
-    findUnique: jest.Mock;
+    findFirst: jest.Mock;
     create: jest.Mock;
   };
 }
@@ -136,7 +137,7 @@ function createTxMock(): TxMock {
       findUniqueOrThrow: jest.fn(),
     },
     usageLedger: {
-      findUnique: jest.fn().mockResolvedValue(null),
+      findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({}),
     },
   };
@@ -274,13 +275,16 @@ describe('AdminJobsService.retry', () => {
       subscriptions.ensureActiveSubscriptionInTransaction,
     ).toHaveBeenCalledTimes(1);
     expect(tx.usageLedger.create).toHaveBeenCalledWith({
-      data: {
+      data: expect.objectContaining({
         userId: USER_ID,
         jobId: JOB_ID,
         candles: PARAMS.candles,
         costUnits: 1,
-        periodStart: PERIOD_START,
-      },
+        periodStart: expect.any(Date),
+        creditsCharged: 0,
+        idempotencyKey: `job:${JOB_ID}`,
+        featureId: 'forecast_ml',
+      }),
     });
 
     expect(audit.record).toHaveBeenCalledTimes(1);
@@ -358,7 +362,7 @@ describe('AdminJobsService.retry', () => {
   });
 
   it('keeps an existing ledger reservation and records that in the audit metadata', async () => {
-    tx.usageLedger.findUnique.mockResolvedValue({ id: 'ledger-1' });
+    tx.usageLedger.findFirst.mockResolvedValue({ id: 'ledger-1' });
 
     await service.retry(ACTOR, JOB_ID, retryDto());
 

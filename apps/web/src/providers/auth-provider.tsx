@@ -10,6 +10,10 @@ import {
   type ReactNode,
 } from "react";
 import { apiFetch } from "@/lib/api-client";
+import {
+  requestOtp as requestOtpCode,
+  verifyOtp,
+} from "@/lib/auth-otp";
 import { refreshAccessToken } from "@/lib/auth-session";
 import { setAccessToken } from "@/lib/auth-store";
 import type {
@@ -28,6 +32,8 @@ interface AuthContextValue {
   user: PublicUser | null;
   status: AuthStatus;
   login: (email: string, password: string) => Promise<void>;
+  requestOtp: (phone: string) => Promise<void>;
+  loginWithOtp: (phone: string, code: string) => Promise<void>;
   register: (email: string, password: string) => Promise<RegisterOutcome>;
   logout: () => Promise<void>;
   updateUser: (user: PublicUser) => void;
@@ -104,6 +110,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   );
 
+  const requestOtp = useCallback(async (phone: string) => {
+    await requestOtpCode(phone);
+  }, []);
+
+  const loginWithOtp = useCallback(
+    async (phone: string, code: string) => {
+      const session = await verifyOtp(phone, code);
+
+      applySession(session);
+    },
+    [applySession],
+  );
+
   const register = useCallback(
     async (email: string, password: string): Promise<RegisterOutcome> => {
       const response = await apiFetch<RegisterResponse>("/auth/register", {
@@ -153,12 +172,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       status,
       login,
+      requestOtp,
+      loginWithOtp,
       register,
       logout,
       updateUser,
       clearSession,
     }),
-    [user, status, login, register, logout, updateUser, clearSession],
+    [
+      user,
+      status,
+      login,
+      requestOtp,
+      loginWithOtp,
+      register,
+      logout,
+      updateUser,
+      clearSession,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

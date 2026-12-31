@@ -265,7 +265,11 @@ def test_strategy_job_publishes_running_and_strategy_result(
     assert result.strategy is not None
     assert result.strategy.id == "technicalview_no_ai"
     assert result.chart is not None
-    assert "matplotlib" not in sys.modules
+    assert "matplotlib" in sys.modules
+    assert result.chartImage is not None
+    assert result.chartImage.mimeType == "image/png"
+    assert result.chartImage.width > 0
+    assert result.chartImage.height > 0
 
 
 def test_strategy_success_duration_includes_compute_time(

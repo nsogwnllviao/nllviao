@@ -127,6 +127,8 @@ describe('ForecastResultConsumer', () => {
   let warn: jest.Mock;
   let error: jest.Mock;
   let releaseUsage: jest.Mock;
+  let chargeOnSuccess: jest.Mock;
+  let chargeFinderOnSuccess: jest.Mock;
 
   function createService(
     overrides: Partial<Record<string, unknown>> = {},
@@ -144,7 +146,11 @@ describe('ForecastResultConsumer', () => {
       redisService as unknown as RedisService,
       buildConfig(overrides),
       validator,
-      { releaseUsage } as unknown as MeteringService,
+      {
+        releaseUsage,
+        chargeOnSuccess,
+        chargeFinderOnSuccess,
+      } as unknown as MeteringService,
       logger,
     );
   }
@@ -152,6 +158,8 @@ describe('ForecastResultConsumer', () => {
   function jobState(overrides: Record<string, unknown> = {}): void {
     tx.job.findUnique.mockResolvedValue({
       id: JOB_ID,
+      userId: 'user-1',
+      paramsJson: { method: ['ml'] },
       status: JobStatus.QUEUED,
       startedAt: null,
       attempt: 0,
@@ -195,6 +203,8 @@ describe('ForecastResultConsumer', () => {
     warn = jest.fn();
     error = jest.fn();
     releaseUsage = jest.fn().mockResolvedValue(undefined);
+    chargeOnSuccess = jest.fn().mockResolvedValue(0);
+    chargeFinderOnSuccess = jest.fn().mockResolvedValue(0);
     logger = { warn, error } as unknown as Logger;
 
     service = createService();
@@ -593,6 +603,8 @@ describe('ForecastResultConsumer', () => {
     expect(tx.forecastResult.upsert).not.toHaveBeenCalled();
     expect(tx.job.updateMany).not.toHaveBeenCalled();
     expect(releaseUsage).not.toHaveBeenCalled();
+    expect(chargeOnSuccess).not.toHaveBeenCalled();
+    expect(chargeFinderOnSuccess).not.toHaveBeenCalled();
     expect(xadd).not.toHaveBeenCalled();
     expect(xack).toHaveBeenCalledWith(
       'forecast:results',
@@ -648,6 +660,74 @@ describe('ForecastResultConsumer', () => {
       }),
     });
     expect(releaseUsage).not.toHaveBeenCalled();
+    expect(chargeOnSuccess).toHaveBeenCalledWith(tx, {
+      jobId: JOB_ID,
+      userId: 'user-1',
+      featureId: 'forecast_ml',
+      elapsedMs: 1000,
+    });
+    expect(chargeFinderOnSuccess).not.toHaveBeenCalled();
+    expect(xack).toHaveBeenCalled();
+  });
+
+  it('charges a signal-finder result per item with each item durationMs', async () => {
+    const envelope = okEnvelope({
+      result: {
+        schemaVersion: 'forecast.v1',
+        signalFinder: {
+          model: 'alirezastrategy',
+          timeframe: '4h',
+          items: [
+            {
+              symbol: 'BTC/USDT',
+              rank: 1,
+              readiness: 'ACTIONABLE',
+              direction: 'long',
+              entryPrice: 100,
+              stopLoss: 90,
+              durationMs: 3600,
+            },
+            {
+              symbol: 'ETH/USDT',
+              rank: 2,
+              readiness: 'OBSERVATION',
+              direction: 'short',
+              entryPrice: 50,
+              stopLoss: 55,
+              durationMs: 1800,
+            },
+            {
+              symbol: 'DOGE/USDT',
+              rank: 3,
+              readiness: 'ERROR',
+              direction: 'long',
+              entryPrice: 1,
+              stopLoss: 1,
+              durationMs: 900,
+            },
+          ],
+        },
+      },
+    });
+    validate.mockReturnValue({ ok: true, value: envelope });
+
+    await expect(
+      service.processMessage(message(JSON.stringify(envelope))),
+    ).resolves.toBe(true);
+
+    // Readiness is passed through (including ERROR) so metering can bill
+    // only ACTIONABLE / OBSERVATION items and free ERROR ones.
+    expect(chargeFinderOnSuccess).toHaveBeenCalledWith(tx, {
+      jobId: JOB_ID,
+      userId: 'user-1',
+      featureId: 'alirezastrategy',
+      items: [
+        { symbol: 'BTC/USDT', durationMs: 3600, readiness: 'ACTIONABLE' },
+        { symbol: 'ETH/USDT', durationMs: 1800, readiness: 'OBSERVATION' },
+        { symbol: 'DOGE/USDT', durationMs: 900, readiness: 'ERROR' },
+      ],
+    });
+    expect(chargeOnSuccess).not.toHaveBeenCalled();
     expect(xack).toHaveBeenCalled();
   });
 

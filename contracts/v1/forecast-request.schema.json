@@ -100,6 +100,40 @@
       "type": "boolean",
       "default": false,
       "description": "Opt-in advisory LLM block. When true the worker appends a grounded llm block; numeric signal/target are unchanged."
+    },
+    "signalFinder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "symbols"
+      ],
+      "description": "Optional Signal Finder request. When set, the worker runs the named catalog model over each symbol and returns a ranked signalFinder block in the result instead of a single-symbol forecast.",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Catalog strategy/model id to run for every symbol."
+        },
+        "symbols": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[A-Za-z0-9._=/-]+$"
+          }
+        },
+        "maxSignals": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "description": "Optional cap on ranked items returned after actionable-first ranking."
+        }
+      }
     }
   }
 }

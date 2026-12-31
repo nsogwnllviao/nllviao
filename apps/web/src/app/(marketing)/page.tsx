@@ -127,7 +127,7 @@ const faqs = [
   },
   {
     q: "پلن رایگان چه محدودیتی دارد؟",
-    a: "پلن رایگان ۲۰ پیش‌بینی در ماه، ۵ پیش‌بینی در روز، حداکثر ۱۰۰۰ کندل و ۲ اجرای هم‌زمان دارد؛ برای شروع و آشنایی کافی است. پلن حرفه‌ای ۵۰۰ پیش‌بینی ماهانه، ۵۰ روزانه، ۵۰۰۰ کندل و ۵ اجرای هم‌زمان با قیمت ۱۹۰ هزار تومان در ماه ارائه می‌شود.",
+    a: "پلن رایگان با ۲٬۰۰۰ کردیت در ماه، حداکثر ۱۰۰۰ کندل و ۲ اجرای هم‌زمان برای شروع و آشنایی کافی است. پلن‌های تریدر از ۲۰٬۰۰۰ تا ۶۰٬۰۰۰ کردیت ماهانه دارند؛ پلن مبنا با ۴۰٬۰۰۰ کردیت، ۵٬۰۰۰ کندل و ۵ اجرای هم‌زمان با قیمت ۱٬۸۳۰٬۰۰۰ تومان در ماه ارائه می‌شود.",
   },
   {
     q: "اگر پرداخت ناموفق باشد چه می‌شود؟",
@@ -152,8 +152,8 @@ function JsonLd() {
       },
       {
         "@type": "Offer",
-        name: "پلن حرفه‌ای",
-        price: "190000",
+        name: "پلن مبنا",
+        price: "1830000",
         priceCurrency: "IRT",
       },
     ],
@@ -457,7 +457,7 @@ export default function LandingPage() {
             <p className="mt-1 text-xs text-muted">برای آشنایی و تست موتور</p>
             <p className="mt-3 text-3xl font-black text-ink">رایگان</p>
             <ul className="mt-4 space-y-2 text-body text-muted">
-              {["۲۰ پیش‌بینی در ماه", "۵ پیش‌بینی در روز", "حداکثر ۱۰۰۰ کندل", "۲ اجرای هم‌زمان", "همه تحلیل‌ها و هر دو روش ML/DL"].map((t) => (
+              {["۲٬۰۰۰ کردیت در ماه", "حداکثر ۱۰۰۰ کندل", "۲ اجرای هم‌زمان", "همه تحلیل‌ها و هر دو روش ML/DL"].map((t) => (
                 <li key={t} className="flex items-center gap-2">
                   <CheckIcon className="h-4 w-4 shrink-0 text-mint-600" />
                   {t}
@@ -468,13 +468,13 @@ export default function LandingPage() {
           </article>
           <article className="relative rounded-2xl border-2 border-mint-500 bg-paper p-6 shadow-card">
             <span className="absolute -top-3 start-5 rounded-full bg-mint-500 px-3 py-1 text-caption font-black text-white">پیشنهاد سیگنالو</span>
-            <h3 className="text-lg font-black text-ink">حرفه‌ای</h3>
+            <h3 className="text-lg font-black text-ink">مبنا</h3>
             <p className="mt-1 text-xs text-muted">برای تریدرهای فعال روزانه</p>
             <p className="mt-3 text-3xl font-black text-ink">
-              ۱۹۰٬۰۰۰ <span className="text-sm font-semibold text-muted">تومان / ماه</span>
+              ۱٬۸۳۰٬۰۰۰ <span className="text-sm font-semibold text-muted">تومان / ماه</span>
             </p>
             <ul className="mt-4 space-y-2 text-body text-muted">
-              {["۵۰۰ پیش‌بینی در ماه", "۵۰ پیش‌بینی در روز", "حداکثر ۵۰۰۰ کندل", "۵ اجرای هم‌زمان", "اولویت صف + پرداخت امن زرین‌پال"].map((t) => (
+              {["۴۰٬۰۰۰ کردیت در ماه", "حداکثر ۵۰۰۰ کندل", "۵ اجرای هم‌زمان", "اولویت صف + پرداخت امن زرین‌پال"].map((t) => (
                 <li key={t} className="flex items-center gap-2">
                   <CheckIcon className="h-4 w-4 shrink-0 text-mint-600" />
                   {t}

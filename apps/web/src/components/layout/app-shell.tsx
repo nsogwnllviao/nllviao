@@ -30,6 +30,11 @@ const navigation = [
     isActive: (pathname: string) => pathname.startsWith("/forecast"),
   },
   {
+    href: "/signal-finder",
+    label: messages.signalFinder,
+    isActive: (pathname: string) => pathname.startsWith("/signal-finder"),
+  },
+  {
     href: "/plans",
     label: messages.plans,
     isActive: (pathname: string) => pathname.startsWith("/plans"),

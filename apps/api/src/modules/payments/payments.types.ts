@@ -7,6 +7,7 @@ export interface PaymentSummary {
   id: string;
   status: PaymentStatus;
   amountToman: number;
+  durationMonths: number;
   currency: string;
   provider: string;
   refId: string | null;
@@ -21,6 +22,7 @@ export interface CheckoutPayment {
   id: string;
   status: PaymentStatus;
   amountToman: number;
+  durationMonths: number;
   currency: string;
   redirectUrl: string;
 }

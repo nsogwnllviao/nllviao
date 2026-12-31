@@ -544,7 +544,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     );
 
     const job = await createJob(user.id, validRequest({ candles: 100 }));
-    const ledger = await prisma.usageLedger.findUniqueOrThrow({
+    const ledger = await prisma.usageLedger.findFirstOrThrow({
       where: { jobId: job.id },
     });
     expect(ledger.periodStart.getTime()).toBe(
@@ -626,7 +626,7 @@ describe('Metering and quota (e2e, real Postgres)', () => {
     expect((await metering.getUsage(user.id)).monthly.used).toBe(0);
 
     const job = await createJob(user.id, validRequest({ candles: 100 }));
-    const ledger = await prisma.usageLedger.findUniqueOrThrow({
+    const ledger = await prisma.usageLedger.findFirstOrThrow({
       where: { jobId: job.id },
     });
     expect(ledger.periodStart.getTime()).toBe(

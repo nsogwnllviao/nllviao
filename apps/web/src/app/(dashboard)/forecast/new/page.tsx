@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { ForecastForm } from "@/components/forecast/forecast-form";
+import { Loading } from "@/components/ui/loading";
 import { messages } from "@/lib/messages";
 
 export const metadata: Metadata = {
@@ -50,7 +52,9 @@ export default function NewForecastPage() {
         </div>
       </div>
 
-      <ForecastForm />
+      <Suspense fallback={<Loading />}>
+        <ForecastForm />
+      </Suspense>
     </section>
   );
 }

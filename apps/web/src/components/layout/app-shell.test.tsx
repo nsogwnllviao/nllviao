@@ -88,6 +88,9 @@ describe("AppShell", () => {
     expect(
       screen.getByRole("link", { name: messages.newForecast }),
     ).toHaveAttribute("href", "/forecast/new");
+    expect(
+      screen.getByRole("link", { name: messages.signalFinder }),
+    ).toHaveAttribute("href", "/signal-finder");
     expect(screen.getByRole("link", { name: messages.plans })).toHaveAttribute(
       "href",
       "/plans",

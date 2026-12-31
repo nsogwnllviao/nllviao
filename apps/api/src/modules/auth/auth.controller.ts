@@ -50,6 +50,8 @@ import { ChangeEmailDto } from './dto/change-email.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
+import { OtpRequestDto } from './dto/otp-request.dto';
+import { OtpVerifyDto } from './dto/otp-verify.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { TokenDto } from './dto/token.dto';
@@ -225,6 +227,90 @@ export class AuthController {
   ): Promise<AuthSessionResponse> {
     const session = await this.authService.login(
       dto,
+      this.getUserAgent(request),
+    );
+    this.setRefreshCookie(response, session.refreshToken);
+
+    return {
+      user: session.user,
+      accessToken: session.accessToken,
+    };
+  }
+
+  @Post('otp/request')
+  @Public()
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle({
+    default: {
+      limit: RATE_LIMITS.login,
+      ttl: RATE_LIMIT_WINDOW_MS,
+      blockDuration: RATE_LIMIT_BLOCK_DURATION_MS,
+    },
+  })
+  @ApiOperation({
+    summary: 'Request a phone OTP code',
+    description:
+      'Sends a 6-digit code by SMS (5-minute validity, max 5 attempts). An unknown number creates a phone-only account with a free subscription. Requires SMS delivery to be configured.',
+  })
+  @ApiBody({ type: OtpRequestDto })
+  @ApiAcceptedResponse({
+    description: 'Code requested.',
+    schema: { example: { status: 'accepted' } },
+  })
+  @ApiErrorResponse(
+    400,
+    'INVALID_PHONE',
+    'invalid phone number',
+    'The phone number is not a valid Iranian mobile number.',
+  )
+  @ApiErrorResponse(
+    503,
+    'SMS_NOT_CONFIGURED',
+    'sms delivery is not configured',
+    'SMS delivery is disabled on this deployment.',
+  )
+  async requestOtp(
+    @Body() dto: OtpRequestDto,
+  ): Promise<{ status: 'accepted' }> {
+    await this.authService.requestOtp(dto.phone);
+
+    return { status: 'accepted' };
+  }
+
+  @Post('otp/verify')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({
+    default: {
+      limit: RATE_LIMITS.login,
+      ttl: RATE_LIMIT_WINDOW_MS,
+      blockDuration: RATE_LIMIT_BLOCK_DURATION_MS,
+    },
+  })
+  @ApiOperation({
+    summary: 'Verify a phone OTP code and log in',
+    description:
+      'Verifies the 6-digit code against its stored hash and starts a session exactly like password login (access token in the body, HttpOnly refresh cookie).',
+  })
+  @ApiBody({ type: OtpVerifyDto })
+  @ApiOkResponse({
+    description: 'Code accepted and session started.',
+    schema: { example: AUTH_SESSION_EXAMPLE },
+  })
+  @ApiErrorResponse(
+    401,
+    'INVALID_OTP',
+    'invalid otp code',
+    'The code is wrong, expired, already used, or out of attempts.',
+  )
+  async verifyOtp(
+    @Body() dto: OtpVerifyDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthSessionResponse> {
+    const session = await this.authService.verifyOtp(
+      dto.phone,
+      dto.code,
       this.getUserAgent(request),
     );
     this.setRefreshCookie(response, session.refreshToken);

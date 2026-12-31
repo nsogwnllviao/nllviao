@@ -1182,7 +1182,7 @@ describe('Admin API (e2e, real Postgres)', () => {
         errorCode: null,
       });
 
-      const ledger = await prisma.usageLedger.findUnique({
+      const ledger = await prisma.usageLedger.findFirst({
         where: { jobId: failedJob.id },
         select: { userId: true, candles: true },
       });

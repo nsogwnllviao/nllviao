@@ -39,7 +39,7 @@ describe('validateEnv', () => {
       FORECAST_RESULTS_CONSUMER_ENABLED: true,
       FORECAST_RESULTS_BLOCK_MS: 5000,
       FORECAST_RESULTS_CLAIM_IDLE_MS: 60000,
-      FORECAST_MAX_RESULT_BYTES: 524288,
+      FORECAST_MAX_RESULT_BYTES: 1048576,
       FORECAST_RETRY_ENABLED: true,
       FORECAST_MAX_ATTEMPTS: 3,
       FORECAST_RETRY_BASE_SECONDS: 5,
@@ -68,6 +68,7 @@ describe('validateEnv', () => {
       THROTTLE_ENABLED: true,
       ENABLE_SWAGGER: false,
       MAIL_MODE: 'disabled',
+      SMS_MODE: 'disabled',
       MAIL_FROM: 'no-reply@signalo.local',
       MAIL_OUTBOX_DIR: 'data/mail-outbox',
       SMTP_HOST: '',
@@ -169,6 +170,7 @@ describe('validateEnv', () => {
       THROTTLE_ENABLED: true,
       ENABLE_SWAGGER: true,
       MAIL_MODE: 'disabled',
+      SMS_MODE: 'disabled',
       MAIL_FROM: 'no-reply@signalo.local',
       MAIL_OUTBOX_DIR: 'data/mail-outbox',
       SMTP_HOST: '',
@@ -207,6 +209,22 @@ describe('validateEnv', () => {
         BILLING_MODE: 'manual',
       }),
     ).toThrow('BILLING_MODE must not be manual when NODE_ENV=production');
+  });
+
+  it('rejects SMS_MODE=log in production and invalid SMS_MODE values', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_ENV,
+        NODE_ENV: 'production',
+        SMS_MODE: 'log',
+      }),
+    ).toThrow('SMS_MODE must not be log when NODE_ENV=production');
+
+    expect(() => validateEnv({ ...VALID_ENV, SMS_MODE: 'gateway' })).toThrow(
+      'SMS_MODE must be one of disabled, log',
+    );
+
+    expect(validateEnv({ ...VALID_ENV, SMS_MODE: 'log' }).SMS_MODE).toBe('log');
   });
 
   it('requires a merchant id when BILLING_MODE=zarinpal', () => {
@@ -476,7 +494,7 @@ describe('validateEnv', () => {
       FORECAST_RESULTS_CONSUMER_ENABLED: true,
       FORECAST_RESULTS_BLOCK_MS: 5000,
       FORECAST_RESULTS_CLAIM_IDLE_MS: 60000,
-      FORECAST_MAX_RESULT_BYTES: 524288,
+      FORECAST_MAX_RESULT_BYTES: 1048576,
     });
   });
 

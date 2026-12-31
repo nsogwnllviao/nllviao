@@ -9,7 +9,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { FormField } from "@/components/auth/form-field";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -241,18 +241,49 @@ function getCreateForecastErrorMessage(error: unknown): string {
   return messages.forecastUnexpectedError;
 }
 
+function getPrefillSymbol(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const trimmed = value.trim();
+
+  if (
+    !trimmed ||
+    trimmed.length > SYMBOL_MAX_LENGTH ||
+    !SYMBOL_PATTERN.test(trimmed)
+  ) {
+    return null;
+  }
+
+  return trimmed;
+}
+
+function getPrefillStrategy(value: string | null): string {
+  const trimmed = value?.trim() ?? "";
+
+  return trimmed && trimmed.length <= 64 ? trimmed : "";
+}
+
 export function ForecastForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const [initialPrefill] = useState(() => ({
+    symbol: getPrefillSymbol(searchParams?.get("symbol") ?? null),
+    strategy: getPrefillStrategy(searchParams?.get("strategy") ?? null),
+  }));
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [usageLoading, setUsageLoading] = useState(true);
   const [usageError, setUsageError] = useState<string | null>(null);
-  const [mode, setMode] = useState<ForecastMode>("forecast");
+  const [mode, setMode] = useState<ForecastMode>(
+    initialPrefill.strategy ? "strategy" : "forecast",
+  );
   const [strategies, setStrategies] = useState<StrategySummary[]>([]);
   const [strategiesLoading, setStrategiesLoading] = useState(true);
   const [strategiesError, setStrategiesError] = useState<string | null>(null);
-  const [strategyId, setStrategyId] = useState("");
+  const [strategyId, setStrategyId] = useState(initialPrefill.strategy);
   const [market, setMarket] = useState<ForecastMarket>("crypto");
-  const [symbol, setSymbol] = useState("BTCUSDT");
+  const [symbol, setSymbol] = useState(initialPrefill.symbol ?? "BTCUSDT");
   const [timeframe, setTimeframe] = useState<ForecastTimeframe>("4h");
   const [session, setSession] = useState<ForecastSession>(DEFAULT_SESSION);
   const [analysis, setAnalysis] = useState<ForecastAnalysis[]>([
@@ -347,7 +378,21 @@ export function ForecastForm() {
 
       setStrategies(list);
       setStrategiesError(null);
-      setStrategyId((current) => current || list[0]?.id || "");
+
+      const wanted = list.find(
+        (item) => item.id === initialPrefill.strategy,
+      );
+
+      if (wanted) {
+        setStrategyId(wanted.id);
+        setTimeframe(wanted.defaultTimeframe);
+      } else {
+        setStrategyId((current) =>
+          current && list.some((item) => item.id === current)
+            ? current
+            : list[0]?.id || "",
+        );
+      }
     } catch {
       if (controller.signal.aborted) {
         return;
@@ -364,7 +409,7 @@ export function ForecastForm() {
         strategiesController.current = null;
       }
     }
-  }, []);
+  }, [initialPrefill]);
 
   useEffect(() => {
     void (async () => {

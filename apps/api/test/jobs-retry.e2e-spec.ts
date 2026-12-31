@@ -105,7 +105,7 @@ describe('Job retry and sweeper (e2e, real Postgres and Redis)', () => {
   }
 
   async function usageFor(jobId: string) {
-    return prisma.usageLedger.findUnique({ where: { jobId } });
+    return prisma.usageLedger.findFirst({ where: { jobId } });
   }
 
   async function createJob(): Promise<string> {

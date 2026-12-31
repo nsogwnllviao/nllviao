@@ -120,6 +120,17 @@ curl -k -X POST https://localhost/api/auth/refresh -b cookies.txt -c cookies.txt
 
 پاسخ `200` فقط `{"accessToken":"<access-token>"}` است. `logout` همیشه `204` می‌دهد، حتی وقتی cookie وجود ندارد.
 
+### ورود با کد یک‌بارمصرف موبایل (OTP)
+
+```bash
+curl -k -X POST https://localhost/api/auth/otp/request \
+  -H "Content-Type: application/json" -d '{"phone":"09123456789"}'
+curl -k -X POST https://localhost/api/auth/otp/verify \
+  -H "Content-Type: application/json" -d '{"phone":"09123456789","code":"123456"}'
+```
+
+کد ۶ رقمی با هش SHA-256 ذخیره می‌شود، ۵ دقیقه اعتبار و حداکثر ۵ تلاش دارد و پس از تأیید موفق نشست مثل `login` صادر می‌شود (cookie هم ست می‌شود). شماره ناشناخته، حساب فقط-موبایل با اشتراک رایگان می‌سازد. ارسال کد به `SMS_MODE` وابسته است (پیش‌فرض `disabled` → پاسخ `503 SMS_NOT_CONFIGURED`؛ `log` فقط برای توسعه و در production رد می‌شود). اتصال درگاه واقعی پیامک نیازمند اعتبارنامه است.
+
 ### تشخیص استفاده‌ی مجدد از refresh token (issue #34)
 
 هر refresh موفق، توکن قبلی را revoke و توکن جدیدی در همان session (خانواده) صادر می‌کند. اگر توکنی که قبلاً چرخیده (revoked شده) دوباره ارائه شود:
@@ -198,7 +209,24 @@ curl -k -X POST https://localhost/api/forecast \
 `analysis` و `method` برای سازگاری v1 اجباری‌اند اما در حالت استراتژی نادیده گرفته می‌شوند.
 timeframe باید در `timeframes` استراتژی باشد. نتیجه همچنان `forecast.v1` است و بلوک‌های
 اختیاری `strategy` و `chart` را برای UI/چارت دارد. جزئیات overlay در
-[`STRATEGY_CHARTS_FA.md`](STRATEGY_CHARTS_FA.md) آمده است.
+[`STRATEGY_CHARTS_FA.md`](STRATEGY_CHARTS_FA.md) آمده است. شناسه‌های `alirezastrategy*` همان
+«Spot Strategy» هستند (تغییر فقط نام نمایشی کاتالوگ است).
+
+### سیگنال‌یاب (Signal Finder) از همان endpoint
+
+با فیلد اختیاری `signalFinder` همان `POST /api/forecast` روی چند نماد اسکن می‌کند؛ نتیجه در بلوک
+`signalFinder` برمی‌گردد و تصویر چارت (`chartImage`) در صدر نتیجه وب نمایش داده می‌شود:
+
+```bash
+curl -k -X POST https://localhost/api/forecast \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "market": "crypto", "symbol": "BTCUSDT", "timeframe": "4h",
+    "analysis": ["technical"], "method": ["ml"], "candles": 500, "session": "utc",
+    "signalFinder": {"model": "technicalview_no_ai", "symbols": ["BTCUSDT", "ETHUSDT"], "maxSignals": 5}
+  }'
+```
 
 با API key همین درخواست انجام می‌شود؛ فقط header را عوض کنید:
 
@@ -219,14 +247,18 @@ curl -k https://localhost/api/plans
 
 پاسخ usage شامل `planId`، `periodStart`/`periodEnd`، `daily` (با `resetsAt`)، `monthly`، `concurrent` و `maxCandles` است. مرزها UTC هستند. `monthly.used` بر اساس ستون ذخیره‌شده `periodStart` ردیف‌های `usage_ledger` در بازه دوره جاری شمرده می‌شود (نه `createdAt`)؛ در تمدید زودهنگام همان پلن، دوره زنجیره می‌شود (`currentPeriodStart` قبلیِ پایان دوره) و مصرف دوره قبل ریست می‌شود. سقف `daily` همچنان با `createdAt` روز UTC است. در پاسخ `GET /api/plans` قیمت پلن‌ها با فیلد `priceToman` و `currency: "IRT"` (تومان) برمی‌گردد.
 
+برای پلن‌های کردیتی (`monthlyCredits > 0`) پاسخ usage فیلد افزوده `credits` دارد: `{used, limit, remaining, windowStart, windowEnd, carried}` بر اساس پنجره‌های ۳۰روزه دوره. مصرف واقعی هر اجرای موفق با فرمول `ceil(B×C×max(1,elapsed_ms/2000))` کسر می‌شود (`modules/metering/credit-formula.ts` و رجیستری قابلیت در `feature-registry.ts`)؛ جزئیات در [`../plans/CREDIT_BILLING_OTP_SPOT_FINDER_CHART_FA.md`](../plans/CREDIT_BILLING_OTP_SPOT_FINDER_CHART_FA.md). پلن‌های فروش: تازه‌کار ۲۰٬۰۰۰، مبنا ۴۰٬۰۰۰، Trader Plus با ۴۸٬۰۰۰ و Trader Pro با ۶۰٬۰۰۰ کردیت در ماه.
+
 `POST /api/subscriptions` با body `{"planId":"free"}` پلن رایگان را فعال/تأیید می‌کند و `POST /payments/checkout` خرید پلن پرداختی را شروع می‌کند؛ هر دو فقط با Bearer JWT کار می‌کنند و `X-API-Key` برای آن‌ها `403 FORBIDDEN` می‌گیرد (فعال‌سازی اشتباه می‌تواند اشتراک پرداختی فعال را لغو کند). پلن پرداختی وقتی `BILLING_MODE=disabled` است با `501` و کد `PAYMENT_PROVIDER_NOT_CONFIGURED` رد می‌شود. برای خرید پلن پرداختی در حالت `BILLING_MODE=zarinpal`:
 
 ```bash
 curl -k -X POST https://localhost/api/payments/checkout \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"planId":"pro"}'
+  -d '{"planId":"trader_base","durationMonths":6}'
 ```
+
+`durationMonths` می‌تواند `1` (پیش‌فرض)، `6` یا `12` باشد؛ مبلغ به‌ترتیب با تخفیف ماهانه ۰٪/۵٪/۲۵٪ محاسبه می‌شود. فعال‌سازی خرید پولی دوره جدید را از زمان خرید شروع می‌کند و اگر خرید در سه روز پایانی دوره قبلی باشد، موجودی بیش از ۵۰۰ کردیت به دوره جدید منتقل می‌شود.
 
 پاسخ `201`:
 

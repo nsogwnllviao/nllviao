@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LoginForm } from "@/components/auth/login-form";
+import { LoginTabs } from "@/components/auth/login-tabs";
 import { messages } from "@/lib/messages";
 import { profileMessages } from "@/lib/profile-messages";
 
@@ -21,7 +21,7 @@ export default function LoginPage() {
         <p className="text-sm leading-7 text-muted">{messages.loginSubtitle}</p>
       </div>
 
-      <LoginForm />
+      <LoginTabs />
 
       <div className="space-y-2 text-sm text-muted">
         <p>

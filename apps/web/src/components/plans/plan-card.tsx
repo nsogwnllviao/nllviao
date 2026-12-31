@@ -1,11 +1,34 @@
+import { useState } from "react";
 import { formatDateTime, formatNumber, getPlanLabel as getPlanLabelById } from "@/lib/format";
 import { messages } from "@/lib/messages";
 import { CheckIcon } from "@/components/ui/icons";
 import type {
   ForecastAnalysis,
   ForecastMethod,
+  PaymentDurationMonths,
   PlanSummary,
 } from "@/lib/contracts";
+
+const DURATION_OPTIONS: Array<{
+  value: PaymentDurationMonths;
+  label: string;
+  factor: number;
+}> = [
+  { value: 1, label: messages.plansDuration1Month, factor: 1 },
+  { value: 6, label: messages.plansDuration6Months, factor: 0.95 },
+  { value: 12, label: messages.plansDuration12Months, factor: 0.75 },
+];
+
+export function getDurationTotalToman(
+  monthlyPriceToman: number,
+  durationMonths: PaymentDurationMonths,
+): number {
+  const factor =
+    DURATION_OPTIONS.find((option) => option.value === durationMonths)
+      ?.factor ?? 1;
+
+  return Math.round(monthlyPriceToman * durationMonths * factor);
+}
 
 function getPlanLabel(plan: PlanSummary): string {
   const label = getPlanLabelById(plan.id);
@@ -69,7 +92,7 @@ export interface PlanCardProps {
   isDisabled?: boolean;
   currentPeriodStart?: string | null;
   currentPeriodEnd?: string | null;
-  onActivate: (plan: PlanSummary) => void;
+  onActivate: (plan: PlanSummary, durationMonths?: PaymentDurationMonths) => void;
 }
 
 export function PlanCard({
@@ -81,8 +104,11 @@ export function PlanCard({
   currentPeriodEnd,
   onActivate,
 }: PlanCardProps) {
+  const [durationMonths, setDurationMonths] =
+    useState<PaymentDurationMonths>(1);
   const isFree = plan.id === "free";
-  const isFeatured = plan.id === "pro" && !isCurrent;
+  const isPaid = plan.priceToman > 0;
+  const isFeatured = plan.id === "trader_base" && !isCurrent;
   const isDark = isFeatured;
   const isRenewal = isCurrent && !isFree && plan.priceToman > 0;
   const isBusy = isActivating;
@@ -200,6 +226,19 @@ export function PlanCard({
           </span>
           <span>{messages.plansMonthlyQuota(formatNumber(plan.monthlyJobQuota))}</span>
         </li>
+        {plan.monthlyCredits !== undefined ? (
+          <li className="flex items-start gap-2.5">
+            <span
+              aria-hidden="true"
+              className={`mt-1.5 grid h-4 w-4 shrink-0 place-items-center rounded-full ${isDark ? "bg-mint-400/15 text-mint-300" : "bg-mint-100 text-mint-800"}`}
+            >
+              <CheckIcon className="h-2.5 w-2.5" />
+            </span>
+            <span>
+              {messages.plansMonthlyCredits(formatNumber(plan.monthlyCredits))}
+            </span>
+          </li>
+        ) : null}
         <li className="flex items-start gap-2.5">
           <span
             aria-hidden="true"
@@ -281,10 +320,65 @@ export function PlanCard({
         </div>
       </div>
 
+      {isPaid ? (
+        <div className="relative mt-5">
+          <p
+            id={`plan-${plan.id}-duration-label`}
+            className={`text-xs font-semibold ${subtleTextClasses}`}
+          >
+            {messages.plansDurationLabel}
+          </p>
+          <div
+            role="group"
+            aria-labelledby={`plan-${plan.id}-duration-label`}
+            className="mt-2 grid grid-cols-3 gap-1.5"
+          >
+            {DURATION_OPTIONS.map((option) => {
+              const selected = durationMonths === option.value;
+
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={isDisabled || isActivating}
+                  onClick={() => {
+                    setDurationMonths(option.value);
+                  }}
+                  className={`rounded-xl border px-2 py-2 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                    selected
+                      ? isDark
+                        ? "border-mint-400 bg-mint-400/15 text-mint-200"
+                        : "border-ink bg-ink text-mint-200"
+                      : isDark
+                        ? "border-white/15 text-paper/80 hover:border-white/30"
+                        : "border-line bg-white/60 text-ink-soft hover:border-line-strong"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className={`mt-2 text-center text-caption ${subtleTextClasses}`}>
+            {messages.plansDurationTotal(
+              formatNumber(getDurationTotalToman(plan.priceToman, durationMonths)),
+              getCurrencyLabel(plan.currency),
+            )}
+          </p>
+        </div>
+      ) : null}
+
       <div className="relative mt-auto pt-6">
         <button
           type="button"
-          onClick={() => onActivate(plan)}
+          onClick={() => {
+            if (isPaid) {
+              onActivate(plan, durationMonths);
+            } else {
+              onActivate(plan);
+            }
+          }}
           disabled={disabled}
           aria-busy={isBusy}
           aria-describedby={!isFree ? paidNoteId : undefined}

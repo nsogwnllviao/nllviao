@@ -805,6 +805,26 @@
           "type": "null"
         }
       ]
+    },
+    "chartImage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ChartImage"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "signalFinder": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SignalFinderResult"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "$defs": {
@@ -1851,6 +1871,72 @@
         "latencyMs"
       ],
       "title": "LlmAnalysis",
+      "type": "object"
+    },
+    "ChartImage": {
+      "additionalProperties": false,
+      "properties": {
+        "mimeType": {"const": "image/png"},
+        "imageBase64": {"type": "string", "minLength": 1, "maxLength": 2000000},
+        "width": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "height": {"type": "integer", "minimum": 1, "maximum": 10000}
+      },
+      "required": ["mimeType", "imageBase64", "width", "height"],
+      "title": "ChartImage",
+      "type": "object"
+    },
+    "SignalFinderItem": {
+      "additionalProperties": false,
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9._=/-]+$"
+        },
+        "rank": {"type": "integer", "minimum": 1},
+        "readiness": {"type": "string", "enum": ["ACTIONABLE", "OBSERVATION", "ERROR"]},
+        "direction": {
+          "anyOf": [
+            {"type": "string", "enum": ["long", "short", "stayout"]},
+            {"type": "null"}
+          ]
+        },
+        "entryPrice": {
+          "anyOf": [
+            {"type": "number"},
+            {"type": "null"}
+          ]
+        },
+        "stopLoss": {
+          "anyOf": [
+            {"type": "number"},
+            {"type": "null"}
+          ]
+        },
+        "durationMs": {"type": "integer", "minimum": 0}
+      },
+      "required": ["symbol", "rank", "readiness", "direction", "entryPrice", "stopLoss", "durationMs"],
+      "title": "SignalFinderItem",
+      "type": "object"
+    },
+    "SignalFinderResult": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {"type": "string", "minLength": 1, "maxLength": 64},
+        "timeframe": {
+          "type": "string",
+          "enum": ["1m", "5m", "15m", "30m", "1h", "4h", "12h", "1d"]
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"$ref": "#/$defs/SignalFinderItem"}
+        }
+      },
+      "required": ["model", "timeframe", "items"],
+      "title": "SignalFinderResult",
       "type": "object"
     }
   }

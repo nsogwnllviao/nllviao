@@ -56,7 +56,8 @@ const proPlan: PlanSummary = {
   maxConcurrentJobs: 5,
   allowedAnalyses: ["technical", "indicator"],
   allowedMethods: ["ml", "dl"],
-  priceToman: 190000,
+  monthlyCredits: 40000,
+  priceToman: 1830000,
   currency: "IRT",
 };
 
@@ -326,7 +327,7 @@ describe("PlansContent", () => {
           payment: {
             id: "payment-1",
             status: "PENDING",
-            amountToman: 190000,
+            amountToman: 1830000,
             currency: "IRT",
             redirectUrl:
               "https://sandbox.zarinpal.com/pg/StartPay/S00000000000000000000000000000000001",
@@ -350,11 +351,63 @@ describe("PlansContent", () => {
     expect(checkoutCalls).toHaveLength(1);
     expect(checkoutCalls[0][1]).toMatchObject({
       method: "POST",
-      body: JSON.stringify({ planId: "pro" }),
+      body: JSON.stringify({ planId: "pro", durationMonths: 1 }),
     });
     expect(navigate).toHaveBeenCalledWith(
       "https://sandbox.zarinpal.com/pg/StartPay/S00000000000000000000000000000000001",
     );
+  });
+
+  it("sends the selected 12-month duration to checkout", async () => {
+    const userEventInstance = userEvent.setup();
+    const navigate = vi.fn();
+
+    mocks.apiFetch.mockImplementation((path: string) => {
+      if (path === "/plans") {
+        return Promise.resolve({ plans: [freePlan, proPlan] });
+      }
+
+      if (path === "/me") {
+        return Promise.resolve({ user, subscription: freeSubscription });
+      }
+
+      if (path === "/me/usage") {
+        return Promise.resolve(freeUsage);
+      }
+
+      if (path === "/payments/checkout") {
+        return Promise.resolve({
+          payment: {
+            id: "payment-12",
+            status: "PENDING",
+            amountToman: 16470000,
+            currency: "IRT",
+            redirectUrl: "https://sandbox.zarinpal.com/pg/StartPay/S12",
+          },
+        });
+      }
+
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+
+    render(<PlansContent navigate={navigate} />);
+
+    await userEventInstance.click(
+      await screen.findByRole("button", {
+        name: messages.plansDuration12Months,
+      }),
+    );
+    await userEventInstance.click(
+      screen.getByRole("button", { name: messages.plansBuyPaid }),
+    );
+
+    const checkoutCalls = getCalls("/payments/checkout");
+
+    expect(checkoutCalls).toHaveLength(1);
+    expect(checkoutCalls[0][1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ planId: "pro", durationMonths: 12 }),
+    });
   });
 
   it("shows a safe message when Zarinpal checkout fails", async () => {

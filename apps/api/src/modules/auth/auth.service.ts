@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -21,6 +21,7 @@ import {
   passwordResetEmail,
   verificationEmail,
 } from '../mail/templates';
+import { SmsService } from '../sms/sms.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { UsersService } from '../users/users.service';
 import { PublicUser } from '../users/users.types';
@@ -33,7 +34,7 @@ import {
 } from './auth.types';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-import { AuthTokenService } from './services/auth-token.service';
+import { AuthTokenService, hashAuthToken } from './services/auth-token.service';
 import { PasswordHasher } from './services/password-hasher.service';
 import { generateRefreshToken, hashRefreshToken } from './utils/refresh-token';
 
@@ -95,6 +96,89 @@ function emailTaken(): ConflictException {
   });
 }
 
+const OTP_TTL_MS = 5 * 60_000;
+const OTP_MAX_ATTEMPTS = 5;
+
+function invalidPhone(): BadRequestException {
+  return new BadRequestException({
+    code: 'INVALID_PHONE',
+    message: 'invalid phone number',
+  });
+}
+
+function invalidOtp(): UnauthorizedException {
+  return new UnauthorizedException({
+    code: 'INVALID_OTP',
+    message: 'invalid otp code',
+  });
+}
+
+function smsNotConfigured(): ServiceUnavailableException {
+  return new ServiceUnavailableException({
+    code: 'SMS_NOT_CONFIGURED',
+    message: 'sms delivery is not configured',
+  });
+}
+
+export function passwordNotSet(): ConflictException {
+  return new ConflictException({
+    code: 'PASSWORD_NOT_SET',
+    message:
+      'account uses OTP login; set a password after OTP verification is not available yet',
+  });
+}
+
+function generateOtpCode(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, '0');
+}
+
+function uniqueViolationTarget(error: unknown): string {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  ) {
+    const meta = error.meta as { target?: unknown } | undefined;
+    const target = meta?.target;
+
+    if (Array.isArray(target)) {
+      return target.map((entry) => String(entry)).join(',');
+    }
+
+    if (typeof target === 'string') {
+      return target;
+    }
+  }
+
+  return '';
+}
+
+/**
+ * Normalizes an Iranian mobile number to the canonical `09xxxxxxxxx` form.
+ * Accepts `+98…`, `98…`, `0098…` and `09…` inputs (spaces/dashes tolerated,
+ * Persian/Arabic digits folded to ASCII). Returns null for anything else.
+ */
+export function normalizeIranianPhone(input: unknown): string | null {
+  if (typeof input !== 'string') {
+    return null;
+  }
+
+  const ascii = input
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\s\-()]/g, '');
+
+  const international =
+    /^\+98(9\d{9})$/.exec(ascii) ??
+    /^0098(9\d{9})$/.exec(ascii) ??
+    /^98(9\d{9})$/.exec(ascii);
+
+  if (international) {
+    return `0${international[1]}`;
+  }
+
+  return /^09\d{9}$/.test(ascii) ? ascii : null;
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -112,6 +196,10 @@ export class AuthService {
     private readonly mailService: MailService,
     private readonly authTokenService: AuthTokenService,
     config: ConfigService,
+    // Optional only so the pre-existing unit harnesses (which construct this
+    // service positionally without SMS) keep compiling; Nest always injects
+    // the real SmsService and the OTP paths reject when it is missing.
+    private readonly smsService?: SmsService,
   ) {
     this.refreshTokenTtlDays = config.getOrThrow<number>(
       'REFRESH_TOKEN_TTL_DAYS',
@@ -178,10 +266,11 @@ export class AuthService {
     const email = dto.email.trim().toLowerCase();
     const user = await this.usersService.findAuthByEmail(email);
 
-    if (!user) {
+    if (!user || user.passwordHash === null) {
       // Pay the same Argon2id cost as the wrong-password path below:
       // skipping it made unknown emails answer in ~1ms instead of ~30ms,
-      // which leaks whether an address is registered (issue #70).
+      // which leaks whether an address is registered (issue #70). Phone-only
+      // (OTP) accounts land here too: they have no password credential.
       await this.passwordHasher.verifyDummy(dto.password);
       throw invalidCredentials();
     }
@@ -209,6 +298,228 @@ export class AuthService {
     });
 
     return this.issueSession(this.usersService.toPublicUser(user), userAgent);
+  }
+
+  /**
+   * Requests a 6-digit OTP code for a mobile number. Unknown numbers get a
+   * phone-only account (synthetic internal email, no password, verified
+   * phone, free subscription) created in the same transaction that
+   * invalidates any previous unused code and stores the new code's SHA-256
+   * hash (5-minute expiry). Delivery goes through SmsService; when SMS is
+   * disabled the request fails with 503 before anything is written.
+   */
+  async requestOtp(phoneInput: string): Promise<void> {
+    const phone = normalizeIranianPhone(phoneInput);
+
+    if (!phone) {
+      throw invalidPhone();
+    }
+
+    if (!this.smsService?.configured) {
+      throw smsNotConfigured();
+    }
+
+    let code = generateOtpCode();
+    let tokenHash = hashAuthToken(code);
+    // Set when a previous attempt lost the find-or-create race (P2002 on
+    // phone/email): the retry re-fetches the winner's account in a fresh
+    // transaction (the failed attempt's transaction is aborted by Postgres)
+    // and ensures its free subscription idempotently instead of creating
+    // a duplicate.
+    let userRaceRefetch = false;
+    const maxAttempts = 5;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const now = new Date();
+
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          let user = await tx.user.findUnique({ where: { phone } });
+
+          if (!user) {
+            user = await tx.user.create({
+              data: {
+                phone,
+                email: `otp+${phone}@phone.signalo.invalid`,
+                passwordHash: null,
+                emailVerifiedAt: now,
+              },
+            });
+
+            await this.subscriptionsService.createFreeForUser(tx, user.id);
+          } else if (user.disabledAt !== null) {
+            throw accountDisabled();
+          } else if (userRaceRefetch) {
+            await this.subscriptionsService.ensureActiveSubscriptionInTransaction?.(
+              tx,
+              user.id,
+            );
+          }
+
+          await tx.authToken.updateMany({
+            where: {
+              userId: user.id,
+              purpose: AuthTokenPurpose.OTP_LOGIN,
+              usedAt: null,
+            },
+            data: { usedAt: now },
+          });
+
+          await tx.authToken.create({
+            data: {
+              userId: user.id,
+              purpose: AuthTokenPurpose.OTP_LOGIN,
+              tokenHash,
+              attempts: 0,
+              expiresAt: new Date(now.getTime() + OTP_TTL_MS),
+            },
+          });
+        });
+        break;
+      } catch (error) {
+        if (!isUniqueConstraintError(error) || attempt === maxAttempts - 1) {
+          throw error;
+        }
+
+        const target = uniqueViolationTarget(error).toLowerCase();
+
+        if (target.includes('token')) {
+          // Hash collision with an existing token row: regenerate the code
+          // (no SMS has been sent yet) and retry in a fresh transaction.
+          code = generateOtpCode();
+          tokenHash = hashAuthToken(code);
+        } else if (
+          target.includes('phone') ||
+          target.includes('email') ||
+          target.includes('subscription')
+        ) {
+          userRaceRefetch = true;
+        } else {
+          // Unknown P2002 target could be either case; regenerating the
+          // code is safe here and the refetch path ensures the subscription.
+          code = generateOtpCode();
+          tokenHash = hashAuthToken(code);
+          userRaceRefetch = true;
+        }
+      }
+    }
+
+    await this.smsService.sendOtpCode(phone, code);
+  }
+
+  /**
+   * Verifies an OTP code (constant-time hash comparison, max 5 attempts,
+   * single use) and issues a session exactly like password login.
+   */
+  async verifyOtp(
+    phoneInput: string,
+    code: string,
+    userAgent?: string,
+  ): Promise<SessionResult> {
+    const phone = normalizeIranianPhone(phoneInput);
+
+    if (!phone || !/^\d{6}$/.test(code)) {
+      throw invalidOtp();
+    }
+
+    const candidate = Buffer.from(hashAuthToken(code), 'hex');
+    const now = new Date();
+
+    // Outcomes are returned (not thrown) so the attempts increment commits
+    // even when the code is wrong; the 401 is raised after the transaction.
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const account = await tx.user.findUnique({ where: { phone } });
+
+      if (!account) {
+        return { kind: 'invalid' as const };
+      }
+
+      if (account.disabledAt !== null) {
+        return { kind: 'disabled' as const };
+      }
+
+      // Lock the AuthToken row before reading attempts/usedAt so concurrent
+      // verify attempts serialize: wrong-code increments and the single-use
+      // consume below cannot race each other or a parallel verify.
+      const lockedRows = await tx.$queryRaw<
+        Array<{
+          id: string;
+          token_hash: string;
+          attempts: number;
+          expires_at: Date;
+          used_at: Date | null;
+        }>
+      >`
+        SELECT id, token_hash, attempts, expires_at, used_at
+        FROM "auth_tokens"
+        WHERE user_id = ${account.id}::uuid
+          AND purpose = 'OTP_LOGIN'::"AuthTokenPurpose"
+          AND used_at IS NULL
+        ORDER BY created_at DESC
+        LIMIT 1
+        FOR UPDATE
+      `;
+      const locked = lockedRows[0];
+
+      if (!locked) {
+        return { kind: 'invalid' as const };
+      }
+
+      const tokenId = locked.id;
+      const tokenAttempts = locked.attempts;
+
+      if (locked.expires_at.getTime() <= now.getTime()) {
+        return { kind: 'invalid' as const };
+      }
+
+      const stored = Buffer.from(locked.token_hash, 'hex');
+      const matches =
+        stored.length === candidate.length &&
+        timingSafeEqual(stored, candidate);
+
+      if (!matches) {
+        const attempts = tokenAttempts + 1;
+
+        await tx.authToken.update({
+          where: { id: tokenId },
+          data:
+            attempts >= OTP_MAX_ATTEMPTS
+              ? { attempts, usedAt: now }
+              : { attempts },
+        });
+
+        return { kind: 'invalid' as const };
+      }
+
+      const consumed = await tx.authToken.updateMany({
+        where: { id: tokenId, usedAt: null },
+        data: { usedAt: now },
+      });
+
+      if (consumed.count !== 1) {
+        return { kind: 'invalid' as const };
+      }
+
+      await tx.user.update({
+        where: { id: account.id },
+        data: { lastLoginAt: now },
+      });
+
+      return { kind: 'session' as const, user: account };
+    });
+
+    if (outcome.kind === 'disabled') {
+      throw accountDisabled();
+    }
+
+    if (outcome.kind === 'invalid') {
+      throw invalidOtp();
+    }
+
+    return this.issueSession(
+      this.usersService.toPublicUser(outcome.user),
+      userAgent,
+    );
   }
 
   async refresh(
@@ -368,6 +679,11 @@ export class AuthService {
       });
     }
 
+    // Phone-only (OTP) accounts have no current password to verify.
+    if (user.passwordHash === null) {
+      throw invalidCredentials();
+    }
+
     const matches = await this.passwordHasher.verify(
       user.passwordHash,
       currentPassword,
@@ -432,6 +748,13 @@ export class AuthService {
     // and turn the endpoint into an enumeration oracle (issue #70).
     if (!user || user.disabledAt !== null) {
       return;
+    }
+
+    // Phone-only (OTP) accounts have no password to reset and their synthetic
+    // address must never receive mail. This intentionally breaks the silent
+    // 202 above for this known dead end so the caller gets a clear error.
+    if (user.passwordHash === null) {
+      throw passwordNotSet();
     }
 
     void this.deliverPasswordResetEmail(user).catch((error: unknown) => {
@@ -564,6 +887,10 @@ export class AuthService {
         code: 'UNAUTHORIZED',
         message: 'authentication required',
       });
+    }
+
+    if (user.passwordHash === null) {
+      throw invalidCredentials();
     }
 
     const matches = await this.passwordHasher.verify(

@@ -165,7 +165,7 @@
   },
   {
     "id": "alirezastrategy",
-    "name": "Alireza Strategy",
+    "name": "Spot Strategy",
     "family": "alirezastrategy",
     "engine": "alirezastrategy",
     "preset": "body",
@@ -178,7 +178,7 @@
   },
   {
     "id": "alirezastrategy_shadow",
-    "name": "Alireza Strategy Shadow",
+    "name": "Spot Strategy Shadow",
     "family": "alirezastrategy",
     "engine": "alirezastrategy",
     "preset": "shadow",
@@ -186,12 +186,12 @@
     "default_timeframe": "4h",
     "chart_profile": "full",
     "use_ml": false,
-    "description": "Wick-anchored shadow variant of the Alireza strategy for comparison.",
+    "description": "Wick-anchored shadow variant of the Spot strategy for comparison.",
     "enabled": true
   },
   {
     "id": "alirezastrategy_relaxed",
-    "name": "Alireza Strategy Relaxed",
+    "name": "Spot Strategy Relaxed",
     "family": "alirezastrategy",
     "engine": "alirezastrategy",
     "preset": "relaxed",
@@ -199,7 +199,7 @@
     "default_timeframe": "4h",
     "chart_profile": "full",
     "use_ml": false,
-    "description": "Alireza strategy with largest-in-viewport LEG selection and preview context.",
+    "description": "Spot strategy with largest-in-viewport LEG selection and preview context.",
     "enabled": true
   }
 ]

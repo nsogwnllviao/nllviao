@@ -116,5 +116,21 @@ export function getPlanLabel(planId: string): string {
     return messages.planPro;
   }
 
+  if (planId === "trader_starter") {
+    return messages.planTraderStarter;
+  }
+
+  if (planId === "trader_base") {
+    return messages.planTraderBase;
+  }
+
+  if (planId === "trader_plus") {
+    return messages.planTraderPlus;
+  }
+
+  if (planId === "trader_pro") {
+    return messages.planTraderPro;
+  }
+
   return planId;
 }

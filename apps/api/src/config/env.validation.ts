@@ -2,11 +2,13 @@ const NODE_ENV_VALUES = ['development', 'test', 'production'] as const;
 const LOG_LEVEL_VALUES = ['error', 'warn', 'log', 'debug', 'verbose'] as const;
 const BILLING_MODE_VALUES = ['disabled', 'manual', 'zarinpal'] as const;
 const MAIL_MODE_VALUES = ['disabled', 'log', 'smtp'] as const;
+const SMS_MODE_VALUES = ['disabled', 'log'] as const;
 
 export type NodeEnv = (typeof NODE_ENV_VALUES)[number];
 export type LogLevel = (typeof LOG_LEVEL_VALUES)[number];
 export type BillingMode = (typeof BILLING_MODE_VALUES)[number];
 export type MailMode = (typeof MAIL_MODE_VALUES)[number];
+export type SmsMode = (typeof SMS_MODE_VALUES)[number];
 
 const DEFAULT_NODE_ENV: NodeEnv = 'development';
 const DEFAULT_PORT = 3001;
@@ -32,7 +34,7 @@ const DEFAULT_FORECAST_RESULTS_CONSUMER_GROUP = 'forecast-api';
 const DEFAULT_FORECAST_RESULTS_CONSUMER_ENABLED = true;
 const DEFAULT_FORECAST_RESULTS_BLOCK_MS = 5000;
 const DEFAULT_FORECAST_RESULTS_CLAIM_IDLE_MS = 60000;
-const DEFAULT_FORECAST_MAX_RESULT_BYTES = 524288;
+const DEFAULT_FORECAST_MAX_RESULT_BYTES = 1048576;
 const DEFAULT_FORECAST_RETRY_ENABLED = true;
 const DEFAULT_FORECAST_MAX_ATTEMPTS = 3;
 const DEFAULT_FORECAST_RETRY_BASE_SECONDS = 5;
@@ -66,6 +68,7 @@ const DEFAULT_HEALTH_READY_CACHE_TTL_MS = 5000;
 const DEFAULT_THROTTLE_ENABLED = true;
 const DEFAULT_ENABLE_SWAGGER = false;
 const DEFAULT_MAIL_MODE: MailMode = 'disabled';
+const DEFAULT_SMS_MODE: SmsMode = 'disabled';
 const DEFAULT_MAIL_FROM = 'no-reply@signalo.local';
 const DEFAULT_MAIL_OUTBOX_DIR = 'data/mail-outbox';
 const DEFAULT_SMTP_PORT = 587;
@@ -134,6 +137,7 @@ export interface EnvConfig {
   THROTTLE_ENABLED: boolean;
   ENABLE_SWAGGER: boolean;
   MAIL_MODE: MailMode;
+  SMS_MODE: SmsMode;
   MAIL_FROM: string;
   MAIL_OUTBOX_DIR: string;
   SMTP_HOST: string;
@@ -629,6 +633,18 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     errors.push('MAIL_MODE must not be log when NODE_ENV=production');
   }
 
+  const smsModeRaw = readOptionalString(config, 'SMS_MODE') ?? DEFAULT_SMS_MODE;
+  const smsMode = isOneOf(smsModeRaw, SMS_MODE_VALUES)
+    ? smsModeRaw
+    : (() => {
+        errors.push('SMS_MODE must be one of disabled, log');
+        return DEFAULT_SMS_MODE;
+      })();
+
+  if (nodeEnv === 'production' && smsMode === 'log') {
+    errors.push('SMS_MODE must not be log when NODE_ENV=production');
+  }
+
   const mailFrom = readBoundedString(
     config,
     'MAIL_FROM',
@@ -997,6 +1013,7 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     THROTTLE_ENABLED: throttleEnabled,
     ENABLE_SWAGGER: enableSwagger,
     MAIL_MODE: mailMode,
+    SMS_MODE: smsMode,
     MAIL_FROM: mailFrom,
     MAIL_OUTBOX_DIR: mailOutboxDir,
     SMTP_HOST: smtpHost,
