@@ -17,6 +17,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
   return {
     id: 'free',
     name: 'Free',
+    monthlyCreditQuota: 2000,
     monthlyJobQuota: 20,
     dailyJobQuota: 5,
     maxCandles: 1000,
@@ -46,6 +47,10 @@ function makeSubscription(
     status: SubscriptionStatus.ACTIVE,
     currentPeriodStart: new Date(now.getTime() - DAY_IN_MS),
     currentPeriodEnd: new Date(now.getTime() + 29 * DAY_IN_MS),
+    creditBalance: 2000,
+    creditBalanceAtPurchase: 2000,
+    renewalWindowEndsAt: new Date(now.getTime() + 26 * DAY_IN_MS),
+    carriedCreditAmount: 0,
     createdAt: now,
     updatedAt: now,
     plan,
@@ -132,6 +137,7 @@ describe('SubscriptionsService', () => {
   const proPlan = makePlan({
     id: 'pro',
     name: 'Pro',
+    monthlyCreditQuota: 60000,
     monthlyJobQuota: 500,
     dailyJobQuota: 50,
     maxCandles: 5000,
@@ -399,6 +405,10 @@ describe('SubscriptionsService', () => {
         currentPeriodStart: previousEnd,
         currentPeriodEnd: new Date(previousEnd.getTime() + 30 * DAY_IN_MS),
         planName: proPlan.name,
+        creditBalance: 60000,
+        creditBalanceAtPurchase: 60000,
+        carriedCreditAmount: 0,
+        renewalWindowEndsAt: new Date(previousEnd.getTime() + 27 * DAY_IN_MS),
       },
       include: { plan: true },
     });
@@ -479,6 +489,8 @@ describe('SubscriptionsService', () => {
       status: SubscriptionStatus.ACTIVE,
       currentPeriodStart: new Date(now.getTime() - 20 * DAY_IN_MS),
       currentPeriodEnd: previousEnd,
+      creditBalance: 1234,
+      plan: { monthlyCreditQuota: 60000 },
     });
     tx.subscription.update.mockResolvedValue(extended);
 
@@ -493,6 +505,7 @@ describe('SubscriptionsService', () => {
       data: {
         currentPeriodStart: previousEnd,
         currentPeriodEnd: newEnd,
+        creditBalance: 1234 + 60000,
       },
       include: { plan: true },
     });

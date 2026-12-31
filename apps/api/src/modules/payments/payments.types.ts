@@ -14,6 +14,7 @@ export interface PaymentSummary {
   createdAt: Date;
   planName: string;
   subscriptionId: string | null;
+  durationMonths: number;
   plan: PlanSummary;
 }
 
@@ -21,6 +22,7 @@ export interface CheckoutPayment {
   id: string;
   status: PaymentStatus;
   amountToman: number;
+  durationMonths: number;
   currency: string;
   redirectUrl: string;
 }

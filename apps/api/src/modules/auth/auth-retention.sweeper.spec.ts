@@ -74,6 +74,10 @@ describe('AuthRetentionSweeper', () => {
           findMany: refreshFindMany,
           deleteMany: refreshDeleteMany,
         },
+        otpChallenge: {
+          findMany: jest.fn().mockResolvedValue([]),
+          deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        },
       } as unknown as PrismaService,
       buildConfig(configOverrides),
       logger,
@@ -104,6 +108,7 @@ describe('AuthRetentionSweeper', () => {
     await expect(sweeper.sweepOnce(NOW)).resolves.toEqual({
       deletedAuthTokens: 3,
       deletedRefreshTokens: 2,
+      deletedOtpChallenges: 0,
     });
 
     expect(deleteStale).toHaveBeenCalledWith(NOW, {
@@ -124,7 +129,7 @@ describe('AuthRetentionSweeper', () => {
 
     expect(log).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^auth_retention_sweep deletedAuthTokens=3 deletedRefreshTokens=2 batches=1 durationMs=\d+ cutoff=2026-10-15T12:00:00\.000Z$/,
+        /^auth_retention_sweep deletedAuthTokens=3 deletedRefreshTokens=2 deletedOtpChallenges=0 batches=1 durationMs=\d+ cutoff=2026-10-15T12:00:00\.000Z$/,
       ),
     );
   });
@@ -135,6 +140,7 @@ describe('AuthRetentionSweeper', () => {
     await expect(sweeper.sweepOnce(NOW)).resolves.toEqual({
       deletedAuthTokens: 0,
       deletedRefreshTokens: 0,
+      deletedOtpChallenges: 0,
     });
 
     const query = refreshFindMany.mock.calls[0][0] as {
@@ -177,13 +183,16 @@ describe('AuthRetentionSweeper', () => {
     await expect(sweeper.sweepOnce(NOW)).resolves.toEqual({
       deletedAuthTokens: 0,
       deletedRefreshTokens: 0,
+      deletedOtpChallenges: 0,
     });
 
     expect(refreshDeleteMany).toHaveBeenCalledWith({
       where: { id: { in: ['rt-1'] }, ...eligibleWhere(DEFAULT_CUTOFF) },
     });
     expect(log).toHaveBeenCalledWith(
-      expect.stringContaining('deletedRefreshTokens=0 batches=1'),
+      expect.stringContaining(
+        'deletedRefreshTokens=0 deletedOtpChallenges=0 batches=1',
+      ),
     );
   });
 
@@ -202,12 +211,15 @@ describe('AuthRetentionSweeper', () => {
     await expect(sweeper.sweepOnce(NOW)).resolves.toEqual({
       deletedAuthTokens: 0,
       deletedRefreshTokens: 6,
+      deletedOtpChallenges: 0,
     });
 
     expect(refreshFindMany).toHaveBeenCalledTimes(3);
     expect(refreshDeleteMany).toHaveBeenCalledTimes(3);
     expect(log).toHaveBeenCalledWith(
-      expect.stringContaining('deletedRefreshTokens=6 batches=3'),
+      expect.stringContaining(
+        'deletedRefreshTokens=6 deletedOtpChallenges=0 batches=3',
+      ),
     );
   });
 
@@ -223,6 +235,7 @@ describe('AuthRetentionSweeper', () => {
     await expect(sweeper.sweepOnce(NOW)).resolves.toEqual({
       deletedAuthTokens: 0,
       deletedRefreshTokens: 2,
+      deletedOtpChallenges: 0,
     });
 
     expect(refreshFindMany).toHaveBeenCalledTimes(2);
@@ -238,6 +251,7 @@ describe('AuthRetentionSweeper', () => {
     await expect(sweeper.sweepOnce(NOW)).resolves.toEqual({
       deletedAuthTokens: 0,
       deletedRefreshTokens: 1,
+      deletedOtpChallenges: 0,
     });
 
     expect(refreshFindMany).toHaveBeenCalledTimes(1);
@@ -250,6 +264,7 @@ describe('AuthRetentionSweeper', () => {
     await expect(sweeper.sweepOnce(NOW)).resolves.toEqual({
       deletedAuthTokens: 0,
       deletedRefreshTokens: 0,
+      deletedOtpChallenges: 0,
     });
 
     expect(deleteStale).toHaveBeenCalledWith(NOW, {
@@ -259,7 +274,7 @@ describe('AuthRetentionSweeper', () => {
     expect(refreshDeleteMany).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining(
-        'deletedAuthTokens=0 deletedRefreshTokens=0 batches=0',
+        'deletedAuthTokens=0 deletedRefreshTokens=0 deletedOtpChallenges=0 batches=0',
       ),
     );
   });

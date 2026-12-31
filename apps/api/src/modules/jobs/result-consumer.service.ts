@@ -521,6 +521,10 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
           },
         });
 
+        // Settle the reserved credit estimate against worker metering in
+        // the same transaction (falls back to the estimate without it).
+        await this.metering.settleUsage(tx, envelope.jobId, envelope.metering);
+
         return { kind: 'done' as const };
       }
 

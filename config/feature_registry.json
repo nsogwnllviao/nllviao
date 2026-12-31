@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "defaultFeatureId": "forecast",
+  "note": "Single feature registry for credit metering (PDF s4): complexity=C, timeScore=D (reference seconds). Charged=ceil(B*C*max(1,elapsedMs/2000)), B from S=0.6*C+0.4*D.",
+  "features": {
+    "forecast": {
+      "complexity": 6,
+      "timeScore": 4
+    },
+    "technicalview_ai": {
+      "complexity": 8,
+      "timeScore": 6
+    },
+    "technicalview_no_ai": {
+      "complexity": 5,
+      "timeScore": 3
+    },
+    "technicalviewsimple_ai": {
+      "complexity": 6,
+      "timeScore": 4
+    },
+    "technicalviewsimple_no_ai": {
+      "complexity": 4,
+      "timeScore": 2
+    },
+    "candlepattern": {
+      "complexity": 7,
+      "timeScore": 5
+    },
+    "candlepattern_no_ml": {
+      "complexity": 3,
+      "timeScore": 1.5
+    },
+    "scalp_vwap_pullback": {
+      "complexity": 4,
+      "timeScore": 2
+    },
+    "scalp_breakout_retest": {
+      "complexity": 4,
+      "timeScore": 2
+    },
+    "scalp_support_resistance_rejection": {
+      "complexity": 4,
+      "timeScore": 2
+    },
+    "scalprelaxed_vwap_pullback": {
+      "complexity": 4,
+      "timeScore": 2
+    },
+    "scalprelaxed_breakout_retest": {
+      "complexity": 4,
+      "timeScore": 2
+    },
+    "scalprelaxed_support_resistance_rejection": {
+      "complexity": 4,
+      "timeScore": 2
+    },
+    "spot": {
+      "complexity": 7,
+      "timeScore": 5
+    },
+    "spot_shadow": {
+      "complexity": 7,
+      "timeScore": 5
+    },
+    "spot_relaxed": {
+      "complexity": 8,
+      "timeScore": 6
+    },
+    "signal_finder": {
+      "complexity": 9,
+      "timeScore": 9
+    }
+  }
+}

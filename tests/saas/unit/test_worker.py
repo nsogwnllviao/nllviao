@@ -255,7 +255,10 @@ def test_strategy_job_publishes_running_and_strategy_result(
     payload = json.loads(JOB_PAYLOAD)
     payload["request"]["strategy"] = "technicalview_no_ai"
     streams = FakeStreams()
-    worker = Worker(_settings(), streams=streams)
+    # The static chart image is rendered fail-soft after compute; inject a
+    # no-op renderer here so this compute-path test keeps asserting that
+    # matplotlib stays out of the happy path.
+    worker = Worker(_settings(), streams=streams, chart_renderer=lambda result: None)
 
     assert worker.process_message(_message(json.dumps(payload))) is True
 
@@ -303,7 +306,10 @@ def test_strategy_success_duration_includes_compute_time(
     payload = json.loads(JOB_PAYLOAD)
     payload["request"]["strategy"] = "technicalview_no_ai"
     streams = FakeStreams()
-    worker = Worker(_settings(), streams=streams)
+    # The static chart image is rendered fail-soft after compute; inject a
+    # no-op renderer here so this compute-path test keeps asserting that
+    # matplotlib stays out of the happy path.
+    worker = Worker(_settings(), streams=streams, chart_renderer=lambda result: None)
 
     assert worker.process_message(_message(json.dumps(payload))) is True
 
@@ -769,3 +775,74 @@ def test_trim_disabled_skips_jobs_stream_inspection(
 
     assert streams.ack_calls
     assert streams.trim_calls == []
+
+
+def test_signal_finder_job_attaches_signals_metering_and_chart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    frame = pd.DataFrame({"close": [100.0]})
+    monkeypatch.setattr(
+        worker_module,
+        "load_candles",
+        lambda params, fixture_csv=None, **kwargs: (frame, "fixture"),
+    )
+    monkeypatch.setattr(
+        worker_module, "run_strategy", lambda *args, **kwargs: object()
+    )
+
+    def fake_build(run, request, **kwargs):
+        fixture = json.loads(
+            (FIXTURES / "forecast-result.strategy.json").read_text(encoding="utf-8")
+        )
+        from signalo.saas.contracts import parse_forecast_result
+
+        return parse_forecast_result(json.dumps(fixture))
+
+    monkeypatch.setattr(worker_module, "build_strategy_result", fake_build)
+
+    def fake_scanner(model, analysis_candles, chart_candles):
+        assert model == "spot_shadow"
+        return {
+            "signals": [
+                {
+                    "signal_rank": 1,
+                    "symbol": "BTCUSDT",
+                    "timeframe": "4h",
+                    "direction": "LONG",
+                    "status": "READY",
+                    "entry": 100.0,
+                    "tp": 110.0,
+                    "sl": 90.0,
+                    "market_rank": {
+                        "volatility_rank": 1,
+                        "volume_rank": 2,
+                        "volatility_24h_pct": 4.5,
+                        "quote_volume_24h": 99.0,
+                        "scan_rank": 1,
+                    },
+                }
+            ]
+        }
+
+    payload = json.loads(JOB_PAYLOAD)
+    payload["request"]["strategy"] = "signal_finder"
+    streams = FakeStreams()
+    worker = Worker(
+        _settings(),
+        streams=streams,
+        signal_scanner=fake_scanner,
+        chart_renderer=lambda result: "data:image/png;base64,AAAA",
+    )
+
+    assert worker.process_message(_message(json.dumps(payload))) is True
+
+    envelope = parse_result(streams.added[1][1])
+    assert envelope.status.value == "OK"
+    assert envelope.metering is not None
+    assert envelope.metering.featureId == "signal_finder"
+    assert envelope.metering.complexity == 9
+    assert envelope.result is not None
+    assert envelope.result.strategy is not None
+    assert envelope.result.strategy.id == "signal_finder"
+    assert envelope.result.strategy.signals[0].symbol == "BTCUSDT"
+    assert envelope.result.chartImage.startswith("data:image/png;base64,")

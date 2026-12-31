@@ -20,6 +20,7 @@ vi.mock("@/lib/profile-api", () => ({
 const plan: PlanSummary = {
   id: "pro",
   name: "Pro",
+  monthlyCreditQuota: 2000,
   monthlyJobQuota: 100,
   dailyJobQuota: 10,
   maxCandles: 5000,
@@ -34,6 +35,7 @@ function makePayment(id: string, status: PaymentStatus): PaymentSummary {
   return {
     id,
     status,
+    durationMonths: 1,
     amountToman: 100000,
     currency: "IRT",
     provider: "zarinpal",

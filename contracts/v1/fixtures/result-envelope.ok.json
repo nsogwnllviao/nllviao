@@ -184,5 +184,11 @@
         "message": "fixture data source is synthetic"
       }
     ]
+  },
+  "metering": {
+    "featureId": "technicalview_ai",
+    "elapsedMs": 4200,
+    "complexity": 8,
+    "timeScore": 6
   }
 }

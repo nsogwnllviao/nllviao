@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { messages } from "@/lib/messages";
+import { fetchPlansServer } from "@/lib/plans-api";
+import type { PlanSummary } from "@/lib/contracts";
+import { getPlanLabel } from "@/lib/format";
 import { ArrowLeftIcon, CheckIcon, ShieldCheckIcon } from "@/components/ui/icons";
 
+export const revalidate = 60;
+
 export const metadata: Metadata = {
-  title: "قیمت‌گذاری سیگنالو — پلن رایگان و حرفه‌ای با پرداخت امن زرین‌پال",
+  title: "قیمت‌گذاری سیگنالو — پلن‌های کردیتی تریدر با پرداخت امن زرین‌پال",
   description:
-    "مقایسه پلن‌های سیگنالو: رایگان (۲۰ پیش‌بینی ماهانه، ۵ روزانه، ۱۰۰۰ کندل) و حرفه‌ای (۵۰۰ ماهانه، ۵۰ روزانه، ۵۰۰۰ کندل، ۱۹۰ هزار تومان در ماه). فعال‌سازی آنی، پرداخت امن زرین‌پال، لغو آسان.",
+    "مقایسه پلن‌های سیگنالو: تریال رایگان و چهار پلن تریدر با کردیت ماهانه، قیمت‌های ۱/۶/۱۲ ماهه و پرداخت امن زرین‌پال. مصرف بر اساس کردیت محاسبه می‌شود و مانده کردیت در شرایط مشخص به دوره بعد منتقل می‌شود.",
   keywords: [
     "قیمت سیگنالو",
-    "پلن رایگان تحلیل بازار",
-    "اشتراک حرفه‌ای ترید",
+    "پلن کردیتی تحلیل بازار",
+    "اشتراک تریدر سیگنالو",
     "خرید سیگنال ارز دیجیتال",
     "زرین‌پال",
   ],
@@ -21,52 +26,43 @@ export const metadata: Metadata = {
     url: "/pricing",
     siteName: "سیگنالو",
     title: "قیمت‌گذاری سیگنالو",
-    description: "رایگان شروع کنید؛ حرفه‌ای با ۱۹۰ هزار تومان در ماه ادامه دهید.",
+    description: "پلن‌های کردیتی تریدر سیگنالو؛ از تریال رایگان تا تریدر پرو.",
   },
   robots: { index: true, follow: true },
 };
 
-const rows: Array<{ label: string; free: string; pro: string }> = [
-  { label: "قیمت ماهانه", free: "رایگان", pro: "۱۹۰٬۰۰۰ تومان" },
-  { label: "پیش‌بینی ماهانه", free: "۲۰", pro: "۵۰۰" },
-  { label: "پیش‌بینی روزانه", free: "۵", pro: "۵۰" },
-  { label: "حداکثر کندل هر تحلیل", free: "۱٬۰۰۰", pro: "۵٬۰۰۰" },
-  { label: "اجرای هم‌زمان", free: "۲", pro: "۵" },
-  { label: "تحلیل‌های مجاز", free: "تکنیکال، بنیادی، کندل، اندیکاتور", pro: "تکنیکال، بنیادی، کندل، اندیکاتور" },
-  { label: "روش‌های مجاز", free: "ML و DL", pro: "ML و DL" },
-  { label: "استراتژی‌های آماده", free: "دارد", pro: "دارد (اولویت صف)" },
-  { label: "نمودار تعاملی + JSON خام", free: "دارد", pro: "دارد" },
-  { label: "پشتیبانی", free: "بلاگ و سؤالات متداول", pro: "اولویت‌دار" },
-];
-
 const faqs = [
   {
-    q: "چگونه پلن رایگان را فعال کنم؟",
-    a: "کافی است ثبت‌نام کنید؛ اشتراک رایگان به‌صورت خودکار فعال می‌شود و نیازی به کارت بانکی یا پرداخت نیست. از داشبورد می‌توانید مصرف روزانه/ماهانه را ببینید.",
+    q: "کردیت چیست و چطور مصرف می‌شود؟",
+    a: "هر تحلیل بر اساس پیچیدگی استراتژی و زمان اجرایش کردیت مصرف می‌کند. قبل از اجرا، برآورد کردیت از موجودی‌تان رزرو می‌شود و پس از پایان، مصرف واقعی (بر اساس زمان واقعی اجرا) تسویه می‌شود؛ اگر اجرا ناموفق باشد، رزرو آزاد می‌شود. موجودی و مصرف را در بخش پلن‌ها و مصرف داشبورد می‌بینید.",
   },
   {
-    q: "پرداخت پلن حرفه‌ای چگونه انجام می‌شود؟",
-    a: "با زدن دکمه خرید در صفحه پلن‌ها (داخل داشبورد) به درگاه امن زرین‌پال منتقل می‌شوید. پس از پرداخت موفق، اشتراک ۳۰ روزه فعال و شماره پیگیری نمایش داده می‌شود.",
+    q: "قیمت‌ها شامل مالیات است؟",
+    a: "مبالغ پلن‌ها قیمت نهایی پرداختی هستند؛ مبلغ اضافه‌ای تحت عنوان مالیات دوباره روی آن‌ها اعمال نمی‌شود. قیمت نهایی خرید ۶ ماهه با ۵٪ و ۱۲ ماهه با ۲۵٪ تخفیف ماهانه در صفحه خرید و درگاه نمایش داده می‌شود؛ مبلغ قابل پرداخت همیشه توسط سرور محاسبه می‌شود.",
+  },
+  {
+    q: "مانده کردیت به دوره بعد منتقل می‌شود؟",
+    a: "بله، با دو شرط: خرید جدید را تا ۳ روز مانده به پایان دوره فعلی انجام دهید و موجودی باقی‌مانده‌تان بیش از ۵۰۰ کردیت باشد. در این صورت همان مقدار به موجودی اول دوره جدید اضافه و در اشتراک ثبت می‌شود؛ در غیر این صورت منتقل نمی‌شود.",
+  },
+  {
+    q: "پرداخت چگونه انجام می‌شود؟",
+    a: "با زدن دکمه خرید در صفحه پلن‌ها (داخل داشبورد) و انتخاب مدت ۱، ۶ یا ۱۲ ماه، به درگاه امن زرین‌پال منتقل می‌شوید. پس از پرداخت موفق، اشتراک و کردیت دوره فعال و شماره پیگیری نمایش داده می‌شود.",
   },
   {
     q: "اگر پرداخت ناموفق یا لغو شود چه می‌شود؟",
     a: "هیچ تغییری در پلن فعلی ایجاد نمی‌شود. اگر مبلغی کسر شده باشد، با شماره پیگیری زرین‌پال به پشتیبانی پیام دهید تا بررسی شود.",
   },
   {
-    q: "آیا می‌توانم از حرفه‌ای به رایگان برگردم؟",
-    a: "بله. پس از پایان دوره ۳۰ روزه، در صورت عدم تمدید، به‌صورت خودکار به پلن رایگان برمی‌گردید و داده‌ها و گزارش‌های قبلی حفظ می‌شوند.",
-  },
-  {
-    q: "سهمیه‌ها چه زمانی ریست می‌شوند؟",
-    a: "سهمیه روزانه هر روز و سهمیه ماهانه اول دوره اشتراک ریست می‌شود. زمان دقیق بازنشانی روزانه را در داشبورد (بخش مصرف و سهمیه) می‌بینید.",
-  },
-  {
-    q: "آیا قیمت‌ها شامل مالیات است؟",
-    a: "مبالغ نمایشی به تومان و نهایی درگاه است؛ هزینه اضافه‌ای در سیگنالو دریافت نمی‌شود.",
+    q: "آیا می‌توانم اشتراک را تمدید نکنم؟",
+    a: "بله. پس از پایان دوره، در صورت عدم تمدید، به‌صورت خودکار به تریال رایگان برمی‌گردید و داده‌ها و گزارش‌های قبلی حفظ می‌شوند.",
   },
 ];
 
-function JsonLd() {
+function fmt(value: number): string {
+  return value.toLocaleString("fa-IR");
+}
+
+function JsonLd({ plans }: { plans: PlanSummary[] }) {
   return (
     <script
       type="application/ld+json"
@@ -75,36 +71,75 @@ function JsonLd() {
           "@context": "https://schema.org",
           "@type": "Product",
           name: "اشتراک سیگنالو",
-          description: "پیش‌بینی هوشمند بازار با تحلیل چندلایه و مدل‌های ML/DL",
+          description: "تحلیل و پیش‌بینی بازار با مصرف کردیتی بر اساس پیچیدگی و زمان اجرا",
           brand: { "@type": "Brand", name: "سیگنالو" },
-          offers: [
-            { "@type": "Offer", name: "رایگان", price: "0", priceCurrency: "IRT" },
-            { "@type": "Offer", name: "حرفه‌ای ماهانه", price: "190000", priceCurrency: "IRT" },
-          ],
+          offers: plans.map((plan) => ({
+            "@type": "Offer",
+            name: getPlanLabel(plan.id),
+            price: String(plan.priceToman),
+            priceCurrency: plan.currency,
+          })),
         }),
       }}
     />
   );
 }
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  let plans: PlanSummary[] = [];
+
+  try {
+    plans = await fetchPlansServer();
+  } catch {
+    plans = [];
+  }
+
+  const rows: Array<{ label: string; values: string[] }> = [
+    {
+      label: "قیمت ماهانه",
+      values: plans.map((plan) =>
+        plan.priceToman === 0 ? "رایگان" : `${fmt(plan.priceToman)} تومان`,
+      ),
+    },
+    {
+      label: "کردیت در ماه",
+      values: plans.map((plan) => fmt(plan.monthlyCreditQuota)),
+    },
+    {
+      label: "پیش‌بینی روزانه (سقف تریال)",
+      values: plans.map((plan) => fmt(plan.dailyJobQuota)),
+    },
+    {
+      label: "حداکثر کندل هر تحلیل",
+      values: plans.map((plan) => fmt(plan.maxCandles)),
+    },
+    {
+      label: "اجرای هم‌زمان",
+      values: plans.map((plan) => fmt(plan.maxConcurrentJobs)),
+    },
+    {
+      label: "تحلیل‌ها و روش‌ها",
+      values: plans.map(() => "تکنیکال، بنیادی، کندل، اندیکاتور — ML و DL"),
+    },
+  ];
+
   return (
     <>
-      <JsonLd />
+      <JsonLd plans={plans} />
       <section aria-labelledby="pricing-hero" className="relative overflow-hidden rounded-panel border border-line bg-paper p-6 shadow-card sm:p-8 lg:p-10">
         <div className="relative max-w-3xl">
           <p className="eyebrow">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-mint-500" />
-            قیمت‌گذاری شفاف — بدون هزینه پنهان
+            قیمت‌گذاری شفاف بر اساس کردیت — بدون هزینه پنهان
           </p>
           <h1 id="pricing-hero" className="mt-3 text-3xl font-black leading-[1.4] tracking-tight text-ink sm:text-4xl">
-            رایگان شروع کنید، وقتی جدی شدید حرفه‌ای شوید
+            رایگان شروع کنید، با کردیت دقیق‌تر ادامه دهید
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-8 text-muted sm:text-subtitle sm:leading-9">
-            پلن رایگان برای آشنایی با موتور کافی است: ۲۰ پیش‌بینی در ماه، همه
-            تحلیل‌ها و هر دو روش ML/DL. پلن حرفه‌ای برای تریدرهای فعال با ۵۰۰
-            پیش‌بینی ماهانه، سقف کندل ۵ برابر و اجرای هم‌زمان بیشتر، فقط ۱۹۰
-            هزار تومان در ماه.
+            مصرف هر تحلیل بر اساس پیچیدگی استراتژی و زمان واقعی اجرایش
+            محاسبه می‌شود؛ ساده‌تر ارزان‌تر، سنگین‌تر گران‌تر. چهار پلن
+            تریدر با کردیت ماهانه متفاوت دارید و خرید ۶ یا ۱۲ ماهه تخفیف
+            ماهانه دارد.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link href="/register" className="btn-primary">
@@ -121,95 +156,117 @@ export default function PricingPage() {
       {/* CARDS */}
       <section aria-labelledby="pricing-cards" className="mt-8">
         <h2 id="pricing-cards" className="sr-only">پلن‌ها</h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <article className="flex flex-col rounded-card border border-line bg-paper p-6 shadow-card sm:p-8">
-            <h3 className="text-lg font-black text-ink">رایگان</h3>
-            <p className="mt-1 text-xs leading-6 text-muted">برای تست موتور و تحلیل‌های گاه‌به‌گاه</p>
-            <p className="mt-4 flex items-end gap-2">
-              <span className="text-4xl font-black text-ink">رایگان</span>
-              <span className="pb-1.5 text-xs text-muted">برای همیشه</span>
-            </p>
-            <ul className="mt-5 space-y-2.5 text-body leading-7 text-muted">
-              {["۲۰ پیش‌بینی در ماه + ۵ در روز", "حداکثر ۱٬۰۰۰ کندل در هر تحلیل", "۲ اجرای هم‌زمان", "همه تحلیل‌ها: تکنیکال، بنیادی، کندل، اندیکاتور", "هر دو روش ML و DL + استراتژی‌های آماده", "نمودار تعاملی و JSON خام"].map((t) => (
-                <li key={t} className="flex items-start gap-2">
-                  <CheckIcon className="mt-1.5 h-4 w-4 shrink-0 text-mint-600" />
-                  {t}
-                </li>
-              ))}
-            </ul>
-            <Link href="/register" className="btn-secondary mt-6 w-full">شروع رایگان</Link>
-            <p className="mt-2 text-center text-caption text-muted">بدون نیاز به کارت بانکی</p>
-          </article>
+        {plans.length === 0 ? (
+          <p className="rounded-2xl border border-line bg-paper px-4 py-3.5 text-sm text-muted">
+            اطلاعات پلن‌ها در حال حاضر در دسترس نیست؛ لطفاً چند دقیقه دیگر دوباره تلاش کنید.
+          </p>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {plans.map((plan) => {
+              const featured = plan.id === "trader_plus";
+              const isFree = plan.priceToman === 0;
 
-          <article className="relative flex flex-col rounded-card border-2 border-mint-500 bg-paper p-6 shadow-card sm:p-8">
-            <span className="absolute -top-3.5 start-6 rounded-full bg-mint-500 px-3.5 py-1 text-caption font-black text-white shadow">
-              پیشنهاد سیگنالو
-            </span>
-            <h3 className="text-lg font-black text-ink">حرفه‌ای</h3>
-            <p className="mt-1 text-xs leading-6 text-muted">برای تریدرهای فعال روزانه و تیم‌ها</p>
-            <p className="mt-4 flex items-end gap-2">
-              <span className="text-4xl font-black text-ink">۱۹۰٬۰۰۰</span>
-              <span className="pb-1.5 text-xs text-muted">تومان / ماه (۳۰ روزه)</span>
-            </p>
-            <ul className="mt-5 space-y-2.5 text-body leading-7 text-muted">
-              {["۵۰۰ پیش‌بینی در ماه + ۵۰ در روز", "حداکثر ۵٬۰۰۰ کندل در هر تحلیل", "۵ اجرای هم‌زمان + اولویت صف", "همه تحلیل‌ها و هر دو روش بدون محدودیت", "استراتژی‌های آماده + ستاپ و سفارش ورود", "پرداخت امن زرین‌پال + پشتیبانی اولویت‌دار"].map((t) => (
-                <li key={t} className="flex items-start gap-2">
-                  <CheckIcon className="mt-1.5 h-4 w-4 shrink-0 text-mint-600" />
-                  {t}
-                </li>
-              ))}
-            </ul>
-            <Link href="/register" className="btn-primary mt-6 w-full">
-              خرید پلن حرفه‌ای
-              <ArrowLeftIcon className="h-4 w-4" />
-            </Link>
-            <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-caption text-muted">
-              <ShieldCheckIcon className="h-3.5 w-3.5 text-mint-700" />
-              پرداخت امن از طریق زرین‌پال — تمدید ۳۰ روزه
-            </p>
-          </article>
-        </div>
+              return (
+                <article
+                  key={plan.id}
+                  className={`relative flex flex-col rounded-card bg-paper p-6 shadow-card sm:p-8 ${featured ? "border-2 border-mint-500" : "border border-line"}`}
+                >
+                  {featured ? (
+                    <span className="absolute -top-3.5 start-6 rounded-full bg-mint-500 px-3.5 py-1 text-caption font-black text-white shadow">
+                      پیشنهاد سیگنالو
+                    </span>
+                  ) : null}
+                  <h3 className="text-lg font-black text-ink">{getPlanLabel(plan.id)}</h3>
+                  <p className="mt-4 flex items-end gap-2">
+                    <span className="text-4xl font-black text-ink">
+                      {isFree ? "رایگان" : fmt(plan.priceToman)}
+                    </span>
+                    <span className="pb-1.5 text-xs text-muted">
+                      {isFree ? "تریال شروع" : "تومان / ماه"}
+                    </span>
+                  </p>
+                  <ul className="mt-5 space-y-2.5 text-body leading-7 text-muted">
+                    {[
+                      `${fmt(plan.monthlyCreditQuota)} کردیت در ماه`,
+                      `حداکثر ${fmt(plan.maxCandles)} کندل در هر تحلیل`,
+                      `${fmt(plan.maxConcurrentJobs)} اجرای هم‌زمان`,
+                      "همه تحلیل‌ها و هر دو روش ML و DL",
+                      "استراتژی‌های آماده شامل Spot و Signal Finder",
+                      isFree ? "بدون نیاز به کارت بانکی" : "پرداخت امن زرین‌پال",
+                    ].map((t) => (
+                      <li key={t} className="flex items-start gap-2">
+                        <CheckIcon className="mt-1.5 h-4 w-4 shrink-0 text-mint-600" />
+                        {t}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    href="/register"
+                    className={`${featured ? "btn-primary" : "btn-secondary"} mt-6 w-full`}
+                  >
+                    {isFree ? "شروع رایگان" : `خرید ${getPlanLabel(plan.id)}`}
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* TABLE */}
-      <section aria-labelledby="pricing-table" className="mt-10 space-y-4">
-        <h2 id="pricing-table" className="section-heading text-2xl">مقایسه دقیق پلن‌ها</h2>
-        <div
-          className="overflow-x-auto rounded-2xl border border-line bg-paper shadow-card focus-visible:outline-2 focus-visible:outline-offset-2"
-          role="region"
-          aria-label={messages.pricingComparisonTableLabel}
-          tabIndex={0}
-        >
-          <table className="w-full min-w-[42rem] border-collapse text-start text-body">
-            <caption className="sr-only">جدول مقایسه پلن رایگان و حرفه‌ای</caption>
-            <thead>
-              <tr className="border-b border-line bg-canvas/60">
-                <th scope="col" className="px-4 py-3 text-xs font-black text-ink">قابلیت</th>
-                <th scope="col" className="px-4 py-3 text-xs font-black text-ink">رایگان</th>
-                <th scope="col" className="px-4 py-3 text-xs font-black text-mint-800">حرفه‌ای ★</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={r.label} className={i % 2 === 0 ? "bg-paper" : "bg-canvas/40"}>
-                  <th scope="row" className="px-4 py-3 font-bold text-ink-soft">{r.label}</th>
-                  <td className="px-4 py-3 text-muted">{r.free}</td>
-                  <td className="px-4 py-3 font-semibold text-ink">{r.pro}</td>
+      {plans.length > 0 ? (
+        <section aria-labelledby="pricing-table" className="mt-10 space-y-4">
+          <h2 id="pricing-table" className="section-heading text-2xl">مقایسه دقیق پلن‌ها</h2>
+          <div
+            className="overflow-x-auto rounded-2xl border border-line bg-paper shadow-card focus-visible:outline-2 focus-visible:outline-offset-2"
+            role="region"
+            aria-label={messages.pricingComparisonTableLabel}
+            tabIndex={0}
+          >
+            <table className="w-full min-w-[42rem] border-collapse text-start text-body">
+              <caption className="sr-only">جدول مقایسه پلن‌های سیگنالو</caption>
+              <thead>
+                <tr className="border-b border-line bg-canvas/60">
+                  <th scope="col" className="px-4 py-3 text-xs font-black text-ink">قابلیت</th>
+                  {plans.map((plan) => (
+                    <th
+                      key={plan.id}
+                      scope="col"
+                      className={`px-4 py-3 text-xs font-black ${plan.id === "trader_plus" ? "text-mint-800" : "text-ink"}`}
+                    >
+                      {getPlanLabel(plan.id)}{plan.id === "trader_plus" ? " ★" : ""}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="text-xs leading-6 text-muted">
-          سهمیه‌ها از پنل «پلن‌ها» داخل داشبورد هم قابل مشاهده و خرید است. تغییر سهمیه پلن‌ها فوراً روی اشتراک فعال اعمال می‌شود ولی دوره فعلی بازنشانی نمی‌شود.
-        </p>
-      </section>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={r.label} className={i % 2 === 0 ? "bg-paper" : "bg-canvas/40"}>
+                    <th scope="row" className="px-4 py-3 font-bold text-ink-soft">{r.label}</th>
+                    {r.values.map((value, j) => (
+                      <td
+                        key={`${r.label}-${plans[j]?.id ?? j}`}
+                        className={plans[j]?.id === "trader_plus" ? "px-4 py-3 font-semibold text-ink" : "px-4 py-3 text-muted"}
+                      >
+                        {value}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs leading-6 text-muted">
+            سقف‌های روزانه و ماهانه تعداد اجرا فقط برای تریال رایگان به‌عنوان حد ضدسوءاستفاده اعمال می‌شوند؛ پلن‌های پولی بر اساس موجودی کردیت مدیریت می‌شوند. خرید ۶ ماهه ۵٪ و ۱۲ ماهه ۲۵٪ تخفیف ماهانه دارد و مانده کردیت در شرایط اعلام‌شده (تا ۳ روز مانده به پایان دوره و بیش از ۵۰۰ کردیت) منتقل می‌شود.
+          </p>
+        </section>
+      ) : null}
 
       {/* GUARANTEES */}
       <section aria-label="تضمین‌ها" className="mt-8 grid gap-4 sm:grid-cols-3">
         {[
-          { t: "بدون هزینه پنهان", d: "قیمت نهایی همان است که در درگاه می‌بینید؛ کارمزد اضافه‌ای در سیگنالو نیست." },
-          { t: "لغو آسان", d: "هر وقت بخواهید تمدید نکنید؛ به‌صورت خودکار به رایگان برمی‌گردید و داده‌ها حفظ می‌شود." },
+          { t: "بدون هزینه پنهان", d: "قیمت نهایی همان است که در درگاه می‌بینید؛ مالیات دوباره‌ای روی مبالغ پلن اعمال نمی‌شود." },
+          { t: "لغو آسان", d: "هر وقت بخواهید تمدید نکنید؛ به‌صورت خودکار به تریال رایگان برمی‌گردید و داده‌ها حفظ می‌شود." },
           { t: "پرداخت امن", d: "درگاه زرین‌پال با شماره پیگیری رسمی؛ در صورت مغایرت، پشتیبانی بررسی می‌کند." },
         ].map((g) => (
           <div key={g.t} className="rounded-2xl border border-line bg-paper p-5 shadow-card">
@@ -241,10 +298,10 @@ export default function PricingPage() {
       {/* CTA */}
       <section aria-labelledby="pricing-cta" className="mt-8 rounded-panel border border-mint-200 bg-mint-50 p-6 text-center shadow-card sm:p-10">
         <h2 id="pricing-cta" className="mx-auto max-w-xl text-2xl font-black leading-snug text-ink">
-          هنوز مطمئن نیستید؟ با رایگان شروع کنید
+          هنوز مطمئن نیستید؟ با تریال رایگان شروع کنید
         </h2>
         <p className="mx-auto mt-2 max-w-lg text-sm leading-8 text-muted">
-          ۲۰ پیش‌بینی ماهانه کافی است تا کیفیت موتور را بسنجید؛ هر وقت به سقف خوردید، ارتقا فقط یک کلیک است.
+          با کردیت تریال رایگان کیفیت موتور را بسنجید؛ هر وقت به سقف خوردید، ارتقا فقط یک کلیک است.
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <Link href="/register" className="btn-primary">

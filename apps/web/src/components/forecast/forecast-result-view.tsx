@@ -7,6 +7,7 @@ import { ModelsTable } from "@/components/forecast/models-table";
 import { PriceCard } from "@/components/forecast/price-card";
 import { RiskCard } from "@/components/forecast/risk-card";
 import { SignalCard } from "@/components/forecast/signal-card";
+import { SignalFinderCard } from "@/components/forecast/signal-finder-card";
 import { StrategyCard } from "@/components/forecast/strategy-card";
 import { WarningsList } from "@/components/forecast/warnings-list";
 import { ChartIcon } from "@/components/ui/icons";
@@ -30,17 +31,11 @@ const PriceChart = dynamic(
 
 export function ForecastResultView({ result }: { result: ForecastResult }) {
   const hasCandles = (result.series.candles ?? []).length > 0;
+  const chartImage = result.chartImage ?? null;
+  const isSignalFinder = result.strategy?.id === "signal_finder";
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 lg:grid-cols-2">
-        {result.strategy ? <StrategyCard result={result} /> : null}
-        <PriceCard result={result} />
-        <SignalCard result={result} />
-        <RiskCard result={result} />
-        <LevelsCard result={result} />
-      </div>
-
       <section
         aria-labelledby="price-chart-title"
         className="relative overflow-hidden rounded-3xl border border-line bg-paper p-5 shadow-card sm:p-6"
@@ -57,13 +52,32 @@ export function ForecastResultView({ result }: { result: ForecastResult }) {
           </span>
         </div>
         <div className="mt-4">
-          {hasCandles ? (
+          {chartImage ? (
+            // Static worker-rendered chart (fail-soft); the interactive
+            // chart remains the fallback when no image was produced.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={chartImage}
+              alt={messages.forecastChartImageAlt}
+              className="w-full rounded-2xl"
+            />
+          ) : hasCandles ? (
             <PriceChart result={result} />
           ) : (
             <p className="text-sm text-muted">{messages.forecastChartEmpty}</p>
           )}
         </div>
       </section>
+
+      {isSignalFinder ? <SignalFinderCard result={result} /> : null}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {result.strategy ? <StrategyCard result={result} /> : null}
+        <PriceCard result={result} />
+        <SignalCard result={result} />
+        <RiskCard result={result} />
+        <LevelsCard result={result} />
+      </div>
 
       <ModelsTable result={result} />
       <AdvisorCard result={result} />

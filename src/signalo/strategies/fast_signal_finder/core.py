@@ -162,7 +162,7 @@ def actionability_decision(row: dict[str, Any]) -> tuple[bool, str]:
         return False, "missing_positive_entry_or_stop"
 
     model = str(row.get("model", "")).lower()
-    if model.startswith("alirezastrategy"):
+    if model.startswith(("alirezastrategy", "spot")):
         if status_text != "READY" or str(row.get("setup_state", "")).upper() != "VALIDATED":
             return False, "alireza_setup_not_validated"
         orders = row.get("entry_orders") or []
@@ -334,7 +334,7 @@ class FastSignalFinderService:
         decision_counts: dict[str, int] = {}
         parallel_timeframe_overhang = 0
         stop_reason = "universe_exhausted"
-        max_parallel = 3 if request.model.startswith("alirezastrategy") else 2
+        max_parallel = 3 if request.model.startswith(("alirezastrategy", "spot")) else 2
         parallelism = min(max_parallel, len(timeframes))
         with ThreadPoolExecutor(max_workers=max(1, parallelism), thread_name_prefix="fast-signal-timeframe") as tf_pool:
             for market in order:

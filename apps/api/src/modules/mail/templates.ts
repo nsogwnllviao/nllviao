@@ -146,6 +146,29 @@ export function passwordResetEmail(
   };
 }
 
+export function otpEmail(to: string, code: string): MailMessage {
+  const subject = `کد ورود ${APP_NAME}`;
+
+  return {
+    to,
+    subject,
+    text: [
+      `کد ورود به حساب ${APP_NAME}:`,
+      ``,
+      code,
+      ``,
+      `این کد ۵ دقیقه اعتبار دارد. اگر این درخواست را شما نداده‌اید، این پیام را نادیده بگیرید.`,
+    ].join('\n'),
+    html: wrapHtml(
+      subject,
+      `<h1 style="font-size:20px;margin:0 0 12px">کد ورود</h1>
+       <p>برای ورود به حساب ${APP_NAME} از کد زیر استفاده کنید:</p>
+       <p style="font-size:28px;font-weight:bold;letter-spacing:6px;text-align:center" dir="ltr">${escapeHtml(code)}</p>
+       <p style="color:#6b7269">این کد ۵ دقیقه اعتبار دارد. اگر این درخواست را شما نداده‌اید، این پیام را نادیده بگیرید.</p>`,
+    ),
+  };
+}
+
 export function passwordChangedEmail(to: string): MailMessage {
   const subject = `رمز عبور ${APP_NAME} تغییر کرد`;
 

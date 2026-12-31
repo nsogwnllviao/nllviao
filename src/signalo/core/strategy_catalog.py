@@ -27,13 +27,28 @@ _REQUIRED_FIELDS = {
     "description",
     "enabled",
 }
-_ENGINES = {"technicalview", "candlepattern", "scalp", "alirezastrategy"}
+_ENGINES = {"technicalview", "candlepattern", "scalp", "alirezastrategy", "signal_finder"}
 _PRESETS = {
     "technicalview": {"full", "simple"},
     "candlepattern": {"full", "fast"},
     "scalp": {"strict", "relaxed"},
     "alirezastrategy": {"body", "shadow", "relaxed"},
+    "signal_finder": {"scan"},
 }
+
+# Public ids were renamed (Alireza Strategy -> Spot Strategy); the internal
+# engine/family name stays ``alirezastrategy``. Old ids keep resolving so
+# existing clients do not break.
+STRATEGY_ID_ALIASES = {
+    "alirezastrategy": "spot",
+    "alirezastrategy_shadow": "spot_shadow",
+    "alirezastrategy_relaxed": "spot_relaxed",
+}
+
+
+def resolve_strategy_id(strategy_id: str) -> str:
+    """Map a legacy strategy id alias to its canonical catalog id."""
+    return STRATEGY_ID_ALIASES.get(strategy_id, strategy_id)
 
 
 def _catalog_path(path: str | Path | None = None) -> Path:
@@ -91,7 +106,7 @@ def strategy_map(path: str | Path | None = None) -> dict[str, dict[str, Any]]:
 
 
 def get_strategy(strategy_id: str, path: str | Path | None = None) -> dict[str, Any]:
-    item = strategy_map(path).get(strategy_id)
+    item = strategy_map(path).get(resolve_strategy_id(strategy_id))
     if item is None:
         raise ValueError(f"UNKNOWN_STRATEGY:{strategy_id}")
     return item

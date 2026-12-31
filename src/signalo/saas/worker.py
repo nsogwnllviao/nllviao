@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from redis.exceptions import RedisError
 
 from signalo.core.data_pipeline import MarketDataUnavailable
-from signalo.core.strategy_catalog import get_strategy
+from signalo.core.strategy_catalog import get_strategy, resolve_strategy_id
 from signalo.forecast_core import (
     ForecastParams,
     compute_forecast,
@@ -24,14 +24,21 @@ from signalo.forecast_core import (
 )
 from signalo.strategy_core import run_strategy
 from signalo.strategy_result_builder import build_strategy_result
+from signalo.saas.chart_image import render_chart_image
 from signalo.saas.contracts import (
     ContractError,
     DlqEntry,
+    MeteringInfo,
     ResultEnvelope,
     ResultError,
+    SignalFinderSignal,
+    WarningCode,
+    WarningItem,
     parse_job,
     to_payload,
 )
+from signalo.saas.feature_registry import get_feature
+from signalo.saas.signal_finder_adapter import run_signal_finder
 from signalo.saas.logging import configure_logging
 from signalo.saas.result_builder import (
     ResultTooLargeError,
@@ -170,8 +177,13 @@ class Worker:
         self,
         settings: Settings,
         streams: StreamsClient | None = None,
+        *,
+        signal_scanner=None,
+        chart_renderer=None,
     ) -> None:
         self.settings = settings
+        self._signal_scanner = signal_scanner
+        self._chart_renderer = chart_renderer
         # A blocking XREADGROUP must outlive the client socket timeout. Redis
         # 8.1 defaults the socket timeout to five seconds, which races the
         # default five-second block and produces spurious RedisError logs.
@@ -371,6 +383,49 @@ class Worker:
             pass
         return result
 
+    def _attach_chart_image(self, result):
+        """Attach the fail-soft static PNG chart; never fails the job."""
+        image = None
+        try:
+            renderer = self._chart_renderer or render_chart_image
+            image = renderer(result)
+        except Exception:
+            image = None
+        if image:
+            try:
+                result.chartImage = image
+                if len(to_payload(result).encode("utf-8")) > int(
+                    self.settings.max_result_bytes
+                ):
+                    result.chartImage = None
+                    image = None
+            except Exception:
+                try:
+                    result.chartImage = None
+                except Exception:
+                    pass
+                image = None
+        if not image:
+            try:
+                warnings = list(result.warnings or [])
+                if len(warnings) < 20 and all(
+                    warning.code != WarningCode.CHART_IMAGE_UNAVAILABLE
+                    for warning in warnings
+                ):
+                    warnings.append(
+                        WarningItem(
+                            code=WarningCode.CHART_IMAGE_UNAVAILABLE,
+                            message=(
+                                "static chart image unavailable; "
+                                "interactive chart unchanged"
+                            ),
+                        )
+                    )
+                    result.warnings = warnings
+            except Exception:
+                pass
+        return result
+
     def process_message(self, message: StreamMessage) -> bool:
         payload = message.payload
         if payload is None or not payload.strip():
@@ -453,12 +508,25 @@ class Worker:
                 else None
             )
             df, data_source = load_candles(params, fixture_csv=fixture_csv)
+            resolved_strategy_id = (
+                resolve_strategy_id(request.strategy) if request.strategy else None
+            )
+            feature = get_feature(resolved_strategy_id)
+            compute_started = time.monotonic()
+            metering = None
             if request.strategy:
                 strategy = get_strategy(request.strategy)
                 if request.timeframe.value not in strategy["timeframes"]:
                     raise ValueError("STRATEGY_TIMEFRAME_UNSUPPORTED")
+                is_signal_finder = resolved_strategy_id == "signal_finder"
+                base_strategy_id = (
+                    "spot_shadow" if is_signal_finder else request.strategy
+                )
+                base_strategy = (
+                    get_strategy(base_strategy_id) if is_signal_finder else strategy
+                )
                 htf_df = None
-                if strategy["family"] == "alirezastrategy" and fixture_csv is None:
+                if base_strategy["family"] == "alirezastrategy" and fixture_csv is None:
                     try:
                         htf_name = (
                             "12h" if request.timeframe.value == "4h"
@@ -478,7 +546,7 @@ class Worker:
                         # The pure Alireza engine can resample from LTF candles.
                         htf_df = None
                 run = run_strategy(
-                    request.strategy,
+                    base_strategy_id,
                     df,
                     timeframe=request.timeframe.value,
                     market=request.market.value,
@@ -494,6 +562,30 @@ class Worker:
                     duration_ms=duration_ms,
                     series_limit=self.settings.result_series_limit,
                     max_bytes=self.settings.max_result_bytes,
+                )
+                if is_signal_finder:
+                    finder_signals = [
+                        SignalFinderSignal(**signal)
+                        for signal in run_signal_finder(
+                            timeframe=request.timeframe.value,
+                            candles=request.candles,
+                            scanner=self._signal_scanner,
+                        )
+                    ]
+                    if result.strategy is not None:
+                        result.strategy = result.strategy.model_copy(
+                            update={
+                                "id": "signal_finder",
+                                "name": "Signal Finder",
+                                "family": "signal_finder",
+                                "signals": finder_signals,
+                            }
+                        )
+                metering = MeteringInfo(
+                    featureId=feature.feature_id,
+                    elapsedMs=_elapsed_ms(compute_started),
+                    complexity=feature.complexity,
+                    timeScore=feature.time_score,
                 )
                 if include_llm:
                     result = self._attach_strategy_llm(result, run, request)
@@ -514,6 +606,13 @@ class Worker:
                     series_limit=self.settings.result_series_limit,
                     max_bytes=self.settings.max_result_bytes,
                 )
+                metering = MeteringInfo(
+                    featureId=feature.feature_id,
+                    elapsedMs=_elapsed_ms(compute_started),
+                    complexity=feature.complexity,
+                    timeScore=feature.time_score,
+                )
+            result = self._attach_chart_image(result)
             envelope = ResultEnvelope(
                 schemaVersion="result.v1",
                 jobId=job.jobId,
@@ -522,6 +621,7 @@ class Worker:
                 producedAt=_utc_now(),
                 durationMs=duration_ms,
                 result=result,
+                metering=metering,
             )
         except Exception as exc:
             failure = self._error_envelope(

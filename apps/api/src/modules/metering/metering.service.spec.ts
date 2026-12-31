@@ -4,6 +4,7 @@ import { SubscriptionStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { SubscriptionWithPlan } from '../subscriptions/subscriptions.types';
+import { CreditsService } from '../credits/credits.service';
 import { MeteringService, nextUtcDay, startOfUtcDay } from './metering.service';
 import { QuotaRequest } from './metering.types';
 
@@ -14,6 +15,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
   return {
     id: 'free',
     name: 'Free',
+    monthlyCreditQuota: 2000,
     monthlyJobQuota: 20,
     dailyJobQuota: 5,
     maxCandles: 1000,
@@ -40,6 +42,10 @@ function makeSubscription(plan: Plan): SubscriptionWithPlan {
     status: SubscriptionStatus.ACTIVE,
     currentPeriodStart: new Date(now.getTime() - DAY_IN_MS),
     currentPeriodEnd: new Date(now.getTime() + 29 * DAY_IN_MS),
+    creditBalance: 2000,
+    creditBalanceAtPurchase: 2000,
+    renewalWindowEndsAt: new Date(now.getTime() + 26 * DAY_IN_MS),
+    carriedCreditAmount: 0,
     createdAt: now,
     updatedAt: now,
     plan,
@@ -61,6 +67,12 @@ interface TxMock {
     count: jest.Mock;
     create: jest.Mock;
     deleteMany: jest.Mock;
+    findUnique: jest.Mock;
+    update: jest.Mock;
+  };
+  subscription: {
+    update: jest.Mock;
+    findFirst: jest.Mock;
   };
   job: {
     count: jest.Mock;
@@ -69,7 +81,7 @@ interface TxMock {
 
 interface PrismaMock {
   user: { findUnique: jest.Mock };
-  usageLedger: { count: jest.Mock };
+  usageLedger: { count: jest.Mock; aggregate: jest.Mock };
   job: { count: jest.Mock };
 }
 
@@ -85,6 +97,12 @@ function createTxMock(): TxMock {
       count: jest.fn().mockResolvedValue(0),
       create: jest.fn().mockResolvedValue({}),
       deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUnique: jest.fn().mockResolvedValue(null),
+      update: jest.fn().mockResolvedValue({}),
+    },
+    subscription: {
+      update: jest.fn().mockResolvedValue({}),
+      findFirst: jest.fn().mockResolvedValue({ id: 'subscription-1' }),
     },
     job: {
       count: jest.fn().mockResolvedValue(0),
@@ -97,7 +115,10 @@ function createPrismaMock(): PrismaMock {
     user: {
       findUnique: jest.fn().mockResolvedValue({ disabledAt: null }),
     },
-    usageLedger: { count: jest.fn().mockResolvedValue(0) },
+    usageLedger: {
+      count: jest.fn().mockResolvedValue(0),
+      aggregate: jest.fn().mockResolvedValue({ _sum: {} }),
+    },
     job: { count: jest.fn().mockResolvedValue(0) },
   };
 }
@@ -120,6 +141,7 @@ function createService(
   return new MeteringService(
     prisma as unknown as PrismaService,
     subscriptions as unknown as SubscriptionsService,
+    new CreditsService({ get: () => undefined } as never),
   );
 }
 
@@ -353,38 +375,81 @@ describe('MeteringService', () => {
         subscription,
         periodStart: subscription.currentPeriodStart,
         periodEnd: subscription.currentPeriodEnd,
+        estimate: {
+          featureId: 'forecast',
+          baseCredits: 10,
+          complexity: 6,
+          timeScore: 4,
+          elapsedMs: 4000,
+          timeMultiplier: 2,
+          chargedCredits: 120,
+        },
       });
     });
   });
 
   describe('recordUsage', () => {
-    it('writes a ledger row with costUnits=1 and the subscription period', async () => {
-      const periodStart = subscription.currentPeriodStart;
+    it('reserves the estimated charge and debits the balance', async () => {
+      const context = {
+        plan,
+        subscription,
+        periodStart: subscription.currentPeriodStart,
+        periodEnd: subscription.currentPeriodEnd,
+        estimate: {
+          featureId: 'forecast',
+          baseCredits: 10,
+          complexity: 6,
+          timeScore: 4,
+          elapsedMs: 4000,
+          timeMultiplier: 2,
+          chargedCredits: 120,
+        },
+      };
 
       await service.recordUsage(
         tx as never,
         USER_ID,
         'job-1',
         validRequest({ candles: 750 }),
-        periodStart,
+        context,
       );
 
+      expect(tx.subscription.update).toHaveBeenCalledWith({
+        where: { id: 'subscription-1' },
+        data: { creditBalance: { decrement: 120 } },
+      });
       expect(tx.usageLedger.create).toHaveBeenCalledWith({
         data: {
           userId: USER_ID,
           jobId: 'job-1',
           candles: 750,
-          costUnits: 1,
-          periodStart,
+          costUnits: 120,
+          featureId: 'forecast',
+          elapsedMs: 4000,
+          baseCredits: 10,
+          complexityLevel: 6,
+          timeScore: 4,
+          timeMultiplier: 2,
+          periodStart: subscription.currentPeriodStart,
         },
       });
     });
   });
 
   describe('releaseUsage', () => {
-    it('deletes the ledger row for a failed job so quota is released', async () => {
+    it('refunds the reservation and deletes the ledger row for a failed job', async () => {
+      tx.usageLedger.findUnique.mockResolvedValue({
+        id: 'ledger-1',
+        userId: USER_ID,
+        costUnits: 120,
+      });
+
       await service.releaseUsage(tx as never, 'job-1');
 
+      expect(tx.subscription.update).toHaveBeenCalledWith({
+        where: { id: 'subscription-1' },
+        data: { creditBalance: { increment: 120 } },
+      });
       expect(tx.usageLedger.deleteMany).toHaveBeenCalledWith({
         where: { jobId: 'job-1' },
       });
@@ -393,9 +458,10 @@ describe('MeteringService', () => {
 
   describe('getUsage', () => {
     it('maps current usage and UTC reset boundaries', async () => {
-      prisma.usageLedger.count
-        .mockResolvedValueOnce(2)
-        .mockResolvedValueOnce(3);
+      prisma.usageLedger.count.mockResolvedValueOnce(2);
+      prisma.usageLedger.aggregate
+        .mockResolvedValueOnce({ _sum: { chargedCredits: 250 } })
+        .mockResolvedValueOnce({ _sum: { costUnits: 50 } });
       prisma.job.count.mockResolvedValueOnce(1);
 
       const usage = await service.getUsage(USER_ID);
@@ -405,9 +471,16 @@ describe('MeteringService', () => {
         periodStart: subscription.currentPeriodStart,
         periodEnd: subscription.currentPeriodEnd,
         daily: { used: 2, limit: 5 },
-        monthly: { used: 3, limit: 20 },
+        monthly: { used: 300, limit: 2000 },
         concurrent: { used: 1, limit: 2 },
         maxCandles: 1000,
+        credits: {
+          balance: 2000,
+          monthlyQuota: 2000,
+          usedThisPeriod: 300,
+          carriedCreditAmount: 0,
+          creditBalanceAtPurchase: 2000,
+        },
       });
 
       expect(usage.daily.resetsAt.getUTCHours()).toBe(0);
@@ -418,25 +491,43 @@ describe('MeteringService', () => {
     });
 
     it('counts monthly usage by the stored periodStart window for /me/usage', async () => {
-      prisma.usageLedger.count
-        .mockResolvedValueOnce(2)
-        .mockResolvedValueOnce(3);
+      prisma.usageLedger.count.mockResolvedValueOnce(2);
+      prisma.usageLedger.aggregate
+        .mockResolvedValueOnce({ _sum: { chargedCredits: 10 } })
+        .mockResolvedValueOnce({ _sum: { costUnits: 5 } });
       prisma.job.count.mockResolvedValueOnce(1);
 
       await service.getUsage(USER_ID);
 
-      expect(prisma.usageLedger.count).toHaveBeenCalledTimes(2);
+      expect(prisma.usageLedger.count).toHaveBeenCalledTimes(1);
       expect(prisma.usageLedger.count.mock.calls[0][0]).toMatchObject({
         where: { userId: USER_ID, createdAt: { gte: expect.any(Date) } },
       });
-      expect(prisma.usageLedger.count.mock.calls[1][0]).toEqual({
-        where: {
+      for (const call of prisma.usageLedger.aggregate.mock.calls) {
+        expect(call[0].where).toMatchObject({
           userId: USER_ID,
           periodStart: {
             gte: subscription.currentPeriodStart,
             lt: subscription.currentPeriodEnd,
           },
-        },
+        });
+      }
+    });
+
+    it('rejects with 422 when the credit balance cannot cover the estimate', async () => {
+      subscription.creditBalance = 10;
+      subscriptions.ensureActiveSubscriptionInTransaction.mockResolvedValue(
+        subscription,
+      );
+
+      const error = await captureHttpError(
+        service.assertQuota(tx as never, USER_ID, validRequest()),
+      );
+
+      expect(error.status).toBe(422);
+      expect(error.body).toMatchObject({
+        code: 'INSUFFICIENT_CREDITS',
+        details: { featureId: 'forecast', required: 120, balance: 10 },
       });
     });
   });

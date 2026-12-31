@@ -37,6 +37,7 @@ export class JobsService {
       method: dto.method,
       candles: dto.candles,
       includeLlm: dto.includeLlm === true,
+      featureId: dto.strategy ?? 'forecast',
     };
     const request: NormalizedForecastRequest = normalizeForecastRequest({
       ...dto,
@@ -60,7 +61,7 @@ export class JobsService {
         userId,
         created.id,
         quotaRequest,
-        context.periodStart,
+        context,
       );
 
       return created;

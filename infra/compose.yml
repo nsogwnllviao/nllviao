@@ -236,6 +236,7 @@ services:
       NODE_ENV: production
       CONTRACTS_DIR: /app/contracts/v1
       STRATEGY_CATALOG_PATH: /app/config/strategy_catalog.json
+      FEATURE_REGISTRY_PATH: /app/config/feature_registry.json
       HOME: /tmp
       PORT: ${PORT:-3001}
       LOG_LEVEL: ${LOG_LEVEL:-log}

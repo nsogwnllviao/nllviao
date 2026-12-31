@@ -51,8 +51,8 @@ def request_for(strategy_id: str, timeframe: str) -> ForecastRequest:
 
 def test_catalog_is_complete_and_client_shape_is_stable():
     catalog = load_strategy_catalog()
-    assert len(catalog) == 15
-    assert len(enabled_strategies()) == 15
+    assert len(catalog) == 16
+    assert len(enabled_strategies()) == 16
     client = catalog_for_client()
     assert all({"id", "name", "family", "timeframes", "defaultTimeframe"} <= set(item) for item in client)
     assert get_strategy("technicalview_no_ai")["use_ml"] is False
@@ -73,9 +73,9 @@ def test_catalog_is_complete_and_client_shape_is_stable():
         ("scalprelaxed_vwap_pullback", "5m"),
         ("scalprelaxed_breakout_retest", "5m"),
         ("scalprelaxed_support_resistance_rejection", "5m"),
-        ("alirezastrategy", "4h"),
-        ("alirezastrategy_shadow", "4h"),
-        ("alirezastrategy_relaxed", "4h"),
+        ("spot", "4h"),
+        ("spot_shadow", "4h"),
+        ("spot_relaxed", "4h"),
     ],
 )
 def test_every_catalog_strategy_runs_without_files(
@@ -111,7 +111,7 @@ def test_every_catalog_strategy_runs_without_files(
         ("technicalview_no_ai", "4h"),
         ("candlepattern_no_ml", "1h"),
         ("scalp_vwap_pullback", "5m"),
-        ("alirezastrategy", "4h"),
+        ("spot", "4h"),
     ],
 )
 def test_strategy_drops_non_scalar_dataframe_attrs(

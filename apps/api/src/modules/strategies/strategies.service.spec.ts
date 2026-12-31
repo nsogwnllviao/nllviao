@@ -17,7 +17,7 @@ describe('StrategiesService', () => {
   it('reads the canonical catalog and maps snake_case fields', () => {
     const strategies = service().list();
 
-    expect(strategies).toHaveLength(15);
+    expect(strategies).toHaveLength(16);
     const technical = strategies.find(
       (item) => item.id === 'technicalview_no_ai',
     );

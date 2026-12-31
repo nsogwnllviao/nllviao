@@ -357,6 +357,9 @@ def _run_alireza(model: str, symbol: str, timeframe: str, out: Path, candles: in
         "alirezastrategy": "body",
         "alirezastrategy_shadow": "shadow",
         "alirezastrategy_relaxed": "relaxed",
+        "spot": "body",
+        "spot_shadow": "shadow",
+        "spot_relaxed": "relaxed",
     }[model]
     htf = {"4h": "12h", "12h": "1d", "1d": "1w"}.get(timeframe, "1d")
     request = module.StrategyRequest(
@@ -389,7 +392,7 @@ def run_one(model: str, symbol: str, timeframe: str, out: Path, candles: int, ch
             report = _run_candlepattern(model, symbol, timeframe, out, candles, chart, save_chart)
         elif model.startswith("scalp"):
             report = _run_scalp(model, symbol, timeframe, out, candles, chart, save_chart)
-        elif model.startswith("alirezastrategy"):
+        elif model.startswith(("alirezastrategy", "spot")):
             report = _run_alireza(model, symbol, timeframe, out, candles, chart, save_chart)
         else:
             raise ValueError(f"Unknown model: {model}")
@@ -405,7 +408,7 @@ def run_one(model: str, symbol: str, timeframe: str, out: Path, candles: int, ch
                 "setup_state": fields["setup_state"], "entry_orders": fields["entry_orders"],
                 "target_status": fields["target_status"],
                 "signal_contract": ("VALIDATED_LIMIT_ENTRY_AND_STOP; TARGET_DEFERRED_UNTIL_FILL"
-                                     if model.startswith("alirezastrategy") and fields["setup_state"] == "VALIDATED"
+                                     if model.startswith(("alirezastrategy", "spot")) and fields["setup_state"] == "VALIDATED"
                                      else "STRATEGY_NATIVE"),
                 "manual_signal_type": fields["manual_signal_type"],
                 "valid_scalp_signal": is_valid_scalp_signal(report),

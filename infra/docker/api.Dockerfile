@@ -66,6 +66,7 @@ ENV HOME=/tmp \
 
 COPY --chown=node:node contracts/v1 /app/contracts/v1
 COPY --chown=node:node config/strategy_catalog.json /app/config/strategy_catalog.json
+COPY --chown=node:node config/feature_registry.json /app/config/feature_registry.json
 
 USER node
 
@@ -93,6 +94,7 @@ COPY --from=build --chown=node:node /app/apps/api/prisma ./prisma
 COPY --chown=node:node apps/api/package.json ./package.json
 COPY --chown=node:node contracts/v1 /app/contracts/v1
 COPY --chown=node:node config/strategy_catalog.json /app/config/strategy_catalog.json
+COPY --chown=node:node config/feature_registry.json /app/config/feature_registry.json
 
 USER node
 

@@ -24,6 +24,7 @@ export class PlansService {
     return {
       id: plan.id,
       name: plan.name,
+      monthlyCreditQuota: plan.monthlyCreditQuota,
       monthlyJobQuota: plan.monthlyJobQuota,
       dailyJobQuota: plan.dailyJobQuota,
       maxCandles: plan.maxCandles,

@@ -9,5 +9,9 @@ export interface SubscriptionSummary {
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
   planName: string;
+  creditBalance: number;
+  creditBalanceAtPurchase: number;
+  carriedCreditAmount: number;
+  renewalWindowEndsAt: Date | null;
   plan: PlanSummary;
 }

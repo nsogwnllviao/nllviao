@@ -1,6 +1,7 @@
 export interface PlanSummary {
   id: string;
   name: string;
+  monthlyCreditQuota: number;
   monthlyJobQuota: number;
   dailyJobQuota: number;
   maxCandles: number;

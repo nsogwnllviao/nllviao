@@ -6,6 +6,7 @@ import type {
   ForecastMethod,
   PlanSummary,
 } from "@/lib/contracts";
+import { priceForMonths, type DurationMonths } from "@/lib/pricing";
 
 function getPlanLabel(plan: PlanSummary): string {
   const label = getPlanLabelById(plan.id);
@@ -51,14 +52,15 @@ function getMethodLabel(method: ForecastMethod): string {
   }
 }
 
-function getPriceLabel(plan: PlanSummary): string {
+function getPriceLabel(plan: PlanSummary, durationMonths: DurationMonths): string {
   if (plan.priceToman === 0) {
     return messages.plansFreePrice;
   }
 
-  return messages.plansPricePerMonth(
-    formatNumber(plan.priceToman),
+  return messages.plansPriceForDuration(
+    formatNumber(priceForMonths(plan.priceToman, durationMonths)),
     getCurrencyLabel(plan.currency),
+    messages.plansDurationMonths(formatNumber(durationMonths)),
   );
 }
 
@@ -67,6 +69,7 @@ export interface PlanCardProps {
   isCurrent: boolean;
   isActivating: boolean;
   isDisabled?: boolean;
+  durationMonths?: DurationMonths;
   currentPeriodStart?: string | null;
   currentPeriodEnd?: string | null;
   onActivate: (plan: PlanSummary) => void;
@@ -77,12 +80,13 @@ export function PlanCard({
   isCurrent,
   isActivating,
   isDisabled = false,
+  durationMonths = 1,
   currentPeriodStart,
   currentPeriodEnd,
   onActivate,
 }: PlanCardProps) {
   const isFree = plan.id === "free";
-  const isFeatured = plan.id === "pro" && !isCurrent;
+  const isFeatured = plan.id === "trader_plus" && !isCurrent;
   const isDark = isFeatured;
   const isRenewal = isCurrent && !isFree && plan.priceToman > 0;
   const isBusy = isActivating;
@@ -151,7 +155,7 @@ export function PlanCard({
             {getPlanLabel(plan)}
           </h3>
           <p className={`mt-1.5 text-sm font-medium ${priceClasses}`}>
-            {getPriceLabel(plan)}
+            {getPriceLabel(plan, durationMonths)}
           </p>
         </div>
         {isCurrent ? (
@@ -191,6 +195,17 @@ export function PlanCard({
       ) : null}
 
       <ul className={`relative mt-5 grid gap-2.5 text-sm ${quotaTextClasses}`}>
+        {plan.monthlyCreditQuota > 0 ? (
+          <li className="flex items-start gap-2.5">
+            <span
+              aria-hidden="true"
+              className={`mt-1.5 grid h-4 w-4 shrink-0 place-items-center rounded-full ${isDark ? "bg-mint-400/15 text-mint-300" : "bg-mint-100 text-mint-800"}`}
+            >
+              <CheckIcon className="h-2.5 w-2.5" />
+            </span>
+            <span>{messages.plansCreditsQuota(formatNumber(plan.monthlyCreditQuota))}</span>
+          </li>
+        ) : null}
         <li className="flex items-start gap-2.5">
           <span
             aria-hidden="true"

@@ -8,6 +8,7 @@ const WARNING_MESSAGES: Record<string, string> = {
   MODEL_ERROR: messages.forecastWarningModelError,
   LEVERAGE_DATASET_MISSING: messages.forecastWarningLeverageDatasetMissing,
   LLM_UNAVAILABLE: messages.forecastWarningAdvisorUnavailable,
+  CHART_IMAGE_UNAVAILABLE: messages.forecastWarningChartImageUnavailable,
 };
 
 function getWarningMessage(code: string): string {

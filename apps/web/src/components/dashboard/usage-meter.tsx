@@ -156,6 +156,25 @@ export function UsageMeter({ usage }: { usage: UsageSummary }) {
                 {usage.maxCandles.toLocaleString("fa-IR")}
               </dd>
             </div>
+            {usage.credits ? (
+              <div className="sm:border-s sm:border-line sm:ps-8">
+                <dt className="text-caption font-semibold text-muted">
+                  {messages.creditsBalance}
+                </dt>
+                <dd
+                  dir="ltr"
+                  className="mt-1 text-sm font-bold tabular-nums text-ink"
+                >
+                  {usage.credits.balance.toLocaleString("fa-IR")}
+                </dd>
+                {usage.credits.carriedCreditAmount > 0 ? (
+                  <dd className="mt-0.5 text-caption text-muted">
+                    {messages.creditsCarried}:{" "}
+                    {usage.credits.carriedCreditAmount.toLocaleString("fa-IR")}
+                  </dd>
+                ) : null}
+              </div>
+            ) : null}
           </dl>
         </div>
 

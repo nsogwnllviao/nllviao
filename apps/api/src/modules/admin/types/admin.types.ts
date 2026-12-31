@@ -88,6 +88,7 @@ export interface AdminPaymentView {
 export interface AdminPlanView {
   id: string;
   name: string;
+  monthlyCreditQuota: number;
   monthlyJobQuota: number;
   dailyJobQuota: number;
   maxCandles: number;

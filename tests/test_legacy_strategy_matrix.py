@@ -68,7 +68,7 @@ def test_all_personal_runner_models_execute(model: str, fixture_market: None,
         ("technicalview_no_ai", "4h"),
         ("candlepattern_no_ml", "1h"),
         ("scalp_vwap_pullback", "5m"),
-        ("alirezastrategy", "4h"),
+        ("spot", "4h"),
     ],
 )
 def test_each_strategy_family_draws_a_png(model: str, timeframe: str,

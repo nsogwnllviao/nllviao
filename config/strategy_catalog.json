@@ -5,7 +5,11 @@
     "family": "technicalview",
     "engine": "technicalview",
     "preset": "full",
-    "timeframes": ["1h", "4h", "1d"],
+    "timeframes": [
+      "1h",
+      "4h",
+      "1d"
+    ],
     "default_timeframe": "4h",
     "chart_profile": "full",
     "use_ml": true,
@@ -18,7 +22,11 @@
     "family": "technicalview",
     "engine": "technicalview",
     "preset": "full",
-    "timeframes": ["1h", "4h", "1d"],
+    "timeframes": [
+      "1h",
+      "4h",
+      "1d"
+    ],
     "default_timeframe": "4h",
     "chart_profile": "full",
     "use_ml": false,
@@ -31,7 +39,11 @@
     "family": "technicalview",
     "engine": "technicalview",
     "preset": "simple",
-    "timeframes": ["1h", "4h", "1d"],
+    "timeframes": [
+      "1h",
+      "4h",
+      "1d"
+    ],
     "default_timeframe": "4h",
     "chart_profile": "simple",
     "use_ml": true,
@@ -44,7 +56,11 @@
     "family": "technicalview",
     "engine": "technicalview",
     "preset": "simple",
-    "timeframes": ["1h", "4h", "1d"],
+    "timeframes": [
+      "1h",
+      "4h",
+      "1d"
+    ],
     "default_timeframe": "4h",
     "chart_profile": "simple",
     "use_ml": false,
@@ -57,7 +73,10 @@
     "family": "candlepattern",
     "engine": "candlepattern",
     "preset": "full",
-    "timeframes": ["1h", "4h"],
+    "timeframes": [
+      "1h",
+      "4h"
+    ],
     "default_timeframe": "1h",
     "chart_profile": "full",
     "use_ml": true,
@@ -70,7 +89,10 @@
     "family": "candlepattern",
     "engine": "candlepattern",
     "preset": "fast",
-    "timeframes": ["1h", "4h"],
+    "timeframes": [
+      "1h",
+      "4h"
+    ],
     "default_timeframe": "1h",
     "chart_profile": "full",
     "use_ml": false,
@@ -86,7 +108,10 @@
     "engine": "scalp",
     "preset": "strict",
     "strategy": "vwap_pullback",
-    "timeframes": ["5m", "15m"],
+    "timeframes": [
+      "5m",
+      "15m"
+    ],
     "default_timeframe": "5m",
     "chart_profile": "full",
     "use_ml": false,
@@ -100,7 +125,10 @@
     "engine": "scalp",
     "preset": "strict",
     "strategy": "breakout_retest",
-    "timeframes": ["5m", "15m"],
+    "timeframes": [
+      "5m",
+      "15m"
+    ],
     "default_timeframe": "5m",
     "chart_profile": "full",
     "use_ml": false,
@@ -114,7 +142,10 @@
     "engine": "scalp",
     "preset": "strict",
     "strategy": "support_resistance_rejection",
-    "timeframes": ["5m", "15m"],
+    "timeframes": [
+      "5m",
+      "15m"
+    ],
     "default_timeframe": "5m",
     "chart_profile": "full",
     "use_ml": false,
@@ -128,7 +159,10 @@
     "engine": "scalp",
     "preset": "relaxed",
     "strategy": "vwap_pullback",
-    "timeframes": ["5m", "15m"],
+    "timeframes": [
+      "5m",
+      "15m"
+    ],
     "default_timeframe": "5m",
     "chart_profile": "full",
     "use_ml": false,
@@ -142,7 +176,10 @@
     "engine": "scalp",
     "preset": "relaxed",
     "strategy": "breakout_retest",
-    "timeframes": ["5m", "15m"],
+    "timeframes": [
+      "5m",
+      "15m"
+    ],
     "default_timeframe": "5m",
     "chart_profile": "full",
     "use_ml": false,
@@ -156,7 +193,10 @@
     "engine": "scalp",
     "preset": "relaxed",
     "strategy": "support_resistance_rejection",
-    "timeframes": ["5m", "15m"],
+    "timeframes": [
+      "5m",
+      "15m"
+    ],
     "default_timeframe": "5m",
     "chart_profile": "full",
     "use_ml": false,
@@ -164,12 +204,16 @@
     "enabled": true
   },
   {
-    "id": "alirezastrategy",
-    "name": "Alireza Strategy",
+    "id": "spot",
+    "name": "Spot Strategy",
     "family": "alirezastrategy",
     "engine": "alirezastrategy",
     "preset": "body",
-    "timeframes": ["4h", "12h", "1d"],
+    "timeframes": [
+      "4h",
+      "12h",
+      "1d"
+    ],
     "default_timeframe": "4h",
     "chart_profile": "full",
     "use_ml": false,
@@ -177,29 +221,55 @@
     "enabled": true
   },
   {
-    "id": "alirezastrategy_shadow",
-    "name": "Alireza Strategy Shadow",
+    "id": "spot_shadow",
+    "name": "Spot Strategy Shadow",
     "family": "alirezastrategy",
     "engine": "alirezastrategy",
     "preset": "shadow",
-    "timeframes": ["4h", "12h", "1d"],
+    "timeframes": [
+      "4h",
+      "12h",
+      "1d"
+    ],
     "default_timeframe": "4h",
     "chart_profile": "full",
     "use_ml": false,
-    "description": "Wick-anchored shadow variant of the Alireza strategy for comparison.",
+    "description": "Wick-anchored shadow variant of the Spot strategy for comparison.",
     "enabled": true
   },
   {
-    "id": "alirezastrategy_relaxed",
-    "name": "Alireza Strategy Relaxed",
+    "id": "spot_relaxed",
+    "name": "Spot Strategy Relaxed",
     "family": "alirezastrategy",
     "engine": "alirezastrategy",
     "preset": "relaxed",
-    "timeframes": ["4h", "12h", "1d"],
+    "timeframes": [
+      "4h",
+      "12h",
+      "1d"
+    ],
     "default_timeframe": "4h",
     "chart_profile": "full",
     "use_ml": false,
-    "description": "Alireza strategy with largest-in-viewport LEG selection and preview context.",
+    "description": "Spot strategy with largest-in-viewport LEG selection and preview context.",
+    "enabled": true
+  },
+  {
+    "id": "signal_finder",
+    "name": "Signal Finder",
+    "family": "signal_finder",
+    "engine": "signal_finder",
+    "preset": "scan",
+    "timeframes": [
+      "15m",
+      "1h",
+      "4h",
+      "1d"
+    ],
+    "default_timeframe": "4h",
+    "chart_profile": "full",
+    "use_ml": false,
+    "description": "Market-wide fast scan (Spot shadow model) over the most volatile/most traded USDT symbols; returns ranked actionable signals.",
     "enabled": true
   }
 ]

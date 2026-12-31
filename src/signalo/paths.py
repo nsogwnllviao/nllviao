@@ -14,6 +14,7 @@ SAMPLE_CRYPTO_CSV = DATA_DIR / "samples" / "crypto_data.csv"
 LEVERAGE_DATASET_CSV = DATA_DIR / "leverage_dataset.csv"
 REGISTRY_JSON = CONFIG_DIR / "strategy_registry.json"
 STRATEGY_CATALOG_JSON = CONFIG_DIR / "strategy_catalog.json"
+FEATURE_REGISTRY_JSON = CONFIG_DIR / "feature_registry.json"
 OUTPUTS_DIR = DATA_DIR / "outputs"
 SAMPLES_DIR = DATA_DIR / "samples"
 

@@ -5,6 +5,7 @@ import { PlansService } from './plans.service';
 const PLAN: Plan = {
   id: 'free',
   name: 'Free',
+  monthlyCreditQuota: 2000,
   monthlyJobQuota: 20,
   dailyJobQuota: 5,
   maxCandles: 1000,
@@ -68,6 +69,7 @@ describe('PlansService', () => {
     expect(summary).toEqual({
       id: 'free',
       name: 'Free',
+      monthlyCreditQuota: 2000,
       monthlyJobQuota: 20,
       dailyJobQuota: 5,
       maxCandles: 1000,

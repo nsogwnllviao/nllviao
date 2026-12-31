@@ -30,6 +30,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => {
 const plan = {
   id: "pro",
   name: "Pro",
+  monthlyCreditQuota: 2000,
   monthlyJobQuota: 100,
   dailyJobQuota: 10,
   maxCandles: 5000,

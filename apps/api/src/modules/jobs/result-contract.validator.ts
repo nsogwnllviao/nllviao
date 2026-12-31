@@ -17,6 +17,12 @@ export interface ResultEnvelopePayload {
   durationMs: number;
   result?: { schemaVersion: string; [key: string]: unknown };
   error?: { code: string; message: string; retryable: boolean };
+  metering?: {
+    featureId: string;
+    elapsedMs: number;
+    complexity: number;
+    timeScore: number;
+  };
 }
 
 export type ResultValidationResult =

@@ -43,6 +43,7 @@ COPY pyproject.toml .
 COPY scripts/llm_smoke.py /app/scripts/llm_smoke.py
 # Strategy catalog is required for the optional strategy execution path.
 COPY config/strategy_catalog.json /app/config/strategy_catalog.json
+COPY config/feature_registry.json /app/config/feature_registry.json
 # Optional read-only leverage dataset for parity with local results. The
 # worker still runs with a warning if this file is absent.
 COPY data/leverage_dataset.csv /app/data/leverage_dataset.csv

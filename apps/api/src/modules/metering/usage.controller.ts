@@ -25,6 +25,13 @@ const USAGE_EXAMPLE = {
     limit: 2,
   },
   maxCandles: 1000,
+  credits: {
+    balance: 2000,
+    monthlyQuota: 2000,
+    usedThisPeriod: 0,
+    carriedCreditAmount: 0,
+    creditBalanceAtPurchase: 2000,
+  },
 };
 
 @ApiTags('usage')
