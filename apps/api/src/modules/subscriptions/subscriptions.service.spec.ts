@@ -23,6 +23,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
     maxConcurrentJobs: 2,
     allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
     allowedMethods: ['ml', 'dl'],
+    monthlyCredits: 0,
     priceToman: 0,
     currency: 'IRT',
     isActive: true,
@@ -62,6 +63,10 @@ interface TransactionMock {
     update: jest.Mock;
     create: jest.Mock;
   };
+  usageLedger: {
+    aggregate: jest.Mock;
+    create: jest.Mock;
+  };
 }
 
 interface PrismaMock {
@@ -83,6 +88,10 @@ function createTransactionMock(): TransactionMock {
       findUnique: jest.fn(),
       update: jest.fn(),
       create: jest.fn(),
+    },
+    usageLedger: {
+      aggregate: jest.fn().mockResolvedValue({ _sum: { creditsCharged: 0 } }),
+      create: jest.fn().mockResolvedValue({}),
     },
   };
 }
@@ -136,6 +145,7 @@ describe('SubscriptionsService', () => {
     dailyJobQuota: 50,
     maxCandles: 5000,
     maxConcurrentJobs: 5,
+    monthlyCredits: 20000,
     priceToman: 190000,
   });
 
@@ -367,7 +377,7 @@ describe('SubscriptionsService', () => {
     });
   });
 
-  it('chains the period on a paid same-plan early renewal', async () => {
+  it('starts a fresh period from purchase time on a paid same-plan renewal (no chaining)', async () => {
     const now = new Date();
     const previousStart = new Date(now.getTime() - 20 * DAY_IN_MS);
     const previousEnd = new Date(now.getTime() + 10 * DAY_IN_MS);
@@ -375,50 +385,175 @@ describe('SubscriptionsService', () => {
       currentPeriodStart: previousStart,
       currentPeriodEnd: previousEnd,
     });
-    const renewed = makeSubscription(proPlan, {
-      currentPeriodStart: previousEnd,
-      currentPeriodEnd: new Date(previousEnd.getTime() + 30 * DAY_IN_MS),
+    const created = makeSubscription(proPlan, {
+      id: 'subscription-fresh-pro',
     });
 
     tx.plan.findUnique.mockResolvedValue(proPlan);
     tx.subscription.findFirst.mockResolvedValue(active);
-    tx.subscription.update.mockResolvedValue(renewed);
+    tx.subscription.update.mockResolvedValue({
+      ...active,
+      status: SubscriptionStatus.CANCELED,
+    });
+    tx.subscription.create.mockResolvedValue(created);
 
     const service = createService(prisma, plansService, 'manual');
 
+    const before = Date.now();
     await expect(
       service.activatePaidPlanInTransaction(tx as never, USER_ID, 'pro', 30),
-    ).resolves.toBe(renewed);
+    ).resolves.toBe(created);
+    const after = Date.now();
 
-    // The payment -> plan lock order from the caller is preserved: the plan
-    // row lock is taken inside activatePaidPlanInTransaction before writes.
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    // The payment -> user -> plan lock order from the caller is preserved:
+    // the user row lock is taken first, then the plan row lock, both inside
+    // activatePaidPlanInTransaction before writes.
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    const lockSql = tx.$queryRaw.mock.calls
+      .map((call: unknown[]) => String((call[0] as string[]).join('')))
+      .join('\n');
+    expect(lockSql).toContain('"users"');
+    expect(lockSql).toContain('"plans"');
+    expect(lockSql.indexOf('"users"')).toBeLessThan(lockSql.indexOf('"plans"'));
+    // The old ACTIVE row is canceled (never extended/chained) ...
     expect(tx.subscription.update).toHaveBeenCalledWith({
       where: { id: active.id },
-      data: {
-        currentPeriodStart: previousEnd,
-        currentPeriodEnd: new Date(previousEnd.getTime() + 30 * DAY_IN_MS),
-        planName: proPlan.name,
-      },
-      include: { plan: true },
+      data: { status: SubscriptionStatus.CANCELED },
     });
-    expect(tx.subscription.create).not.toHaveBeenCalled();
+    // ... and the new period starts at purchase time, not at the old end.
+    const data = tx.subscription.create.mock.calls[0][0].data as {
+      currentPeriodStart: Date;
+      currentPeriodEnd: Date;
+    };
+    expect(data.currentPeriodStart.getTime()).toBeGreaterThanOrEqual(before);
+    expect(data.currentPeriodStart.getTime()).toBeLessThanOrEqual(after);
+    expect(data.currentPeriodStart.getTime()).not.toBe(previousEnd.getTime());
+    expect(
+      data.currentPeriodEnd.getTime() - data.currentPeriodStart.getTime(),
+    ).toBe(30 * DAY_IN_MS);
+    // More than 3 days remain on the old period: no carry-over row.
+    expect(tx.usageLedger.aggregate).not.toHaveBeenCalled();
+    expect(tx.usageLedger.create).not.toHaveBeenCalled();
   });
 
-  it('does not chain or extend on a same-plan activation without renewal days', async () => {
+  it('defaults a paid activation without renewal days to a fresh 30-day period', async () => {
     const active = makeSubscription(proPlan);
+    const created = makeSubscription(proPlan, {
+      id: 'subscription-fresh-pro',
+    });
 
     tx.plan.findUnique.mockResolvedValue(proPlan);
     tx.subscription.findFirst.mockResolvedValue(active);
+    tx.subscription.update.mockResolvedValue({
+      ...active,
+      status: SubscriptionStatus.CANCELED,
+    });
+    tx.subscription.create.mockResolvedValue(created);
 
     const service = createService(prisma, plansService, 'manual');
 
     await expect(
       service.activatePaidPlanInTransaction(tx as never, USER_ID, 'pro'),
-    ).resolves.toBe(active);
+    ).resolves.toBe(created);
 
-    expect(tx.subscription.update).not.toHaveBeenCalled();
-    expect(tx.subscription.create).not.toHaveBeenCalled();
+    expect(tx.subscription.update).toHaveBeenCalledWith({
+      where: { id: active.id },
+      data: { status: SubscriptionStatus.CANCELED },
+    });
+    const data = tx.subscription.create.mock.calls[0][0].data as {
+      currentPeriodStart: Date;
+      currentPeriodEnd: Date;
+    };
+    expect(
+      data.currentPeriodEnd.getTime() - data.currentPeriodStart.getTime(),
+    ).toBe(30 * DAY_IN_MS);
+  });
+
+  it('carries remaining credits over when buying within 3 days of the old period end', async () => {
+    const now = new Date();
+    const active = makeSubscription(proPlan, {
+      currentPeriodStart: new Date(now.getTime() - 28 * DAY_IN_MS),
+      currentPeriodEnd: new Date(now.getTime() + 2 * DAY_IN_MS),
+    });
+    const created = makeSubscription(proPlan, {
+      id: 'subscription-fresh-pro',
+      currentPeriodStart: now,
+      currentPeriodEnd: new Date(now.getTime() + 30 * DAY_IN_MS),
+    });
+
+    tx.plan.findUnique.mockResolvedValue(proPlan);
+    tx.subscription.findFirst.mockResolvedValue(active);
+    tx.subscription.update.mockResolvedValue({
+      ...active,
+      status: SubscriptionStatus.CANCELED,
+    });
+    tx.subscription.create.mockResolvedValue(created);
+    // 19000 of the 20000 monthly credits are spent: 1000 remain (> 500).
+    tx.usageLedger.aggregate.mockResolvedValue({
+      _sum: { creditsCharged: 19000 },
+    });
+
+    const service = createService(prisma, plansService, 'manual');
+
+    await expect(
+      service.activatePaidPlanInTransaction(tx as never, USER_ID, 'pro', 30),
+    ).resolves.toBe(created);
+
+    expect(tx.usageLedger.aggregate).toHaveBeenCalledWith({
+      where: {
+        userId: USER_ID,
+        periodStart: {
+          gte: active.currentPeriodStart,
+          lt: new Date(active.currentPeriodStart.getTime() + 30 * DAY_IN_MS),
+        },
+      },
+      _sum: { creditsCharged: true },
+    });
+    expect(tx.usageLedger.create).toHaveBeenCalledWith({
+      data: {
+        userId: USER_ID,
+        jobId: null,
+        candles: 0,
+        costUnits: -1000,
+        periodStart: created.currentPeriodStart,
+        featureId: 'carry_over',
+        creditsCharged: -1000,
+        idempotencyKey: `carry:${active.id}:${created.id}`,
+      },
+    });
+  });
+
+  it('does not carry credits when the remaining balance is 500 or less', async () => {
+    const now = new Date();
+    const active = makeSubscription(proPlan, {
+      currentPeriodStart: new Date(now.getTime() - 28 * DAY_IN_MS),
+      currentPeriodEnd: new Date(now.getTime() + 2 * DAY_IN_MS),
+    });
+
+    tx.plan.findUnique.mockResolvedValue(proPlan);
+    tx.subscription.findFirst.mockResolvedValue(active);
+    tx.subscription.update.mockResolvedValue({
+      ...active,
+      status: SubscriptionStatus.CANCELED,
+    });
+    tx.subscription.create.mockResolvedValue(
+      makeSubscription(proPlan, { id: 'subscription-fresh-pro' }),
+    );
+    // Only 200 of 20000 credits remain.
+    tx.usageLedger.aggregate.mockResolvedValue({
+      _sum: { creditsCharged: 19800 },
+    });
+
+    const service = createService(prisma, plansService, 'manual');
+
+    await service.activatePaidPlanInTransaction(
+      tx as never,
+      USER_ID,
+      'pro',
+      30,
+    );
+
+    expect(tx.usageLedger.create).not.toHaveBeenCalled();
   });
 
   it('creates a distinct new period after expiry instead of chaining', async () => {
@@ -436,7 +571,7 @@ describe('SubscriptionsService', () => {
     tx.subscription.findFirst.mockResolvedValue(expired);
     tx.subscription.update.mockResolvedValue({
       ...expired,
-      status: SubscriptionStatus.EXPIRED,
+      status: SubscriptionStatus.CANCELED,
     });
     tx.subscription.create.mockResolvedValue(created);
 
@@ -448,10 +583,13 @@ describe('SubscriptionsService', () => {
     ).resolves.toBe(created);
     const after = Date.now();
 
+    // The paid path always cancels the previous ACTIVE row (any plan),
+    // and an already-ended period carries no credits.
     expect(tx.subscription.update).toHaveBeenCalledWith({
       where: { id: expired.id },
-      data: { status: SubscriptionStatus.EXPIRED },
+      data: { status: SubscriptionStatus.CANCELED },
     });
+    expect(tx.usageLedger.create).not.toHaveBeenCalled();
 
     const data = tx.subscription.create.mock.calls[0][0].data as {
       currentPeriodStart: Date;

@@ -132,7 +132,7 @@ describe('Forecast result consumer (e2e, real Postgres and Redis)', () => {
   }
 
   async function usageFor(jobId: string) {
-    return prisma.usageLedger.findUnique({ where: { jobId } });
+    return prisma.usageLedger.findFirst({ where: { jobId } });
   }
 
   async function readLastDlq(): Promise<Record<string, unknown>> {

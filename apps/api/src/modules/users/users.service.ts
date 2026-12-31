@@ -82,6 +82,14 @@ export class UsersService {
       });
     }
 
+    // Phone-only (OTP) accounts have no password to confirm deletion with.
+    if (user.passwordHash === null) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'invalid email or password',
+      });
+    }
+
     const matches = await this.passwordHasher.verify(
       user.passwordHash,
       password,

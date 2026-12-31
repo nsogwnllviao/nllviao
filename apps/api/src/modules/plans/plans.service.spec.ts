@@ -11,6 +11,7 @@ const PLAN: Plan = {
   maxConcurrentJobs: 2,
   allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
   allowedMethods: ['ml', 'dl'],
+  monthlyCredits: 0,
   priceToman: 0,
   currency: 'IRT',
   isActive: true,
@@ -74,6 +75,7 @@ describe('PlansService', () => {
       maxConcurrentJobs: 2,
       allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
       allowedMethods: ['ml', 'dl'],
+      monthlyCredits: 0,
       priceToman: 0,
       currency: 'IRT',
     });

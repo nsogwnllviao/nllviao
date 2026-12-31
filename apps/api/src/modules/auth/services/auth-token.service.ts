@@ -35,6 +35,8 @@ export class AuthTokenService {
       [AuthTokenPurpose.PASSWORD_RESET]: config.getOrThrow<number>(
         'PASSWORD_RESET_TTL_MINUTES',
       ),
+      // OTP codes live 5 minutes (pricing/plan section 4); not env-tunable.
+      [AuthTokenPurpose.OTP_LOGIN]: 5,
     };
   }
 

@@ -1,11 +1,19 @@
 import type { Plan } from '@prisma/client';
 import type { SubscriptionWithPlan } from '../subscriptions/subscriptions.types';
 
+export interface SignalFinderRequest {
+  model: string;
+  symbols: string[];
+  maxSignals?: number;
+}
+
 export interface QuotaRequest {
   analysis: string[];
   method: string[];
   candles: number;
   includeLlm?: boolean;
+  strategy?: string;
+  signalFinder?: SignalFinderRequest;
 }
 
 export interface QuotaContext {
@@ -20,6 +28,15 @@ export interface UsageWindow {
   limit: number;
 }
 
+export interface CreditUsage {
+  used: number;
+  limit: number;
+  remaining: number;
+  windowStart: Date;
+  windowEnd: Date;
+  carried: number;
+}
+
 export interface UsageSummary {
   planId: string;
   periodStart: Date;
@@ -28,4 +45,5 @@ export interface UsageSummary {
   monthly: UsageWindow;
   concurrent: UsageWindow;
   maxCandles: number;
+  credits: CreditUsage;
 }

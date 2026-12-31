@@ -229,4 +229,37 @@ describe('AdminUsersService mail actions', () => {
 
     expect(auth.requestPasswordReset).not.toHaveBeenCalled();
   });
+
+  it('throws 409 PASSWORD_NOT_SET for a phone-only account before audit or mail', async () => {
+    prisma.user.findUnique
+      .mockResolvedValueOnce({
+        id: USER_ID,
+        email: 'otp+09123456789@phone.signalo.invalid',
+        displayName: null,
+        role: 'USER',
+        emailVerifiedAt: CREATED_AT,
+        lastLoginAt: null,
+        disabledAt: null,
+        deletionRequestedAt: null,
+        createdAt: CREATED_AT,
+        updatedAt: CREATED_AT,
+      })
+      .mockResolvedValueOnce({ passwordHash: null });
+
+    const error = (await service
+      .sendPasswordReset(ACTOR, USER_ID)
+      .catch((caught: unknown) => caught)) as {
+      getStatus: () => number;
+      getResponse: () => unknown;
+    };
+
+    expect(error.getStatus()).toBe(409);
+    expect(error.getResponse()).toMatchObject({
+      code: 'PASSWORD_NOT_SET',
+      message:
+        'account uses OTP login; set a password after OTP verification is not available yet',
+    });
+    expect(audit.record).not.toHaveBeenCalled();
+    expect(auth.requestPasswordReset).not.toHaveBeenCalled();
+  });
 });

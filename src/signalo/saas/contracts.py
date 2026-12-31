@@ -156,6 +156,19 @@ class WarningCode(str, Enum):
 # Requests and job messages
 # ---------------------------------------------------------------------------
 
+SignalFinderDirection = Literal["long", "short", "stayout"]
+SignalReadiness = Literal["ACTIONABLE", "OBSERVATION", "ERROR"]
+
+
+class SignalFinderRequest(_ContractModel):
+    """Optional Signal Finder extension of ForecastRequest (additive v1)."""
+
+    model: str = Field(min_length=1, max_length=64)
+    symbols: list[Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9._=/-]+$")]] = Field(
+        min_length=1, max_length=12
+    )
+    maxSignals: int | None = Field(default=None, ge=1, le=12)
+
 
 class ForecastRequest(_ContractModel):
     market: Market
@@ -173,6 +186,7 @@ class ForecastRequest(_ContractModel):
         default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"
     )
     includeLlm: bool = Field(default=False)
+    signalFinder: SignalFinderRequest | None = None
 
     @field_validator("analysis")
     @classmethod
@@ -549,6 +563,50 @@ class LlmAnalysis(_ContractModel):
     latencyMs: int = Field(ge=0)
 
 
+class ChartImage(_ContractModel):
+    """Rendered chart PNG attached to a forecast result (additive v1)."""
+
+    mimeType: Literal["image/png"] = "image/png"
+    imageBase64: str = Field(min_length=1, max_length=2_000_000)
+    width: int = Field(ge=1, le=10000)
+    height: int = Field(ge=1, le=10000)
+
+
+# Friendly aliases (same models, alternative import names).
+ChartImageBlock = ChartImage
+
+
+class SignalFinderItem(_ContractModel):
+    """One ranked Signal Finder result row (additive v1)."""
+
+    symbol: str = Field(
+        min_length=1,
+        max_length=32,
+        pattern=r"^[A-Za-z0-9._=/-]+$",
+    )
+    rank: int = Field(ge=1)
+    readiness: SignalReadiness
+    direction: SignalFinderDirection | None
+    entryPrice: float | None
+    stopLoss: float | None
+    durationMs: int = Field(ge=0)
+
+
+FinderItem = SignalFinderItem
+
+
+class SignalFinderResult(_ContractModel):
+    """Signal Finder block carried by ForecastResult (additive v1)."""
+
+    model: str = Field(min_length=1, max_length=64)
+    timeframe: Timeframe
+    items: list[SignalFinderItem] = Field(min_length=1, max_length=12)
+
+
+SignalFinderBlock = SignalFinderResult
+SignalFinderResultBlock = SignalFinderResult
+
+
 class ForecastResult(_ContractModel):
     schemaVersion: Literal["forecast.v1"]
     meta: ForecastMeta
@@ -564,6 +622,8 @@ class ForecastResult(_ContractModel):
     strategy: StrategyInfo | None = None
     chart: ChartOverlay | None = None
     llm: LlmAnalysis | None = None
+    chartImage: ChartImage | None = None
+    signalFinder: SignalFinderResult | None = None
 
 
 # ---------------------------------------------------------------------------

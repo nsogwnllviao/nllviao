@@ -53,7 +53,7 @@ profile چارت است. هر دو مسیر زیر از همان فایل می�
 ```json
 {
   "id": "alirezastrategy",
-  "name": "Alireza Strategy",
+  "name": "Spot Strategy",
   "family": "alirezastrategy",
   "status": "READY",
   "actionability": "ACTIONABLE",

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   HttpException,
   HttpStatus,
   Inject,
@@ -61,6 +62,32 @@ function paymentNotFound(): NotFoundException {
   });
 }
 
+export const PAYMENT_DURATION_MONTHS = [1, 6, 12] as const;
+export type PaymentDurationMonths = (typeof PAYMENT_DURATION_MONTHS)[number];
+
+const DURATION_DISCOUNT: Record<PaymentDurationMonths, number> = {
+  1: 1,
+  6: 0.95,
+  12: 0.75,
+};
+
+/** Final gateway amount in Toman: monthly price x months x duration factor. */
+export function checkoutAmountToman(
+  monthlyPriceToman: number,
+  durationMonths: PaymentDurationMonths,
+): number {
+  return Math.round(
+    monthlyPriceToman * durationMonths * DURATION_DISCOUNT[durationMonths],
+  );
+}
+
+function invalidDuration(): BadRequestException {
+  return new BadRequestException({
+    code: 'INVALID_REQUEST',
+    message: 'durationMonths must be one of 1, 6, 12',
+  });
+}
+
 function planNotPayable(): HttpException {
   return new HttpException(
     {
@@ -92,7 +119,14 @@ export class PaymentsService {
     userId: string,
     planId: string,
     email?: string,
+    durationMonths: number = 1,
   ): Promise<CheckoutResponse> {
+    if (
+      !(PAYMENT_DURATION_MONTHS as readonly number[]).includes(durationMonths)
+    ) {
+      throw invalidDuration();
+    }
+
     if (!this.provider.configured) {
       throw paymentProviderNotConfigured();
     }
@@ -107,9 +141,9 @@ export class PaymentsService {
       throw planNotPayable();
     }
 
-    // A checkout for the currently active paid plan is a renewal: the
-    // callback extends the same subscription by one billing period. There is
-    // no proration when the user switches to a different plan.
+    const months = durationMonths as PaymentDurationMonths;
+    const amountToman = checkoutAmountToman(plan.priceToman, months);
+
     // Supersede abandoned checkouts for the same plan so repeated clicks do
     // not leave an unbounded set of PENDING rows. A late verified callback for
     // a superseded payment can still move FAILED -> PAID and activate once.
@@ -128,7 +162,8 @@ export class PaymentsService {
         planId,
         planName: plan.name,
         provider: this.provider.name,
-        amountToman: plan.priceToman,
+        amountToman,
+        durationMonths: months,
         currency: plan.currency,
         status: PaymentStatus.PENDING,
       },
@@ -136,7 +171,7 @@ export class PaymentsService {
 
     try {
       const initiation = await this.provider.initiate({
-        amountToman: plan.priceToman,
+        amountToman,
         description: `خرید پلن ${plan.name}`,
         callbackUrl: this.callbackUrl,
         orderId: payment.id,
@@ -152,7 +187,8 @@ export class PaymentsService {
         payment: {
           id: payment.id,
           status: PaymentStatus.PENDING,
-          amountToman: plan.priceToman,
+          amountToman,
+          durationMonths: months,
           currency: plan.currency,
           redirectUrl: initiation.redirectUrl,
         },
@@ -329,9 +365,10 @@ export class PaymentsService {
       // Serialize activation per payment: concurrent callbacks for the same
       // Authority block here until the first transaction commits, then
       // re-read subscriptionId under the lock and return without extending
-      // the period a second time. Lock order is payment -> plan (the plan
-      // row is locked inside activatePaidPlanInTransaction); no other path
-      // locks a plan before its payment, so this order cannot deadlock.
+      // the period a second time. Lock order is payment -> user -> plan (the
+      // user and plan rows are locked inside activatePaidPlanInTransaction);
+      // no other path locks a user/plan before its payment, so this order
+      // cannot deadlock.
       await tx.$queryRaw`
         SELECT id FROM "payments" WHERE id = ${paymentId}::uuid FOR UPDATE
       `;
@@ -344,6 +381,7 @@ export class PaymentsService {
           planId: true,
           status: true,
           subscriptionId: true,
+          durationMonths: true,
         },
       });
 
@@ -367,7 +405,7 @@ export class PaymentsService {
           tx,
           payment.userId,
           payment.planId,
-          30,
+          30 * (payment.durationMonths ?? 1),
         );
 
       await tx.payment.update({
@@ -467,6 +505,7 @@ export class PaymentsService {
       id: payment.id,
       status: payment.status,
       amountToman: payment.amountToman,
+      durationMonths: payment.durationMonths,
       currency: payment.currency,
       provider: payment.provider,
       refId: payment.refId,

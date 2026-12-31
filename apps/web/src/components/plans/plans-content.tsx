@@ -9,8 +9,10 @@ import { Loading } from "@/components/ui/loading";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import type {
   ActivateSubscriptionResponse,
+  CheckoutRequest,
   CheckoutResponse,
   MeResponse,
+  PaymentDurationMonths,
   PlanSummary,
   PlansResponse,
   SubscriptionSummary,
@@ -215,7 +217,10 @@ export function PlansContent({
     }
   }
 
-  async function handleActivate(plan: PlanSummary) {
+  async function handleActivate(
+    plan: PlanSummary,
+    durationMonths?: PaymentDurationMonths,
+  ) {
     const isSamePlan = subscription?.plan.id === plan.id;
 
     if (activating.current || (isSamePlan && plan.priceToman === 0)) {
@@ -263,9 +268,13 @@ export function PlansContent({
           }
         }
       } else {
+        const checkoutPayload: CheckoutRequest = {
+          planId: plan.id,
+          durationMonths: durationMonths ?? 1,
+        };
         const response = await apiFetch<CheckoutResponse>("/payments/checkout", {
           method: "POST",
-          body: JSON.stringify({ planId: plan.id }),
+          body: JSON.stringify(checkoutPayload),
           signal: controller.signal,
         });
 
@@ -428,8 +437,8 @@ export function PlansContent({
                       currentPeriodEnd={
                         isCurrent ? subscription?.currentPeriodEnd : null
                       }
-                      onActivate={(selected) => {
-                        void handleActivate(selected);
+                      onActivate={(selected, durationMonths) => {
+                        void handleActivate(selected, durationMonths);
                       }}
                     />
                   );

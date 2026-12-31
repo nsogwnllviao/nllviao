@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import signal
 import sys
 import threading
@@ -24,9 +25,23 @@ from signalo.forecast_core import (
 )
 from signalo.strategy_core import run_strategy
 from signalo.strategy_result_builder import build_strategy_result
+from signalo.saas.chart_image import render_chart_image
 from signalo.saas.contracts import (
     ContractError,
     DlqEntry,
+    ForecastMeta,
+    ForecastResult,
+    ForecastSeries,
+    IndicatorsLatest,
+    Levels,
+    Models,
+    PriceInfo,
+    QualityGate,
+    Risk,
+    SeriesIndicators,
+    Signal,
+    SignalFinderItem,
+    SignalFinderResult,
     ResultEnvelope,
     ResultError,
     parse_job,
@@ -51,6 +66,132 @@ def _utc_now() -> datetime:
 
 def _elapsed_ms(started: float) -> int:
     return max(0, int((time.monotonic() - started) * 1000))
+
+
+def _finite_positive(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) and number > 0 else None
+
+
+def _finder_readiness(built: Any, run: Any) -> str:
+    strategy = getattr(built, "strategy", None)
+    actionability = str(getattr(strategy, "actionability", "") or "")
+    if not actionability:
+        report = getattr(run, "report", None)
+        if isinstance(report, Mapping):
+            actionability = str(report.get("actionability") or "")
+            if not actionability:
+                manual = report.get("manual_signal")
+                if isinstance(manual, Mapping):
+                    actionability = str(manual.get("classification") or "")
+    if actionability.strip().upper() in {"ACTIONABLE", "READY"}:
+        return "ACTIONABLE"
+    return "OBSERVATION"
+
+
+def _extract_finder_fields(built: Any, run: Any) -> tuple[str, str | None, float | None, float | None]:
+    """Extract (readiness, direction, entryPrice, stopLoss) from a built result."""
+    readiness = _finder_readiness(built, run)
+    strategy = getattr(built, "strategy", None)
+    signal = getattr(built, "signal", None)
+    direction_raw = getattr(strategy, "direction", None)
+    if not direction_raw:
+        report = getattr(run, "report", None)
+        if isinstance(report, Mapping):
+            direction_raw = report.get("direction") or report.get("signal")
+            if isinstance(direction_raw, Mapping):
+                direction_raw = direction_raw.get("direction")
+    if not direction_raw:
+        operation = getattr(signal, "operation", None)
+        direction_raw = getattr(operation, "value", operation)
+    normalized = str(direction_raw or "").strip().upper()
+    direction = {
+        "LONG": "long",
+        "SHORT": "short",
+        "NO TRADE": "stayout",
+        "NO_TRADE": "stayout",
+        "STAYOUT": "stayout",
+    }.get(normalized)
+
+    entry: float | None = None
+    for order in getattr(strategy, "entryOrders", []) or []:
+        entry = _finite_positive(getattr(order, "price", None))
+        if entry is not None:
+            break
+    report = getattr(run, "report", None)
+    if entry is None and isinstance(report, Mapping):
+        for key in ("entry", "entry_price", "entry_reference", "signal_price"):
+            entry = _finite_positive(report.get(key))
+            if entry is not None:
+                break
+    if entry is None:
+        entry = _finite_positive(getattr(signal, "entry", None))
+
+    stop: float | None = None
+    if isinstance(report, Mapping):
+        for key in ("stop_loss", "stopLoss", "sl"):
+            stop = _finite_positive(report.get(key))
+            if stop is not None:
+                break
+    if stop is None:
+        stop = _finite_positive(getattr(signal, "stopLoss", None))
+    return readiness, direction, entry, stop
+
+
+def _minimal_finder_result(request: Any, duration_ms: int, *, series_limit: int = 30) -> ForecastResult:
+    """Schema-valid scaffold ForecastResult when every finder symbol failed."""
+    try:
+        import signalo
+
+        engine_version = str(getattr(signalo, "__version__", "") or "")[:32] or "unknown"
+    except Exception:
+        engine_version = "unknown"
+    limit = max(1, min(300, int(series_limit) if series_limit else 30))
+    return ForecastResult(
+        schemaVersion="forecast.v1",
+        meta=ForecastMeta(
+            engineVersion=engine_version,
+            createdAt=_utc_now(),
+            market=request.market,
+            symbol=request.symbol,
+            timeframe=request.timeframe,
+            session=request.session,
+            analysis=list(request.analysis),
+            methods=list(request.method),
+            dataSource="unknown",
+            candlesRequested=request.candles,
+            candlesUsed=0,
+            durationMs=max(0, int(duration_ms)),
+        ),
+        price=PriceInfo(current=0.0, target=0.0, changePct=0.0),
+        series=ForecastSeries(
+            limit=limit,
+            totalCandles=0,
+            truncated=False,
+            candles=[],
+            indicators=SeriesIndicators(ema12=[], ema26=[], bbUpper=[], bbLower=[]),
+        ),
+        indicatorsLatest=IndicatorsLatest(
+            ema12=None, ema26=None, macd=None, rsi14=None,
+            atr14=None, bbWidth=None, channelPos=None,
+        ),
+        levels=Levels(support=[], resistance=[], pivot=0.0),
+        signal=Signal(
+            operation="stayout", confidencePct=0.0, riskReward=0.0,
+            entry=0.0, stopLoss=0.0, takeProfits=[],
+            suggestedLeverage=1.0, appliedLeverage=1.0,
+        ),
+        risk=Risk(level="medium", riskPerUnit=0.0, notes=[]),
+        models=Models(accepted=[], rejected=[], items=[]),
+        qualityGate=QualityGate(
+            usedModels=0, totalModels=0, allPassed=False,
+            policy="signal finder; no single-symbol ensemble",
+        ),
+        warnings=[],
+    )
 
 
 def _classify_error(exc: BaseException) -> tuple[str, str, bool]:
@@ -371,6 +512,177 @@ class Worker:
             pass
         return result
 
+    def _attach_chart_image(self, result):
+        """Attach a rendered chart PNG; rendering/duration never fail the job.
+
+        Callers measure ``duration_ms`` before this runs, so billing time
+        excludes rendering.  An image that would push the payload over the
+        configured size cap is dropped again.
+        """
+        try:
+            image = render_chart_image(result)
+            result.chartImage = image
+            if image is not None:
+                try:
+                    if len(to_payload(result).encode("utf-8")) > int(self.settings.max_result_bytes):
+                        result.chartImage = None
+                except Exception:
+                    try:
+                        result.chartImage = None
+                    except Exception:
+                        pass
+        except Exception:
+            try:
+                result.chartImage = None
+            except Exception:
+                pass
+        return result
+
+    def _run_strategy_for(self, *, strategy_id, request_like, df, data_source, fixture_csv):
+        strategy = get_strategy(strategy_id)
+        if request_like.timeframe.value not in strategy["timeframes"]:
+            raise ValueError("STRATEGY_TIMEFRAME_UNSUPPORTED")
+        htf_df = None
+        if strategy["family"] == "alirezastrategy" and fixture_csv is None:
+            try:
+                htf_name = (
+                    "12h" if request_like.timeframe.value == "4h"
+                    else "1d" if request_like.timeframe.value == "12h"
+                    else "1w"
+                )
+                htf_params = ForecastParams(
+                    market=request_like.market.value,
+                    symbol=request_like.symbol,
+                    timeframe=htf_name,
+                    candles=min(1000, max(300, request_like.candles // 2)),
+                    session=request_like.session.value,
+                    news_mode="off",
+                )
+                htf_df, _ = load_candles(htf_params)
+            except Exception:
+                htf_df = None
+        return run_strategy(
+            strategy_id,
+            df,
+            timeframe=request_like.timeframe.value,
+            market=request_like.market.value,
+            symbol=request_like.symbol,
+            data_source=data_source,
+            htf_df=htf_df,
+            news_mode=self.settings.news_mode,
+        )
+
+    def _signal_finder(self, request, *, fixture_csv, started):
+        """Run the Signal Finder model per symbol; never fails per symbol."""
+        finder = request.signalFinder
+        model = str(finder.model)
+        symbols = list(dict.fromkeys(str(symbol) for symbol in finder.symbols))
+        small_limit = max(1, min(30, int(self.settings.result_series_limit)))
+        raw_items: list[dict[str, Any]] = []
+        for symbol in symbols:
+            symbol_started = time.monotonic()
+            try:
+                symbol_request = request.model_copy(
+                    update={"symbol": symbol, "strategy": model}
+                )
+                params = ForecastParams(
+                    market=request.market.value,
+                    symbol=symbol,
+                    timeframe=request.timeframe.value,
+                    analysis=tuple(item.value for item in request.analysis),
+                    method=tuple(item.value for item in request.method),
+                    candles=request.candles,
+                    session=request.session.value,
+                    futures=False,
+                    leverage=1.0,
+                    news_mode=self.settings.news_mode,
+                    news_timeout=self.settings.news_timeout_seconds,
+                    include_llm=False,
+                )
+                df, data_source = load_candles(params, fixture_csv=fixture_csv)
+                run = self._run_strategy_for(
+                    strategy_id=model,
+                    request_like=symbol_request,
+                    df=df,
+                    data_source=data_source,
+                    fixture_csv=fixture_csv,
+                )
+                built = build_strategy_result(
+                    run,
+                    symbol_request,
+                    duration_ms=_elapsed_ms(symbol_started),
+                    series_limit=small_limit,
+                    max_bytes=self.settings.max_result_bytes,
+                )
+                readiness, direction, entry, stop = _extract_finder_fields(built, run)
+                raw_items.append(
+                    {
+                        "symbol": symbol,
+                        "readiness": readiness,
+                        "direction": direction,
+                        "entryPrice": entry,
+                        "stopLoss": stop,
+                        "durationMs": _elapsed_ms(symbol_started),
+                        "_built": built,
+                        "_index": len(raw_items),
+                    }
+                )
+            except Exception:
+                raw_items.append(
+                    {
+                        "symbol": symbol,
+                        "readiness": "ERROR",
+                        "direction": None,
+                        "entryPrice": None,
+                        "stopLoss": None,
+                        "durationMs": _elapsed_ms(symbol_started),
+                        "_built": None,
+                        "_index": len(raw_items),
+                    }
+                )
+
+        tier = {"ACTIONABLE": 0, "OBSERVATION": 1, "ERROR": 2}
+        ranked = sorted(raw_items, key=lambda item: (tier.get(item["readiness"], 1), item["_index"]))
+        # maxSignals is accepted for compatibility but intentionally not used
+        # to truncate: billing/display use the full ranked list (symbols <= 12).
+        duration_ms = _elapsed_ms(started)
+        items = [
+            SignalFinderItem(
+                symbol=item["symbol"],
+                rank=rank,
+                readiness=item["readiness"],  # type: ignore[arg-type]
+                direction=item["direction"],  # type: ignore[arg-type]
+                entryPrice=item["entryPrice"],
+                stopLoss=item["stopLoss"],
+                durationMs=int(item["durationMs"]),
+            )
+            for rank, item in enumerate(ranked, start=1)
+        ]
+        block = SignalFinderResult(
+            model=model, timeframe=request.timeframe, items=items
+        )
+
+        base = None
+        for item in ranked:
+            if item.get("_built") is not None:
+                base = item["_built"]
+                break
+        if base is None:
+            for item in raw_items:
+                if item.get("_built") is not None:
+                    base = item["_built"]
+                    break
+        if base is None:
+            result = _minimal_finder_result(request, duration_ms, series_limit=small_limit)
+        else:
+            result = base
+            try:
+                result.meta.durationMs = duration_ms
+            except Exception:
+                pass
+        result.signalFinder = block
+        return result, duration_ms
+
     def process_message(self, message: StreamMessage) -> bool:
         payload = message.payload
         if payload is None or not payload.strip():
@@ -432,88 +744,73 @@ class Worker:
         try:
             request = job.request
             include_llm = bool(getattr(request, "includeLlm", False))
-            params = ForecastParams(
-                market=request.market.value,
-                symbol=request.symbol,
-                timeframe=request.timeframe.value,
-                analysis=tuple(item.value for item in request.analysis),
-                method=tuple(item.value for item in request.method),
-                candles=request.candles,
-                session=request.session.value,
-                futures=False,
-                leverage=1.0,
-                news_mode=self.settings.news_mode,
-                news_timeout=self.settings.news_timeout_seconds,
-                include_llm=include_llm,
-            )
-
             fixture_csv = (
                 self.settings.fixture_csv
                 if self.settings.data_mode == "fixture"
                 else None
             )
-            df, data_source = load_candles(params, fixture_csv=fixture_csv)
-            if request.strategy:
-                strategy = get_strategy(request.strategy)
-                if request.timeframe.value not in strategy["timeframes"]:
-                    raise ValueError("STRATEGY_TIMEFRAME_UNSUPPORTED")
-                htf_df = None
-                if strategy["family"] == "alirezastrategy" and fixture_csv is None:
-                    try:
-                        htf_name = (
-                            "12h" if request.timeframe.value == "4h"
-                            else "1d" if request.timeframe.value == "12h"
-                            else "1w"
-                        )
-                        htf_params = ForecastParams(
-                            market=request.market.value,
-                            symbol=request.symbol,
-                            timeframe=htf_name,
-                            candles=min(1000, max(300, request.candles // 2)),
-                            session=request.session.value,
-                            news_mode="off",
-                        )
-                        htf_df, _ = load_candles(htf_params)
-                    except Exception:
-                        # The pure Alireza engine can resample from LTF candles.
-                        htf_df = None
-                run = run_strategy(
-                    request.strategy,
-                    df,
-                    timeframe=request.timeframe.value,
+            if getattr(request, "signalFinder", None) is not None:
+                # duration_ms is measured inside _signal_finder, before any
+                # chart rendering below (billing excludes render time).
+                result, duration_ms = self._signal_finder(
+                    request, fixture_csv=fixture_csv, started=started
+                )
+                result = self._attach_chart_image(result)
+            else:
+                params = ForecastParams(
                     market=request.market.value,
                     symbol=request.symbol,
-                    data_source=data_source,
-                    htf_df=htf_df,
+                    timeframe=request.timeframe.value,
+                    analysis=tuple(item.value for item in request.analysis),
+                    method=tuple(item.value for item in request.method),
+                    candles=request.candles,
+                    session=request.session.value,
+                    futures=False,
+                    leverage=1.0,
                     news_mode=self.settings.news_mode,
+                    news_timeout=self.settings.news_timeout_seconds,
+                    include_llm=include_llm,
                 )
-                duration_ms = _elapsed_ms(started)
-                result = build_strategy_result(
-                    run,
-                    request,
-                    duration_ms=duration_ms,
-                    series_limit=self.settings.result_series_limit,
-                    max_bytes=self.settings.max_result_bytes,
-                )
-                if include_llm:
-                    result = self._attach_strategy_llm(result, run, request)
-            else:
-                legacy = compute_forecast(
-                    df,
-                    params,
-                    data_source=data_source,
-                    run_id=job.jobId,
-                    llm_config=self.settings.llm_config(),
-                )
-                duration_ms = _elapsed_ms(started)
-                result = build_forecast_result(
-                    legacy,
-                    df,
-                    request,
-                    duration_ms=duration_ms,
-                    series_limit=self.settings.result_series_limit,
-                    max_bytes=self.settings.max_result_bytes,
-                )
+                df, data_source = load_candles(params, fixture_csv=fixture_csv)
+                if request.strategy:
+                    run = self._run_strategy_for(
+                        strategy_id=request.strategy,
+                        request_like=request,
+                        df=df,
+                        data_source=data_source,
+                        fixture_csv=fixture_csv,
+                    )
+                    duration_ms = _elapsed_ms(started)
+                    result = build_strategy_result(
+                        run,
+                        request,
+                        duration_ms=duration_ms,
+                        series_limit=self.settings.result_series_limit,
+                        max_bytes=self.settings.max_result_bytes,
+                    )
+                    if include_llm:
+                        result = self._attach_strategy_llm(result, run, request)
+                    # Rendered after duration_ms was measured above.
+                    result = self._attach_chart_image(result)
+                else:
+                    legacy = compute_forecast(
+                        df,
+                        params,
+                        data_source=data_source,
+                        run_id=job.jobId,
+                        llm_config=self.settings.llm_config(),
+                    )
+                    duration_ms = _elapsed_ms(started)
+                    result = build_forecast_result(
+                        legacy,
+                        df,
+                        request,
+                        duration_ms=duration_ms,
+                        series_limit=self.settings.result_series_limit,
+                        max_bytes=self.settings.max_result_bytes,
+                    )
+                    # Rendered after duration_ms was measured above.
+                    result = self._attach_chart_image(result)
             envelope = ResultEnvelope(
                 schemaVersion="result.v1",
                 jobId=job.jobId,

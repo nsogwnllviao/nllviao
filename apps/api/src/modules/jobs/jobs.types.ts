@@ -33,6 +33,12 @@ export type ForecastAnalysis = (typeof FORECAST_ANALYSES)[number];
 export type ForecastMethod = (typeof FORECAST_METHODS)[number];
 export type ForecastSession = (typeof FORECAST_SESSIONS)[number];
 
+export interface SignalFinderRequestShape {
+  model: string;
+  symbols: string[];
+  maxSignals?: number;
+}
+
 export interface NormalizedForecastRequest {
   market: ForecastMarket;
   symbol: string;
@@ -43,6 +49,7 @@ export interface NormalizedForecastRequest {
   session: ForecastSession;
   strategy?: string;
   includeLlm: boolean;
+  signalFinder?: SignalFinderRequestShape;
 }
 
 export interface JobMessagePayload {
@@ -215,7 +222,76 @@ export function normalizeForecastRequest(
     request.strategy = strategyValue;
   }
 
+  const signalFinder = parseSignalFinder(value.signalFinder);
+
+  if (signalFinder) {
+    request.signalFinder = signalFinder;
+  }
+
   return request;
+}
+
+function parseSignalFinder(
+  value: unknown,
+): SignalFinderRequestShape | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  if (!isRecord(value)) {
+    throw new Error('invalid forecast request');
+  }
+
+  const { model, symbols, maxSignals } = value;
+
+  if (
+    typeof model !== 'string' ||
+    model.length < 1 ||
+    model.length > 64 ||
+    !/^[A-Za-z0-9_-]+$/.test(model)
+  ) {
+    throw new Error('invalid forecast request');
+  }
+
+  if (
+    !Array.isArray(symbols) ||
+    symbols.length < 1 ||
+    symbols.length > 12 ||
+    new Set(symbols).size !== symbols.length
+  ) {
+    throw new Error('invalid forecast request');
+  }
+
+  for (const symbol of symbols) {
+    if (
+      typeof symbol !== 'string' ||
+      symbol.length < 1 ||
+      symbol.length > 32 ||
+      !/^[A-Za-z0-9._=/-]+$/.test(symbol)
+    ) {
+      throw new Error('invalid forecast request');
+    }
+  }
+
+  const result: SignalFinderRequestShape = {
+    model,
+    symbols: [...symbols],
+  };
+
+  if (maxSignals !== undefined) {
+    if (
+      typeof maxSignals !== 'number' ||
+      !Number.isInteger(maxSignals) ||
+      maxSignals < 1 ||
+      maxSignals > 12
+    ) {
+      throw new Error('invalid forecast request');
+    }
+
+    result.maxSignals = maxSignals;
+  }
+
+  return result;
 }
 
 export function readJobRequestSummary(value: unknown): {

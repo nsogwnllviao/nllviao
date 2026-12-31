@@ -132,6 +132,7 @@ export class PaymentsController {
       currentUser.id,
       dto.planId,
       currentUser.email,
+      dto.durationMonths ?? 1,
     );
   }
 

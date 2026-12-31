@@ -7,6 +7,11 @@ import {
   normalizeForecastRequest,
   readJobRequestSummary,
 } from '../../jobs/jobs.types';
+import { creditWindowStart } from '../../metering/credit-formula';
+import {
+  featureCreditInfo,
+  resolveFeature,
+} from '../../metering/feature-registry';
 import { SubscriptionsService } from '../../subscriptions/subscriptions.service';
 import {
   AdminAuditService,
@@ -216,19 +221,39 @@ export class AdminJobsService {
           existing.userId,
         );
 
-      const ledger = await tx.usageLedger.findUnique({
+      // job_id is no longer unique (finder jobs write one row per symbol),
+      // so the surviving reservation is found with findFirst.
+      const ledger = await tx.usageLedger.findFirst({
         where: { jobId },
         select: { id: true },
+        orderBy: { createdAt: 'asc' },
       });
 
       if (!ledger) {
+        const feature = featureCreditInfo(
+          resolveFeature({
+            strategy: request.strategy,
+            signalFinderModel: request.signalFinder?.model,
+            method: request.method,
+          }),
+        );
+
         await tx.usageLedger.create({
           data: {
             userId: existing.userId,
             jobId,
             candles: request.candles,
             costUnits: 1,
-            periodStart: subscription.currentPeriodStart,
+            periodStart: creditWindowStart(
+              subscription.currentPeriodStart,
+              new Date(),
+            ),
+            creditsCharged: 0,
+            idempotencyKey: `job:${jobId}`,
+            featureId: feature.featureId,
+            complexityLevel: feature.complexityLevel,
+            timeScore: feature.timeScore,
+            baseCredits: feature.baseCredits,
           },
         });
       }

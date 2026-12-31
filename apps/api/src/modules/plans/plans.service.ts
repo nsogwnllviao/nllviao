@@ -30,6 +30,7 @@ export class PlansService {
       maxConcurrentJobs: plan.maxConcurrentJobs,
       allowedAnalyses: plan.allowedAnalyses,
       allowedMethods: plan.allowedMethods,
+      monthlyCredits: plan.monthlyCredits,
       priceToman: plan.priceToman,
       currency: plan.currency,
     };

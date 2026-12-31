@@ -41,6 +41,15 @@ export interface UsageWindow {
   limit: number;
 }
 
+export interface CreditUsageSummary {
+  used: number;
+  limit: number;
+  remaining: number;
+  windowStart: string;
+  windowEnd: string;
+  carried: number;
+}
+
 export interface UsageSummary {
   planId: string;
   periodStart: string;
@@ -49,6 +58,7 @@ export interface UsageSummary {
   monthly: UsageWindow;
   concurrent: UsageWindow;
   maxCandles: number;
+  credits?: CreditUsageSummary;
 }
 
 export interface JobListItem {
@@ -101,6 +111,7 @@ export interface PlanSummary {
   maxConcurrentJobs: number;
   allowedAnalyses: ForecastAnalysis[];
   allowedMethods: ForecastMethod[];
+  monthlyCredits?: number;
   priceToman: number;
   currency: string;
 }
@@ -112,10 +123,18 @@ export type PaymentStatus =
   | "CANCELED"
   | "REFUNDED";
 
+export type PaymentDurationMonths = 1 | 6 | 12;
+
+export interface CheckoutRequest {
+  planId: string;
+  durationMonths?: PaymentDurationMonths;
+}
+
 export interface CheckoutPayment {
   id: string;
   status: PaymentStatus;
   amountToman: number;
+  durationMonths?: number;
   currency: string;
   redirectUrl: string;
 }
@@ -128,6 +147,7 @@ export interface PaymentSummary {
   id: string;
   status: PaymentStatus;
   amountToman: number;
+  durationMonths?: number;
   currency: string;
   provider: string;
   refId: string | null;
@@ -163,6 +183,12 @@ export type ForecastSession =
   | "england"
   | "london";
 
+export interface SignalFinderRequest {
+  model: string;
+  symbols: string[];
+  maxSignals?: number;
+}
+
 export interface CreateForecastRequest {
   market: ForecastMarket;
   symbol: string;
@@ -173,6 +199,7 @@ export interface CreateForecastRequest {
   session?: ForecastSession;
   strategy?: string;
   includeLlm?: boolean;
+  signalFinder?: SignalFinderRequest;
 }
 
 export interface StrategySummary {
@@ -529,6 +556,33 @@ export interface ForecastLlmAnalysis {
   latencyMs: number;
 }
 
+export interface ForecastChartImage {
+  mimeType: string;
+  imageBase64: string;
+  width: number;
+  height: number;
+}
+
+export type SignalFinderReadiness = "ACTIONABLE" | "OBSERVATION" | "ERROR";
+
+export type SignalFinderDirection = "long" | "short" | "stayout";
+
+export interface SignalFinderItem {
+  symbol: string;
+  rank: number;
+  readiness: SignalFinderReadiness;
+  direction: SignalFinderDirection | null;
+  entryPrice: number | null;
+  stopLoss: number | null;
+  durationMs: number;
+}
+
+export interface SignalFinderResult {
+  model: string;
+  timeframe: ForecastTimeframe;
+  items: SignalFinderItem[];
+}
+
 export interface ForecastResult {
   schemaVersion: "forecast.v1";
   meta: ForecastMeta;
@@ -544,6 +598,8 @@ export interface ForecastResult {
   strategy?: ForecastStrategyInfo | null;
   chart?: ChartOverlay | null;
   llm?: ForecastLlmAnalysis | null;
+  chartImage?: ForecastChartImage | null;
+  signalFinder?: SignalFinderResult | null;
 }
 
 export interface ForecastRequestSummary {
@@ -556,6 +612,7 @@ export interface ForecastRequestSummary {
   session?: ForecastSession;
   strategy?: string;
   includeLlm?: boolean;
+  signalFinder?: SignalFinderRequest;
 }
 
 export interface ForecastJobError {

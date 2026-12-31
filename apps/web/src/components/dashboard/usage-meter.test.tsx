@@ -63,6 +63,77 @@ describe("UsageMeter", () => {
     expect(screen.getByText("enterprise")).toBeInTheDocument();
   });
 
+  it("shows the credits block when credit usage is present", () => {
+    render(
+      <UsageMeter
+        usage={{
+          ...usage,
+          credits: {
+            used: 120,
+            limit: 2000,
+            remaining: 1880,
+            windowStart: "2026-11-01T00:00:00.000Z",
+            windowEnd: "2026-12-01T00:00:00.000Z",
+            carried: 340,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText(messages.creditsTitle)).toBeInTheDocument();
+    expect(
+      screen.getByText(new RegExp(messages.creditsRemaining)),
+    ).toBeInTheDocument();
+
+    const creditsBar = screen.getByRole("progressbar", {
+      name: messages.creditsUsage,
+    });
+
+    expect(creditsBar).toHaveAttribute("aria-valuenow", "120");
+    expect(creditsBar).toHaveAttribute("aria-valuemax", "2000");
+    expect(screen.getByText(messages.creditsCarried + ":")).toBeInTheDocument();
+    expect(
+      document.querySelector('time[datetime="2026-11-01T00:00:00.000Z"]'),
+    ).toBeInTheDocument();
+  });
+
+  it("clamps aria-valuenow and bar width when used exceeds the limit", () => {
+    render(
+      <UsageMeter
+        usage={{
+          ...usage,
+          daily: { used: 99, limit: 5, resetsAt: usage.daily.resetsAt },
+          monthly: { used: -3, limit: 20 },
+          credits: {
+            used: 5000,
+            limit: 2000,
+            remaining: 0,
+            windowStart: "2026-11-01T00:00:00.000Z",
+            windowEnd: "2026-12-01T00:00:00.000Z",
+            carried: 0,
+          },
+        }}
+      />,
+    );
+
+    const dailyBar = screen.getByRole("progressbar", {
+      name: messages.dailyUsage,
+    });
+    expect(dailyBar).toHaveAttribute("aria-valuenow", "5");
+    expect(dailyBar.firstElementChild).toHaveStyle({ width: "100%" });
+
+    const monthlyBar = screen.getByRole("progressbar", {
+      name: messages.monthlyUsage,
+    });
+    expect(monthlyBar).toHaveAttribute("aria-valuenow", "0");
+    expect(monthlyBar.firstElementChild).toHaveStyle({ width: "0%" });
+
+    const creditsBar = screen.getByRole("progressbar", {
+      name: messages.creditsUsage,
+    });
+    expect(creditsBar).toHaveAttribute("aria-valuenow", "2000");
+  });
+
   it("does not divide by zero when a limit is zero", () => {
     render(
       <UsageMeter

@@ -1,3 +1,4 @@
+import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ForecastResult } from "@/lib/contracts";
@@ -8,6 +9,21 @@ import strategyFixture from "../../../../../contracts/v1/fixtures/forecast-resul
 
 vi.mock("@/components/charts/price-chart", () => ({
   PriceChart: () => <div data-testid="price-chart" />,
+}));
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: ReactNode;
+  } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 const doneResult = resultFixture as ForecastResult;
@@ -180,6 +196,100 @@ describe("ForecastResultView", () => {
       screen.queryByText(messages.forecastStrategyCardTitle),
     ).not.toBeInTheDocument();
     expect(await screen.findByTestId("price-chart")).toBeInTheDocument();
+  });
+
+  it("renders the chart image as the first section and keeps the interactive chart later", async () => {
+    render(
+      <ForecastResultView
+        result={{
+          ...doneResult,
+          chartImage: {
+            mimeType: "image/png",
+            imageBase64: "QUJD",
+            width: 800,
+            height: 400,
+          },
+        }}
+      />,
+    );
+
+    const image = screen.getByRole("img", {
+      name: messages.forecastChartAriaLabel,
+    });
+
+    expect(image).toHaveAttribute("src", "data:image/png;base64,QUJD");
+    expect(
+      screen.getByRole("heading", { name: messages.forecastChartImageTitle }),
+    ).toBeInTheDocument();
+
+    const priceHeading = screen.getByRole("heading", {
+      name: messages.forecastPriceTitle,
+    });
+
+    expect(
+      image.compareDocumentPosition(priceHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(await screen.findByTestId("price-chart")).toBeInTheDocument();
+  });
+
+  it("renders signal finder items with per-symbol forecast links", () => {
+    render(
+      <ForecastResultView
+        result={{
+          ...doneResult,
+          signalFinder: {
+            model: "technicalview_no_ai",
+            timeframe: "4h",
+            items: [
+              {
+                symbol: "ETHUSDT",
+                rank: 1,
+                readiness: "ACTIONABLE",
+                direction: "long",
+                entryPrice: 100600,
+                stopLoss: 99000,
+                durationMs: 1200,
+              },
+              {
+                symbol: "SOLUSDT",
+                rank: 2,
+                readiness: "ERROR",
+                direction: null,
+                entryPrice: null,
+                stopLoss: null,
+                durationMs: 50,
+              },
+            ],
+          },
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: messages.signalFinderResultTitle }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("ETHUSDT")).toBeInTheDocument();
+    expect(screen.getByText("SOLUSDT")).toBeInTheDocument();
+    expect(
+      screen.getByText(messages.signalFinderReadinessActionable),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(messages.signalFinderReadinessError),
+    ).toBeInTheDocument();
+
+    const links = screen.getAllByRole("link", {
+      name: messages.signalFinderViewForecast,
+    });
+
+    expect(links[0]).toHaveAttribute(
+      "href",
+      "/forecast/new?symbol=ETHUSDT&strategy=technicalview_no_ai",
+    );
+    expect(links[1]).toHaveAttribute(
+      "href",
+      "/forecast/new?symbol=SOLUSDT&strategy=technicalview_no_ai",
+    );
   });
 
   it("shows an unknown warning code as-is", () => {

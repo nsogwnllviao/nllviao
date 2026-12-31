@@ -4,7 +4,7 @@ import { PaymentStatus, type Payment, type Plan } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { PlansService } from '../plans/plans.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
-import { PaymentsService } from './payments.service';
+import { PaymentsService, checkoutAmountToman } from './payments.service';
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const PAYMENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -22,6 +22,7 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
     maxConcurrentJobs: 5,
     allowedAnalyses: ['technical', 'fundamental', 'candle', 'indicator'],
     allowedMethods: ['ml', 'dl'],
+    monthlyCredits: 20000,
     priceToman: 190000,
     currency: 'IRT',
     isActive: true,
@@ -42,6 +43,7 @@ function makePayment(overrides: Partial<Payment> = {}): Payment {
     authority: AUTHORITY,
     refId: null,
     amountToman: 190000,
+    durationMonths: 1,
     currency: 'IRT',
     status: PaymentStatus.PENDING,
     paidAt: null,
@@ -155,6 +157,7 @@ describe('PaymentsService', () => {
         maxConcurrentJobs: plan.maxConcurrentJobs,
         allowedAnalyses: plan.allowedAnalyses,
         allowedMethods: plan.allowedMethods,
+        monthlyCredits: plan.monthlyCredits,
         priceToman: plan.priceToman,
         currency: plan.currency,
       })),
@@ -282,6 +285,7 @@ describe('PaymentsService', () => {
           id: PAYMENT_ID,
           status: PaymentStatus.PENDING,
           amountToman: 190000,
+          durationMonths: 1,
           currency: 'IRT',
           redirectUrl: `https://sandbox.zarinpal.com/pg/StartPay/${AUTHORITY}`,
         },
@@ -302,6 +306,7 @@ describe('PaymentsService', () => {
           planName: 'Pro',
           provider: 'zarinpal',
           amountToman: 190000,
+          durationMonths: 1,
           currency: 'IRT',
           status: PaymentStatus.PENDING,
         },
@@ -317,6 +322,65 @@ describe('PaymentsService', () => {
         where: { id: PAYMENT_ID },
         data: { authority: AUTHORITY },
       });
+    });
+
+    it.each([
+      [6, 1083000],
+      [12, 1710000],
+    ])(
+      'applies the duration discount for %i months (amount %i)',
+      async (durationMonths, expectedAmount) => {
+        plansService.getById.mockResolvedValue(makePlan());
+        prisma.payment.create.mockResolvedValue(
+          makePayment({
+            authority: null,
+            amountToman: expectedAmount,
+            durationMonths,
+          }),
+        );
+
+        await expect(
+          service.createCheckout(
+            USER_ID,
+            'pro',
+            'user@example.com',
+            durationMonths,
+          ),
+        ).resolves.toMatchObject({
+          payment: {
+            amountToman: expectedAmount,
+            durationMonths,
+          },
+        });
+
+        expect(prisma.payment.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            amountToman: expectedAmount,
+            durationMonths,
+          }),
+        });
+        expect(provider.initiate).toHaveBeenCalledWith(
+          expect.objectContaining({ amountToman: expectedAmount }),
+        );
+      },
+    );
+
+    it('computes checkout amounts with the 0% / 5% / 25% duration factors', () => {
+      expect(checkoutAmountToman(1470000, 1)).toBe(1470000);
+      expect(checkoutAmountToman(1470000, 6)).toBe(8379000);
+      expect(checkoutAmountToman(1470000, 12)).toBe(13230000);
+    });
+
+    it('rejects an unsupported durationMonths with 400', async () => {
+      plansService.getById.mockResolvedValue(makePlan());
+
+      const error = await captureHttpError(
+        service.createCheckout(USER_ID, 'pro', undefined, 3),
+      );
+
+      expect(error.status).toBe(400);
+      expect(error.body).toMatchObject({ code: 'INVALID_REQUEST' });
+      expect(prisma.payment.create).not.toHaveBeenCalled();
     });
 
     it('marks the payment failed when the provider rejects the request', async () => {

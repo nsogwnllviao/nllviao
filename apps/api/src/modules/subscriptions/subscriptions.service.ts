@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, SubscriptionStatus, type Plan } from '@prisma/client';
 import type { BillingMode } from '../../config/env.validation';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { creditWindowEnd, creditWindowStart } from '../metering/credit-formula';
 import { PlansService } from '../plans/plans.service';
 import {
   SubscriptionSummary,
@@ -269,6 +270,14 @@ export class SubscriptionsService {
    * Used by the payment callback after the provider has verified the amount.
    * The caller's transaction also marks the payment PAID, so a failed
    * activation cannot leave a charged payment without a subscription.
+   *
+   * Paid purchases always start a fresh period at purchase time (no chaining
+   * onto the previous period). When the previous subscription ends within
+   * three days and still holds more than 500 credits of its current window,
+   * that remainder carries into the new period as a negative ledger row
+   * (`carry_over`) and expires with the first credit window. The manual and
+   * admin paths keep their chaining semantics (activatePlanInTransaction,
+   * extendForAdmin) and never carry credits.
    */
   async activatePaidPlanInTransaction(
     tx: Prisma.TransactionClient,
@@ -276,6 +285,13 @@ export class SubscriptionsService {
     planId: string,
     renewalDays = 0,
   ): Promise<SubscriptionWithPlan> {
+    // Lock order everywhere: payment (locked by the caller in PaymentsService)
+    // -> user -> plan. The user row is locked before the plan row and before
+    // querying the active subscription / ledger carry sums, so concurrent
+    // activations for the same user serialize and cannot double-carry.
+    await tx.$queryRaw`
+      SELECT id FROM "users" WHERE id = ${userId}::uuid FOR UPDATE
+    `;
     await tx.$queryRaw`
       SELECT id FROM "plans" WHERE id = ${planId} FOR UPDATE
     `;
@@ -285,7 +301,90 @@ export class SubscriptionsService {
       throw planNotFound();
     }
 
-    return this.activatePlanInTransaction(tx, userId, plan, renewalDays);
+    const now = new Date();
+    const days = renewalDays > 0 ? renewalDays : BILLING_PERIOD_DAYS;
+
+    const active = await tx.subscription.findFirst({
+      where: { userId, status: SubscriptionStatus.ACTIVE },
+      include: { plan: true },
+    });
+
+    let carry = 0;
+
+    if (active) {
+      carry = await this.computeCreditCarry(tx, userId, active, now);
+
+      await tx.subscription.update({
+        where: { id: active.id },
+        data: { status: SubscriptionStatus.CANCELED },
+      });
+    }
+
+    const created = await tx.subscription.create({
+      data: {
+        userId,
+        planId: plan.id,
+        planName: plan.name,
+        status: SubscriptionStatus.ACTIVE,
+        currentPeriodStart: now,
+        currentPeriodEnd: new Date(now.getTime() + days * DAY_IN_MS),
+      },
+      include: { plan: true },
+    });
+
+    if (active && carry > 0) {
+      await tx.usageLedger.create({
+        data: {
+          userId,
+          jobId: null,
+          candles: 0,
+          costUnits: -carry,
+          periodStart: created.currentPeriodStart,
+          featureId: 'carry_over',
+          creditsCharged: -carry,
+          idempotencyKey: `carry:${active.id}:${created.id}`,
+        },
+      });
+    }
+
+    return created;
+  }
+
+  /**
+   * Remaining credits of the old plan's current 30-day window, carried only
+   * in the last three days of the old period and only above 500 credits.
+   */
+  private async computeCreditCarry(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    active: SubscriptionWithPlan,
+    now: Date,
+  ): Promise<number> {
+    const monthlyCredits = active.plan.monthlyCredits;
+
+    if (monthlyCredits <= 0) {
+      return 0;
+    }
+
+    const msUntilEnd = active.currentPeriodEnd.getTime() - now.getTime();
+
+    if (msUntilEnd <= 0 || msUntilEnd > 3 * DAY_IN_MS) {
+      return 0;
+    }
+
+    const windowStart = creditWindowStart(active.currentPeriodStart, now);
+    const windowEnd = creditWindowEnd(windowStart);
+    const sum = await tx.usageLedger.aggregate({
+      where: {
+        userId,
+        periodStart: { gte: windowStart, lt: windowEnd },
+      },
+      _sum: { creditsCharged: true },
+    });
+    const used = sum._sum.creditsCharged ?? 0;
+    const remaining = monthlyCredits - used;
+
+    return remaining > 500 ? remaining : 0;
   }
 
   private async activatePlanInTransaction(

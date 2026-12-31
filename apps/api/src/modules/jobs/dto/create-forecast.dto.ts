@@ -15,6 +15,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import {
   FORECAST_ANALYSES,
@@ -31,6 +32,53 @@ import {
 
 const SYMBOL_PATTERN = /^[A-Za-z0-9._=/-]+$/;
 const SYMBOL_PATTERN_SOURCE = '^[A-Za-z0-9._=/-]+$';
+
+export class SignalFinderDto {
+  @ApiProperty({
+    description: 'Catalog strategy id the finder runs for every symbol.',
+    type: 'string',
+    minLength: 1,
+    maxLength: 64,
+    example: 'alirezastrategy',
+  })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  model!: string;
+
+  @ApiProperty({
+    description: 'Symbols to scan (1-12, unique).',
+    type: 'string',
+    isArray: true,
+    minItems: 1,
+    maxItems: 12,
+    uniqueItems: true,
+    example: ['BTC/USDT', 'ETH/USDT'],
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(12)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(32, { each: true })
+  @Matches(SYMBOL_PATTERN, { each: true })
+  symbols!: string[];
+
+  @ApiPropertyOptional({
+    description: 'Maximum number of ready signals to return (1-12).',
+    type: 'integer',
+    minimum: 1,
+    maximum: 12,
+    example: 5,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  maxSignals?: number;
+}
 
 export class CreateForecastDto {
   @ApiProperty({
@@ -141,6 +189,16 @@ export class CreateForecastDto {
   @IsOptional()
   @IsBoolean()
   includeLlm?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Optional signal-finder request: run the model over several symbols in one job and return the ready signals ranked. Billed per returned symbol.',
+    type: SignalFinderDto,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SignalFinderDto)
+  signalFinder?: SignalFinderDto;
 }
 
 export class ListJobsQueryDto {

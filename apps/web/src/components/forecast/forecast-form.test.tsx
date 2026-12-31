@@ -18,10 +18,12 @@ import { ForecastForm } from "./forecast-form";
 const mocks = vi.hoisted(() => ({
   apiFetch: vi.fn(),
   push: vi.fn(),
+  searchParams: "",
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
+  useSearchParams: () => new URLSearchParams(mocks.searchParams),
 }));
 
 vi.mock("@/lib/api-client", async (importOriginal) => {
@@ -103,6 +105,7 @@ async function renderLoadedForm() {
 beforeEach(() => {
   mocks.apiFetch.mockReset();
   mocks.push.mockReset();
+  mocks.searchParams = "";
   mocks.apiFetch.mockImplementation((path: string) => {
     if (path === "/me/usage") {
       return Promise.resolve(usage);
@@ -1012,5 +1015,39 @@ describe("ForecastForm", () => {
 
     expect(marketSelect).toHaveAttribute("aria-invalid", "true");
     expect(marketSelect).toHaveFocus();
+  });
+
+  it("prefills symbol and strategy from search params (Signal Finder link)", async () => {
+    mocks.searchParams = "symbol=ETHUSDT&strategy=scalp_vwap_pullback";
+
+    const user = await renderLoadedForm();
+
+    expect(screen.getByLabelText(messages.forecastSymbol)).toHaveValue(
+      "ETHUSDT",
+    );
+    expect(
+      await screen.findByLabelText(messages.forecastStrategySelect),
+    ).toHaveValue("scalp_vwap_pullback");
+    expect(screen.getByLabelText(messages.forecastTimeframe)).toHaveValue(
+      "5m",
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: messages.forecastSubmit }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.push).toHaveBeenCalledWith("/forecast/job-1");
+    });
+
+    const payload = JSON.parse(
+      String(forecastCalls()[0][1].body),
+    ) as Record<string, unknown>;
+
+    expect(payload).toMatchObject({
+      symbol: "ETHUSDT",
+      strategy: "scalp_vwap_pullback",
+      timeframe: "5m",
+    });
   });
 });

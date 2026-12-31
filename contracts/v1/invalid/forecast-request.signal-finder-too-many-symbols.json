@@ -1,0 +1,32 @@
+{
+  "market": "crypto",
+  "symbol": "BTCUSDT",
+  "timeframe": "4h",
+  "analysis": [
+    "technical",
+    "indicator"
+  ],
+  "method": [
+    "ml"
+  ],
+  "candles": 500,
+  "session": "utc",
+  "signalFinder": {
+    "model": "technicalview_no_ai",
+    "symbols": [
+      "S0USDT",
+      "S1USDT",
+      "S2USDT",
+      "S3USDT",
+      "S4USDT",
+      "S5USDT",
+      "S6USDT",
+      "S7USDT",
+      "S8USDT",
+      "S9USDT",
+      "S10USDT",
+      "S11USDT",
+      "S12USDT"
+    ]
+  }
+}

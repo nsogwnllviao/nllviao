@@ -37,6 +37,16 @@ export class JobsService {
       method: dto.method,
       candles: dto.candles,
       includeLlm: dto.includeLlm === true,
+      strategy: dto.strategy,
+      signalFinder: dto.signalFinder
+        ? {
+            model: dto.signalFinder.model,
+            symbols: [...dto.signalFinder.symbols],
+            ...(dto.signalFinder.maxSignals !== undefined
+              ? { maxSignals: dto.signalFinder.maxSignals }
+              : {}),
+          }
+        : undefined,
     };
     const request: NormalizedForecastRequest = normalizeForecastRequest({
       ...dto,

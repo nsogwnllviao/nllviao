@@ -30,7 +30,11 @@ function getPercent(used: number, limit: number): number {
     return 0;
   }
 
-  return Math.min(100, Math.round((used / limit) * 100));
+  return Math.max(0, Math.min(100, Math.round((used / limit) * 100)));
+}
+
+function clampAriaValueNow(used: number, limit: number): number {
+  return Math.min(Math.max(0, used), Math.max(0, limit));
 }
 
 interface UsageBarProps {
@@ -65,7 +69,7 @@ function UsageBar({ label, used, limit, resetsAt }: UsageBarProps) {
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={limit}
-        aria-valuenow={used}
+        aria-valuenow={clampAriaValueNow(used, limit)}
         aria-label={label}
         className="h-2.5 w-full overflow-hidden rounded-full bg-ink/10 ring-1 ring-inset ring-ink/5"
       >
@@ -177,6 +181,71 @@ export function UsageMeter({ usage }: { usage: UsageSummary }) {
             limit={usage.concurrent.limit}
           />
         </div>
+
+        {usage.credits ? (
+          <div className="mt-6 border-t border-line pt-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-ink-soft">
+                {messages.creditsTitle}
+              </p>
+              <p className="text-xs font-medium text-muted">
+                {messages.creditsRemaining}:{" "}
+                <span className="font-bold tabular-nums text-ink">
+                  {usage.credits.remaining.toLocaleString("fa-IR")}
+                </span>{" "}
+                / {usage.credits.limit.toLocaleString("fa-IR")}
+              </p>
+            </div>
+
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={usage.credits.limit}
+              aria-valuenow={clampAriaValueNow(
+                usage.credits.used,
+                usage.credits.limit,
+              )}
+              aria-label={messages.creditsUsage}
+              className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-ink/10 ring-1 ring-inset ring-ink/5"
+            >
+              <div
+                className="h-full rounded-full bg-gradient-to-l from-mint-600 to-mint-400 transition-[width] duration-500"
+                style={{
+                  width: `${getPercent(usage.credits.used, usage.credits.limit)}%`,
+                }}
+              />
+            </div>
+
+            <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-caption text-muted">
+              <div className="flex items-center gap-1.5">
+                <dt className="font-semibold">{messages.creditsUsed}:</dt>
+                <dd className="tabular-nums">
+                  {usage.credits.used.toLocaleString("fa-IR")}
+                </dd>
+              </div>
+              {usage.credits.carried > 0 ? (
+                <div className="flex items-center gap-1.5">
+                  <dt className="font-semibold">{messages.creditsCarried}:</dt>
+                  <dd className="tabular-nums">
+                    {usage.credits.carried.toLocaleString("fa-IR")}
+                  </dd>
+                </div>
+              ) : null}
+              <div className="flex items-center gap-1.5">
+                <dt className="font-semibold">{messages.creditsWindow}:</dt>
+                <dd className="flex flex-wrap items-center gap-1">
+                  <time dir="ltr" dateTime={usage.credits.windowStart}>
+                    {formatDate(usage.credits.windowStart)}
+                  </time>
+                  <span aria-hidden="true">—</span>
+                  <time dir="ltr" dateTime={usage.credits.windowEnd}>
+                    {formatDate(usage.credits.windowEnd)}
+                  </time>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        ) : null}
       </div>
     </div>
   );

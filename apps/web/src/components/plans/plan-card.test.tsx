@@ -29,7 +29,8 @@ const proPlan: PlanSummary = {
   maxConcurrentJobs: 5,
   allowedAnalyses: ["technical", "indicator"],
   allowedMethods: ["ml", "dl"],
-  priceToman: 190000,
+  monthlyCredits: 40000,
+  priceToman: 1830000,
   currency: "IRT",
 };
 
@@ -156,7 +157,48 @@ describe("PlanCard", () => {
     await user.click(button);
 
     expect(onActivate).toHaveBeenCalledTimes(1);
-    expect(onActivate).toHaveBeenCalledWith(proPlan);
+    expect(onActivate).toHaveBeenCalledWith(proPlan, 1);
+  });
+
+  it("shows monthly credits when the plan carries them", () => {
+    renderCard({ plan: proPlan });
+
+    expect(
+      screen.getByText(
+        messages.plansMonthlyCredits(formatNumber(proPlan.monthlyCredits ?? 0)),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("passes the selected duration and shows the discounted total on checkout", async () => {
+    const user = userEvent.setup();
+    const { onActivate } = renderCard({ plan: proPlan });
+
+    expect(
+      screen.getByText(
+        messages.plansDurationTotal(
+          formatNumber(1830000),
+          messages.plansCurrencyToman,
+        ),
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: messages.plansDuration6Months }),
+    );
+
+    expect(
+      screen.getByText(
+        messages.plansDurationTotal(
+          formatNumber(Math.round(1830000 * 6 * 0.95)),
+          messages.plansCurrencyToman,
+        ),
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: messages.plansBuyPaid }));
+
+    expect(onActivate).toHaveBeenCalledWith(proPlan, 6);
   });
 
   it("activates the free plan from the button callback", async () => {

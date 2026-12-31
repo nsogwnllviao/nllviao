@@ -1,0 +1,22 @@
+{
+  "market": "crypto",
+  "symbol": "BTCUSDT",
+  "timeframe": "4h",
+  "analysis": [
+    "technical",
+    "indicator"
+  ],
+  "method": [
+    "ml"
+  ],
+  "candles": 500,
+  "session": "utc",
+  "signalFinder": {
+    "model": "technicalview_no_ai",
+    "symbols": [
+      "BTCUSDT",
+      "ETHUSDT"
+    ],
+    "maxSignals": 2
+  }
+}

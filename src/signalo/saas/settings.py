@@ -110,7 +110,7 @@ class Settings:
     news_mode: str = "live"
     news_timeout_seconds: float = 12.0
     result_series_limit: int = 300
-    max_result_bytes: int = 524288
+    max_result_bytes: int = 1048576
     jobs_trim_enabled: bool = True
     jobs_trim_every: int = 100
     dlq_maxlen: int = 10000
@@ -290,7 +290,7 @@ class Settings:
                 source, "FORECAST_RESULT_SERIES_LIMIT", 300
             ),
             max_result_bytes=_int(
-                source, "FORECAST_MAX_RESULT_BYTES", 524288
+                source, "FORECAST_MAX_RESULT_BYTES", 1048576
             ),
             jobs_trim_enabled=_bool(
                 source, "FORECAST_JOBS_TRIM_ENABLED", True

@@ -47,7 +47,7 @@ def test_defaults_are_applied() -> None:
     assert settings.news_mode == "live"
     assert settings.news_timeout_seconds == 12.0
     assert settings.result_series_limit == 300
-    assert settings.max_result_bytes == 524288
+    assert settings.max_result_bytes == 1048576
     assert settings.jobs_trim_enabled is True
     assert settings.jobs_trim_every == 100
     assert settings.dlq_maxlen == 10000

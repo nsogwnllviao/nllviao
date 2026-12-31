@@ -25,16 +25,17 @@ Fixtureهای معتبر در [`v1/fixtures/`](v1/fixtures/) و fixtureهای ن
 - timestampهای متادیتا با `format: date-time` و ISO-8601 UTC (نمونه: `2026-11-12T12:00:00Z`) هستند.
 - timestampهای سری‌ها integer و Unix seconds هستند.
 - `NaN` و `Infinity` در قرارداد مجاز نیستند؛ validator با `parse_constant` آن‌ها را رد می‌کند.
-- سقف **512 KiB** برای JSON نتیجه در worker و consumer اعمال می‌شود، نه در JSON Schema.
+- سقف پیش‌فرض **1 MiB (1048576 بایت)** برای JSON نتیجه در worker و consumer اعمال می‌شود، نه در JSON Schema؛ تصویر چارت بزرگ‌تر از سقف نگه داشته نمی‌شود.
+- **افزوده‌های سازگار v1 (Signal Finder و تصویر چارت):** فیلد اختیاری `signalFinder: {model, symbols[1..12], maxSignals?}` در `ForecastRequest` و بلوک‌های اختیاری `chartImage: {mimeType:"image/png", imageBase64, width, height}` و `signalFinder: {model, timeframe, items:[{symbol, rank, readiness, direction|null, entryPrice|null, stopLoss|null, durationMs}]}` در `ForecastResult`. مقادیر `readiness` فقط `ACTIONABLE`/`OBSERVATION`/`ERROR` و `direction` فقط `long`/`short`/`stayout` یا `null` (برای ردیف `ERROR`) هستند؛ رتبه‌بندی با سیگنال‌های `ACTIONABLE` اول انجام می‌شود و خطای هر نماد ردیف `ERROR` همان نماد است، نه شکست کل جاب. `durationMs` صورتحساب پیش از رندر تصویر چارت اندازه‌گیری می‌شود و زمان رندر در آن نیست. این افزوده‌ها نسخه را عوض نمی‌کنند و کلاینت‌های قدیمی بدون این فیلدها همچنان کار می‌کنند.
 - در `ForecastRequest` فیلدهای `raw_csv`، `output_dir`، `futures` و `leverage` ممنوع‌اند. علاوه بر این، هر فیلد ناشناخته دیگری نیز به‌دلیل `additionalProperties: false` رد می‌شود.
 - `schemaVersion` هر پیام/نتیجه ثابت و صریح است (`job.v1`، `result.v1`، `forecast.v1`، `dlq.v1`).
-- فیلد اختیاری `strategy` در `ForecastRequest` و بلوک‌های اختیاری `strategy`/`chart`/`llm` در `ForecastResult` افزوده شده‌اند؛ کلاینت‌های قدیمی که این فیلدها را نمی‌فرستند/نمی‌خوانند بدون تغییر کار می‌کنند. `12h` نیز به‌عنوان timeframe پشتیبانی‌شده (برای Alireza) اضافه شده است. فیلد `includeLlm` در `ForecastRequest` (پیش‌فرض `false`) بلوک مشاوره‌ای `llm` را فعال می‌کند؛ اعداد سیگنال/تارگت هرگز از LLM نمی‌آیند.
+- فیلد اختیاری `strategy` در `ForecastRequest` و بلوک‌های اختیاری `strategy`/`chart`/`llm` در `ForecastResult` افزوده شده‌اند؛ کلاینت‌های قدیمی که این فیلدها را نمی‌فرستند/نمی‌خوانند بدون تغییر کار می‌کنند. `12h` نیز به‌عنوان timeframe پشتیبانی‌شده (برای Spot Strategy با شناسه wire `alirezastrategy*` که بدون تغییر می‌ماند) اضافه شده است. فیلد `includeLlm` در `ForecastRequest` (پیش‌فرض `false`) بلوک مشاوره‌ای `llm` را فعال می‌کند؛ اعداد سیگنال/تارگت هرگز از LLM نمی‌آیند.
 - مقادیر `default` موجود در schema فقط annotation هستند؛ اعمال آن‌ها (مثل `session`) مسئولیت مصرف‌کننده است.
 
 ## سیاست نسخه‌دهی
 
 - **تغییر سازگار:** فقط افزودن فیلد optional جدید. نسخه عوض نمی‌شود و مصرف‌کننده‌های قدیمی باید همچنان کار کنند.
-- **تغییر ناسازگار:** حذف فیلد، تغییر نام، تغییر type، یا افزودن enum value. در این حالت باید `contracts/v2/` ساخته شود و دوره پشتیبانی هم‌زمان تعریف شود. در MVP فقط v1 پشتیبانی می‌شود. استثنای مستند T80: `12h` برای هم‌راستایی با مدل‌های Alireza به enum timeframeها اضافه شد؛ کلاینت‌های فعلی این مقدار را فقط وقتی دریافت می‌کنند که خودشان آن را درخواست کرده باشند.
+- **تغییر ناسازگار:** حذف فیلد، تغییر نام، تغییر type، یا افزودن enum value. در این حالت باید `contracts/v2/` ساخته شود و دوره پشتیبانی هم‌زمان تعریف شود. در MVP فقط v1 پشتیبانی می‌شود. استثنای مستند T80: `12h` برای هم‌راستایی با مدل‌های Spot Strategy (شناسه `alirezastrategy*`) به enum timeframeها اضافه شد؛ کلاینت‌های فعلی این مقدار را فقط وقتی دریافت می‌کنند که خودشان آن را درخواست کرده باشند.
 - NestJS هنگام consume، `schemaVersion` را validate می‌کند؛ نسخه ناشناخته باید به DLQ برود و پیام ACK شود.
 - `ForecastResult` ذخیره‌شده در Postgres نسخه خود را داخل `result_json.schemaVersion` نگه می‌دارد.
 - `dlq-entry v1` فقط شکل داخلی DLQ است و بخشی از قرارداد عمومی API نیست.

@@ -10,12 +10,13 @@ export interface PublicUser {
 }
 
 export interface AuthUserRecord extends PublicUser {
-  passwordHash: string;
+  // Null for phone-only (OTP) accounts, which have no password credential.
+  passwordHash: string | null;
   disabledAt: Date | null;
   deletionRequestedAt: Date | null;
 }
 
 export interface CreateUserInput {
   email: string;
-  passwordHash: string;
+  passwordHash: string | null;
 }

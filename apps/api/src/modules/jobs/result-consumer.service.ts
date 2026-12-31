@@ -10,6 +10,7 @@ import { hostname } from 'node:os';
 import type Redis from 'ioredis';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { RedisService } from '../../infra/redis/redis.service';
+import { resolveFeature } from '../metering/feature-registry';
 import { MeteringService } from '../metering/metering.service';
 import {
   ResultContractValidator,
@@ -103,6 +104,110 @@ export interface StreamMessage {
 
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : 'UnknownError';
+}
+
+interface FinderResultItem {
+  symbol: string;
+  durationMs: number;
+  readiness?: string;
+}
+
+interface FinderResultShape {
+  model: string | undefined;
+  items: FinderResultItem[];
+}
+
+/**
+ * Reads the additive `signalFinder` block of a forecast result defensively:
+ * only well-formed items (string symbol, finite numeric durationMs) are
+ * billed; anything malformed is ignored for charging but never blocks the
+ * result itself. The string readiness is carried through so metering can
+ * bill only ACTIONABLE / OBSERVATION items (ERROR items are free there).
+ */
+function readFinderResult(
+  result: Record<string, unknown>,
+): FinderResultShape | null {
+  const finder = result['signalFinder'];
+
+  if (typeof finder !== 'object' || finder === null || Array.isArray(finder)) {
+    return null;
+  }
+
+  const record = finder as Record<string, unknown>;
+  const rawItems = record['items'];
+
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    return null;
+  }
+
+  const items: FinderResultItem[] = [];
+
+  for (const entry of rawItems) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      continue;
+    }
+
+    const item = entry as Record<string, unknown>;
+    const symbol = item['symbol'];
+    const durationMs = item['durationMs'];
+
+    if (
+      typeof symbol === 'string' &&
+      symbol.length > 0 &&
+      typeof durationMs === 'number' &&
+      Number.isFinite(durationMs) &&
+      durationMs >= 0
+    ) {
+      const readiness = item['readiness'];
+      items.push({
+        symbol,
+        durationMs,
+        ...(typeof readiness === 'string' ? { readiness } : {}),
+      });
+    }
+  }
+
+  if (items.length === 0) {
+    return null;
+  }
+
+  return {
+    model: typeof record['model'] === 'string' ? record['model'] : undefined,
+    items,
+  };
+}
+
+function readParamsFeature(paramsJson: unknown): {
+  strategy?: string;
+  method: string[];
+  signalFinderModel?: string;
+} {
+  if (
+    typeof paramsJson !== 'object' ||
+    paramsJson === null ||
+    Array.isArray(paramsJson)
+  ) {
+    return { method: [] };
+  }
+
+  const record = paramsJson as Record<string, unknown>;
+  const strategy =
+    typeof record['strategy'] === 'string' ? record['strategy'] : undefined;
+  const method = Array.isArray(record['method'])
+    ? record['method'].filter(
+        (item): item is string => typeof item === 'string',
+      )
+    : [];
+  const finder = record['signalFinder'];
+  const signalFinderModel =
+    typeof finder === 'object' &&
+    finder !== null &&
+    !Array.isArray(finder) &&
+    typeof (finder as Record<string, unknown>)['model'] === 'string'
+      ? ((finder as Record<string, unknown>)['model'] as string)
+      : undefined;
+
+  return { strategy, method, signalFinderModel };
 }
 
 function fieldValue(fields: unknown[], name: string): string | null {
@@ -456,6 +561,8 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
         where: { id: envelope.jobId },
         select: {
           id: true,
+          userId: true,
+          paramsJson: true,
           status: true,
           startedAt: true,
           attempt: true,
@@ -520,6 +627,38 @@ export class ForecastResultConsumer implements OnModuleInit, OnModuleDestroy {
             resultJson,
           },
         });
+
+        // Bill the successful run once, inside the same transaction: a
+        // finder result charges per billable (ACTIONABLE/OBSERVATION) item
+        // with each item's own durationMs (ERROR items free, see metering),
+        // a plain result charges the envelope duration for the feature
+        // resolved from the stored request (strategy, else forecast by
+        // method). The charge is idempotent, so a redelivery after a lost
+        // ACK cannot double-bill.
+        const finderResult = readFinderResult(result);
+
+        if (finderResult) {
+          await this.metering.chargeFinderOnSuccess(tx, {
+            jobId: envelope.jobId,
+            userId: job.userId,
+            featureId: finderResult.model,
+            items: finderResult.items,
+          });
+        } else {
+          const params = readParamsFeature(job.paramsJson);
+          const feature = resolveFeature({
+            strategy: params.strategy,
+            signalFinderModel: params.signalFinderModel,
+            method: params.method,
+          });
+
+          await this.metering.chargeOnSuccess(tx, {
+            jobId: envelope.jobId,
+            userId: job.userId,
+            featureId: feature.featureId,
+            elapsedMs: envelope.durationMs,
+          });
+        }
 
         return { kind: 'done' as const };
       }
